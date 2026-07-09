@@ -3,7 +3,12 @@ import { pageWrapper, title } from "../styles";
 import { Card } from "../components/Card";
 import { PrimaryButton } from "../components/PrimaryButton";
 import ProcessingModal from "../components/ProcessingModal";
-import { markReadyAPI, markReadyLegacyAPI } from "../api";
+import {
+  generateInvoicesAPI,
+  markReadyAPI,
+  markReadyLegacyAPI,
+  regenerateInvoicesAPI,
+} from "../api";
 
 interface ProcessStats {
   successful: number;
@@ -126,16 +131,26 @@ export default function NewAbrechnungProcessScreen({
   async function generateInvoices() {
     if (!abrechnungsmonat) return alert("❌ Bitte Abrechnungsmonat eingeben!");
     try {
-      const res = await fetch("http://127.0.0.1:8000/generate_invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ abrechnungsmonat }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Fehler beim Generieren.");
-      alert("🖨️ Rechnungen erstellt.");
+      const data = await generateInvoicesAPI(abrechnungsmonat);
+      alert(
+        `🖨️ Rechnungen erstellt: ${data.generated}/${data.total_cases} für ${data.abrechnungsmonat}` +
+          (data.failed ? `, Fehler: ${data.failed}` : "")
+      );
     } catch (e: any) {
       alert("❌ Fehler beim Generieren: " + e.message);
+    }
+  }
+
+  async function regenerateInvoices() {
+    if (!abrechnungsmonat) return alert("❌ Bitte Abrechnungsmonat eingeben!");
+    try {
+      const data = await regenerateInvoicesAPI(abrechnungsmonat);
+      alert(
+        `🔁 Rechnungen neu erstellt: ${data.generated}/${data.total_cases} für ${data.abrechnungsmonat}` +
+          (data.failed ? `, Fehler: ${data.failed}` : "")
+      );
+    } catch (e: any) {
+      alert("❌ Fehler beim Neu-Generieren: " + e.message);
     }
   }
 
@@ -182,6 +197,10 @@ export default function NewAbrechnungProcessScreen({
 
         <PrimaryButton onClick={generateInvoices} disabled={loading}>
           🖨️ Rechnungen generieren
+        </PrimaryButton>
+
+        <PrimaryButton onClick={regenerateInvoices} disabled={loading}>
+          🔁 Rechnungen neu generieren
         </PrimaryButton>
 
         {/* Processing Counter */}

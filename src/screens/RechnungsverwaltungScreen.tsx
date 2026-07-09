@@ -112,16 +112,20 @@ const ExpandedRow: React.FC<ExpandedRowProps> = ({
     return services.reduce((sum, s) => sum + (s.line_total || 0), 0);
   };
 
+  const persistCurrentEdits = async () => {
+    return updateBillingDetailServicesAPI(
+      billingDetail.billing_detail_id,
+      services,
+      sumCovered
+    );
+  };
+
   const handleSave = async () => {
     try {
       setSaving(true);
       setError(null);
       setSuccess(null);
-      await updateBillingDetailServicesAPI(
-        billingDetail.billing_detail_id,
-        services,
-        sumCovered
-      );
+      await persistCurrentEdits();
       setSuccess("Änderungen gespeichert");
       onSaveSuccess();
     } catch (err) {
@@ -137,6 +141,7 @@ const ExpandedRow: React.FC<ExpandedRowProps> = ({
       setGeneratingPdf(true);
       setError(null);
       setSuccess(null);
+      await persistCurrentEdits();
       await regenerateBillingPdfAPI(billingDetail.billing_detail_id);
       setSuccess("PDF erfolgreich generiert");
       onSaveSuccess(); // Refresh to show new invoice number
@@ -273,7 +278,7 @@ const ExpandedRow: React.FC<ExpandedRowProps> = ({
           sx={{ width: 200 }}
         />
         <Typography variant="body2">
-          Neuer Gesamtbetrag: <strong>€{calculateNewTotal().toFixed(2)}</strong>
+          Leistungssumme: <strong>€{calculateNewTotal().toFixed(2)}</strong>
         </Typography>
       </Box>
 

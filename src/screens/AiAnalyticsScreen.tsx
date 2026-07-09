@@ -118,12 +118,20 @@ export default function AiAnalyticsScreen() {
   
   // Consultations tab
   const [consultationsData, setConsultationsData] = useState<SgbvRow[]>([]);
+  const [ausbildungspauschaleData, setAusbildungspauschaleData] = useState<SgbvRow[]>([]);
   const [selectedConsultationYear, setSelectedConsultationYear] = useState<string | null>(null);
+  const [selectedAusbildungspauschaleYear, setSelectedAusbildungspauschaleYear] = useState<string | null>(null);
   const [consultationsSearchInput, setConsultationsSearchInput] = useState("");
   const [consultationsFilteredSuggestions, setConsultationsFilteredSuggestions] = useState<Patient[]>([]);
   const [selectedConsultationPatient, setSelectedConsultationPatient] = useState<Patient | null>(null);
   const [consultationPatientData, setConsultationPatientData] = useState<SgbvRow[]>([]);
   const [consultationPatientLoading, setConsultationPatientLoading] = useState(false);
+  const [ausbildungspauschaleSubTab, setAusbildungspauschaleSubTab] = useState(0);
+  const [ausbildungspauschaleSearchInput, setAusbildungspauschaleSearchInput] = useState("");
+  const [ausbildungspauschaleFilteredSuggestions, setAusbildungspauschaleFilteredSuggestions] = useState<Patient[]>([]);
+  const [selectedAusbildungspauschalePatient, setSelectedAusbildungspauschalePatient] = useState<Patient | null>(null);
+  const [ausbildungspauschalePatientData, setAusbildungspauschalePatientData] = useState<SgbvRow[]>([]);
+  const [ausbildungspauschalePatientLoading, setAusbildungspauschalePatientLoading] = useState(false);
 
   useEffect(() => {
     loadPatients();
@@ -149,12 +157,13 @@ export default function AiAnalyticsScreen() {
   const loadTabData = async () => {
     setTabLoading(true);
     try {
-      const [billingSummaryRes, sgbvRes, verhinderungRes, sgbxiRes, consultationsRes] = await Promise.all([
+      const [billingSummaryRes, sgbvRes, verhinderungRes, sgbxiRes, consultationsRes, ausbildungspauschaleRes] = await Promise.all([
         fetch("http://localhost:8000/analytics/billing-summary"),
         fetch("http://localhost:8000/analytics/sgbv"),
         fetch("http://localhost:8000/analytics/verhinderungspflege"),
         fetch("http://localhost:8000/analytics/sgbxi"),
         fetch("http://localhost:8000/analytics/consultations"),
+        fetch("http://localhost:8000/analytics/ausbildungspauschale"),
       ]);
 
       if (billingSummaryRes.ok) {
@@ -226,6 +235,19 @@ export default function AiAnalyticsScreen() {
       } else {
         console.error("Consultations Error:", consultationsRes.status);
       }
+
+      if (ausbildungspauschaleRes.ok) {
+        const data = await ausbildungspauschaleRes.json();
+        console.log("Ausbildungspauschale Data:", data);
+        const processedData = (data.data || []).map((item: any) => ({
+          ...item,
+          invoice_count: Number(item.invoice_count) || 0,
+          total_amount: Number(item.total_amount) || 0,
+        }));
+        setAusbildungspauschaleData(processedData);
+      } else {
+        console.error("Ausbildungspauschale Error:", ausbildungspauschaleRes.status);
+      }
     } catch (err: any) {
       console.error("Analysedaten konnten nicht geladen werden:", err);
     } finally {
@@ -263,12 +285,20 @@ export default function AiAnalyticsScreen() {
     });
   };
 
+  const getYearlyTotalAmount = (data: SgbvRow[], year: string | null): number => {
+    return (filterDataByYear(data, year) as SgbvRow[]).reduce(
+      (sum, row) => sum + (Number(row.total_amount) || 0),
+      0
+    );
+  };
+
   // Get available years for each dataset
   const billingSummaryYears = getYearsFromData(billingSummary);
   const sgbxiYears = getYearsFromData(sgbxiData);
   const sgbvYears = getYearsFromData(sgbvData);
   const verhinderungspflegeYears = getYearsFromData(verhinderungspflegeData);
   const consultationsYears = getYearsFromData(consultationsData);
+  const ausbildungspauschaleYears = getYearsFromData(ausbildungspauschaleData);
 
   // Set default year on first load
   useEffect(() => {
@@ -287,7 +317,10 @@ export default function AiAnalyticsScreen() {
     if (consultationsYears.length > 0 && !selectedConsultationYear) {
       setSelectedConsultationYear(consultationsYears[0]);
     }
-  }, [billingSummary, sgbxiData, sgbvData, verhinderungspflegeData, consultationsData]);
+    if (ausbildungspauschaleYears.length > 0 && !selectedAusbildungspauschaleYear) {
+      setSelectedAusbildungspauschaleYear(ausbildungspauschaleYears[0]);
+    }
+  }, [billingSummary, sgbxiData, sgbvData, verhinderungspflegeData, consultationsData, ausbildungspauschaleData]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -445,6 +478,39 @@ export default function AiAnalyticsScreen() {
     }
   };
 
+  const handleAusbildungspauschaleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setAusbildungspauschaleSearchInput(value);
+
+    if (value.trim() === "") {
+      setAusbildungspauschaleFilteredSuggestions([]);
+    } else {
+      const suggestions = patients.filter((p) =>
+        p.name.toLowerCase().includes(value.toLowerCase())
+      );
+      setAusbildungspauschaleFilteredSuggestions(suggestions.slice(0, 10));
+    }
+  };
+
+  const selectAusbildungspauschalePatient = async (patient: Patient) => {
+    setAusbildungspauschaleSearchInput("");
+    setAusbildungspauschaleFilteredSuggestions([]);
+    setSelectedAusbildungspauschalePatient(patient);
+    setAusbildungspauschalePatientLoading(true);
+
+    try {
+      const response = await fetch(`http://localhost:8000/analytics/ausbildungspauschale/patient/${patient.id}`);
+      if (!response.ok) throw new Error("Failed to fetch Ausbildungspauschale data");
+      const data = await response.json();
+      setAusbildungspauschalePatientData(data.data || []);
+    } catch (err: any) {
+      setError(`Failed to load Ausbildungspauschale data: ${err.message}`);
+      console.error(err);
+    } finally {
+      setAusbildungspauschalePatientLoading(false);
+    }
+  };
+
   return (
     <Box sx={{ width: "100%", height: "100vh", display: "flex", flexDirection: "column" }}>
       <Box sx={{ p: 2, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #ddd" }}>
@@ -469,6 +535,7 @@ export default function AiAnalyticsScreen() {
           <Tab label="SGB V" id="tab-2" aria-controls="tabpanel-2" />
           <Tab label="Verhinderungspflege" id="tab-3" aria-controls="tabpanel-3" />
           <Tab label="Beratungsbesuche" id="tab-4" aria-controls="tabpanel-4" />
+          <Tab label="Ausbildungspauschale" id="tab-5" aria-controls="tabpanel-5" />
         </Tabs>
       </Box>
 
@@ -1325,6 +1392,207 @@ export default function AiAnalyticsScreen() {
                       </Card>
                     ) : (
                       <Alert severity="info">Keine Beratungsbesuche-Daten für diesen Patienten</Alert>
+                    )}
+                  </Box>
+                </>
+              )}
+            </Box>
+          </Box>
+        </TabPanel>
+
+        {/* Tab 5: Ausbildungspauschale */}
+        <TabPanel value={tabValue} index={5}>
+          <Box sx={{ display: 'flex', minHeight: 500, ml: -2 }}>
+            <Box
+              sx={{
+                borderRight: 1,
+                borderColor: 'divider',
+                pr: 1,
+                minWidth: 120,
+              }}
+            >
+              <Tabs
+                orientation="vertical"
+                value={ausbildungspauschaleSubTab}
+                onChange={(_, newValue) => setAusbildungspauschaleSubTab(newValue)}
+                sx={{
+                  '& .MuiTab-root': {
+                    alignItems: 'flex-start',
+                    textAlign: 'left',
+                    minHeight: 40,
+                    px: 1,
+                    fontSize: '0.85rem',
+                  }
+                }}
+              >
+                <Tab label="Übersicht" />
+                <Tab label="Patientensuche" />
+              </Tabs>
+            </Box>
+
+            <Box sx={{ flex: 1, pl: 2 }}>
+              {ausbildungspauschaleSubTab === 0 && (
+                <>
+                  {tabLoading ? (
+                    <CircularProgress />
+                  ) : ausbildungspauschaleData && ausbildungspauschaleData.length > 0 ? (
+                    <Stack spacing={4} sx={{ pt: 0, pb: 2 }}>
+                      {ausbildungspauschaleYears.length > 0 && (
+                        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Jahr:</Typography>
+                          {ausbildungspauschaleYears.map((year) => (
+                            <Chip
+                              key={year}
+                              label={year}
+                              onClick={() => setSelectedAusbildungspauschaleYear(year)}
+                              color={selectedAusbildungspauschaleYear === year ? "primary" : "default"}
+                              variant={selectedAusbildungspauschaleYear === year ? "filled" : "outlined"}
+                            />
+                          ))}
+                        </Box>
+                      )}
+
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                        Gesamtsumme bis Monatsende ({selectedAusbildungspauschaleYear || "alle Jahre"}):
+                        {" "}
+                        €{getYearlyTotalAmount(ausbildungspauschaleData, selectedAusbildungspauschaleYear).toFixed(2)}
+                      </Typography>
+
+                      <Grid container spacing={3}>
+                        <Grid item xs={12} md={6}>
+                          <Box>
+                            <Typography variant="h6" sx={{ mb: 3, fontWeight: 600 }}>Anzahl Positionen</Typography>
+                            <ResponsiveContainer width="100%" height={350}>
+                              <BarChart data={filterDataByYear(ausbildungspauschaleData, selectedAusbildungspauschaleYear) as SgbvRow[]} margin={{ top: 20, right: 40, left: 60, bottom: 50 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
+                                <XAxis dataKey="month" angle={-45} textAnchor="end" height={80} />
+                                <YAxis label={{ value: 'Anzahl', angle: -90, position: 'insideLeft', offset: -10 }} />
+                                <Tooltip cursor={{ fill: 'rgba(0, 0, 0, 0.05)' }} />
+                                <Bar dataKey="invoice_count" fill="#1976d2" radius={[8, 8, 0, 0]} />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </Box>
+                        </Grid>
+
+                        <Grid item xs={12} md={6}>
+                          <Box>
+                            <Typography variant="h6" sx={{ mb: 3, fontWeight: 600 }}>Gesamtbetrag (€)</Typography>
+                            <ResponsiveContainer width="100%" height={350}>
+                              <BarChart data={filterDataByYear(ausbildungspauschaleData, selectedAusbildungspauschaleYear) as SgbvRow[]} margin={{ top: 20, right: 40, left: 60, bottom: 50 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
+                                <XAxis dataKey="month" angle={-45} textAnchor="end" height={80} />
+                                <YAxis label={{ value: 'Betrag (€)', angle: -90, position: 'insideLeft', offset: -10 }} />
+                                <Tooltip formatter={(value) => `€${Number(value).toFixed(2)}`} cursor={{ fill: 'rgba(0, 0, 0, 0.05)' }} />
+                                <Bar dataKey="total_amount" fill="#d32f2f" radius={[8, 8, 0, 0]} />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </Box>
+                        </Grid>
+                      </Grid>
+                    </Stack>
+                  ) : (
+                    <Alert severity="info">Keine Ausbildungspauschale-Daten verfügbar</Alert>
+                  )}
+                </>
+              )}
+
+              {ausbildungspauschaleSubTab === 1 && (
+                <>
+                  {ausbildungspauschaleYears.length > 0 && (
+                    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", mb: 2 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Jahr:</Typography>
+                      {ausbildungspauschaleYears.map((year) => (
+                        <Chip
+                          key={year}
+                          label={year}
+                          onClick={() => setSelectedAusbildungspauschaleYear(year)}
+                          color={selectedAusbildungspauschaleYear === year ? "primary" : "default"}
+                          variant={selectedAusbildungspauschaleYear === year ? "filled" : "outlined"}
+                        />
+                      ))}
+                    </Box>
+                  )}
+
+                  <Box sx={{ position: "relative", mb: 3 }}>
+                    <TextField
+                      fullWidth
+                      placeholder="Patientennamen durchsuchen..."
+                      value={ausbildungspauschaleSearchInput}
+                      onChange={handleAusbildungspauschaleSearchChange}
+                      disabled={loading}
+                      sx={{ backgroundColor: "#f5f5f5" }}
+                    />
+
+                    {ausbildungspauschaleFilteredSuggestions.length > 0 && (
+                      <Box
+                        sx={{
+                          position: "absolute",
+                          top: "100%",
+                          left: 0,
+                          right: 0,
+                          backgroundColor: "white",
+                          border: "1px solid #ddd",
+                          borderTop: "none",
+                          maxHeight: "300px",
+                          overflowY: "auto",
+                          zIndex: 10,
+                        }}
+                      >
+                        {ausbildungspauschaleFilteredSuggestions.map((patient) => (
+                          <Box
+                            key={patient.id}
+                            onClick={() => selectAusbildungspauschalePatient(patient)}
+                            sx={{
+                              p: 1.5,
+                              cursor: "pointer",
+                              "&:hover": { backgroundColor: "#f0f0f0" },
+                              borderBottom: "1px solid #eee",
+                            }}
+                          >
+                            {patient.name}
+                          </Box>
+                        ))}
+                      </Box>
+                    )}
+                  </Box>
+
+                  {selectedAusbildungspauschalePatient && (
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 3 }}>
+                      <Chip
+                        label={selectedAusbildungspauschalePatient.name}
+                        onDelete={() => setSelectedAusbildungspauschalePatient(null)}
+                        color="primary"
+                      />
+                    </Box>
+                  )}
+
+                  <Box sx={{ flex: 1, overflowY: "auto" }}>
+                    {!selectedAusbildungspauschalePatient ? (
+                      <Alert severity="info">Wählen Sie einen Patienten aus, um Ausbildungsdaten anzuzeigen</Alert>
+                    ) : ausbildungspauschalePatientLoading ? (
+                      <CircularProgress />
+                    ) : ausbildungspauschalePatientData.length > 0 ? (
+                      <Card sx={{ p: 2 }}>
+                        <Typography variant="h6" sx={{ mb: 2 }}>
+                          {selectedAusbildungspauschalePatient.name}
+                        </Typography>
+                        <Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 700 }}>
+                          Gesamtsumme bis Monatsende ({selectedAusbildungspauschaleYear || "alle Jahre"}):
+                          {" "}
+                          €{getYearlyTotalAmount(ausbildungspauschalePatientData, selectedAusbildungspauschaleYear).toFixed(2)}
+                        </Typography>
+                        <ResponsiveContainer width="100%" height={400}>
+                          <BarChart data={filterDataByYear(ausbildungspauschalePatientData, selectedAusbildungspauschaleYear)} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis dataKey="month" />
+                            <YAxis label={{ value: 'Betrag (€)', angle: -90, position: 'insideLeft' }} />
+                            <Tooltip formatter={(value) => [`€${Number(value).toFixed(2)}`, '']} />
+                            <Bar dataKey="total_amount" fill="#d32f2f" radius={[8, 8, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </Card>
+                    ) : (
+                      <Alert severity="info">Keine Ausbildungspauschale-Daten für diesen Patienten</Alert>
                     )}
                   </Box>
                 </>

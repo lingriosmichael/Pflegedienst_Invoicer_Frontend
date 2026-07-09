@@ -80,7 +80,39 @@ export async function generateInvoicesAPI(abrechnungsmonat: string) {
     throw new Error(`Fehler bei /generate_invoices: ${errorText}`);
   }
 
-  return response.json() as Promise<{ count: number }>;
+  return response.json() as Promise<{
+    status: string;
+    message: string;
+    abrechnungsmonat: string;
+    generated: number;
+    total_cases: number;
+    failed: number;
+  }>;
+}
+
+/**
+ * Regenerate existing invoices for a month without re-running mark_ready
+ */
+export async function regenerateInvoicesAPI(abrechnungsmonat: string) {
+  const response = await fetch(`${API_BASE_URL}/regenerate_invoices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ abrechnungsmonat }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Fehler bei /regenerate_invoices: ${errorText}`);
+  }
+
+  return response.json() as Promise<{
+    status: string;
+    message: string;
+    abrechnungsmonat: string;
+    generated: number;
+    total_cases: number;
+    failed: number;
+  }>;
 }
 
 /**
