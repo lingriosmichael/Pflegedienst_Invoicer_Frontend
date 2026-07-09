@@ -3,6 +3,8 @@ import { Card } from "../components/Card";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { PDFUploader } from "../components/PDFUploader";
 import { NavFn } from "../types";
+import { apiFetch } from "../api";
+import { API_BASE_URL } from "../config";
 
 export default function NewAbrechnungUploadScreen({
   activeFile,
@@ -27,7 +29,7 @@ export default function NewAbrechnungUploadScreen({
   const handleWeiter = async () => {
     if (!canContinue || !activeFile) return;
     try {
-      const res = await fetch("http://127.0.0.1:8000/prepare_pdf", {
+      const res = await apiFetch(`${API_BASE_URL}/prepare_pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

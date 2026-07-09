@@ -4,11 +4,13 @@ import { Card } from "../components/Card";
 import { PrimaryButton } from "../components/PrimaryButton";
 import ProcessingModal from "../components/ProcessingModal";
 import {
+  apiFetch,
   generateInvoicesAPI,
   markReadyAPI,
   markReadyLegacyAPI,
   regenerateInvoicesAPI,
 } from "../api";
+import { API_BASE_URL } from "../config";
 
 interface ProcessStats {
   successful: number;
@@ -79,7 +81,7 @@ export default function NewAbrechnungProcessScreen({
     setStats({ successful: 0, failed: 0, failedPatients: [], total: 0, isProcessing: true });
     
     try {
-      const res = await fetch("http://127.0.0.1:8000/process_pdf", {
+      const res = await apiFetch(`${API_BASE_URL}/process_pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ file_name: activeFile, abrechnungsmonat, mode }),

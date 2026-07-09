@@ -9,6 +9,8 @@ import {
 } from "@mui/material";
 import SaveIcon from "@mui/icons-material/Save";
 import BuildIcon from "@mui/icons-material/Build";
+import { apiFetch } from "../api";
+import { API_BASE_URL } from "../config";
 
 export default function AdminScreen() {
   const [abrechnungsmonat, setAbrechnungsmonat] = useState("");
@@ -19,7 +21,7 @@ export default function AdminScreen() {
     if (!abrechnungsmonat) return alert("Bitte Abrechnungsmonat eingeben");
     setLoading(true);
     try {
-      const res = await fetch("http://127.0.0.1:8000/complete_data", {
+      const res = await apiFetch(`${API_BASE_URL}/complete_data`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ abrechnungsmonat }),
@@ -38,7 +40,7 @@ export default function AdminScreen() {
     if (!invoiceNum) return alert("Bitte Rechnungsnummer eingeben");
     setLoading(true);
     try {
-      const res = await fetch("http://127.0.0.1:8000/regenerate_invoice", {
+      const res = await apiFetch(`${API_BASE_URL}/regenerate_invoice`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoice_num: invoiceNum }),

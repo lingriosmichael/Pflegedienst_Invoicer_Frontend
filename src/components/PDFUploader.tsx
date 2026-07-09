@@ -1,5 +1,7 @@
 import { useState, useCallback } from "react";
 import { useDropzone } from "react-dropzone";
+import { apiFetch } from "../api";
+import { API_BASE_URL } from "../config";
 
 type Props = {
   abrechnungsmonat: string;                
@@ -25,7 +27,7 @@ export function PDFUploader({ abrechnungsmonat, onUploaded }: Props) {
       fd.append("file", file);
       fd.append("abrechnungsmonat", abrechnungsmonat);
 
-      const res = await fetch("http://127.0.0.1:8000/upload_pdf", {
+      const res = await apiFetch(`${API_BASE_URL}/upload_pdf`, {
         method: "POST",
         body: fd,
       });

@@ -1,13 +1,21 @@
 import { API_BASE_URL } from "./config";
 
 /**
+ * fetch() wrapper centralizing backend requests so auth can be added in one place.
+ * Use this instead of calling fetch() directly.
+ */
+export async function apiFetch(url: string, init: RequestInit = {}) {
+  return fetch(url, init);
+}
+
+/**
  * Upload a PDF file (multipart)
  */
 export async function uploadPdfAPI(file: File) {
   const form = new FormData();
   form.append("file", file, file.name);
 
-  const response = await fetch(`${API_BASE_URL}/upload_pdf`, {
+  const response = await apiFetch(`${API_BASE_URL}/upload_pdf`, {
     method: "POST",
     body: form,
   });
@@ -28,7 +36,7 @@ export async function preparePdfAPI(params: {
   abrechnungsmonat: string;
   mode?: string;
 }) {
-  const response = await fetch(`${API_BASE_URL}/prepare_pdf`, {
+  const response = await apiFetch(`${API_BASE_URL}/prepare_pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -51,7 +59,7 @@ export async function processFileAPI(params: {
   abrechnungsmonat: string;
   mode: "sgbxi" | "entlastungsleistung";
 }) {
-  const response = await fetch(`${API_BASE_URL}/process_pdf`, {
+  const response = await apiFetch(`${API_BASE_URL}/process_pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -69,7 +77,7 @@ export async function processFileAPI(params: {
  * Generate invoices (calls /generate_invoices)
  */
 export async function generateInvoicesAPI(abrechnungsmonat: string) {
-  const response = await fetch(`${API_BASE_URL}/generate_invoices`, {
+  const response = await apiFetch(`${API_BASE_URL}/generate_invoices`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ abrechnungsmonat }),
@@ -94,7 +102,7 @@ export async function generateInvoicesAPI(abrechnungsmonat: string) {
  * Regenerate existing invoices for a month without re-running mark_ready
  */
 export async function regenerateInvoicesAPI(abrechnungsmonat: string) {
-  const response = await fetch(`${API_BASE_URL}/regenerate_invoices`, {
+  const response = await apiFetch(`${API_BASE_URL}/regenerate_invoices`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ abrechnungsmonat }),
@@ -119,7 +127,7 @@ export async function regenerateInvoicesAPI(abrechnungsmonat: string) {
  * Complete data (auto-fix patient/service data)
  */
 export async function completeDataAPI(abrechnungsmonat: string) {
-  const response = await fetch(`${API_BASE_URL}/complete_data`, {
+  const response = await apiFetch(`${API_BASE_URL}/complete_data`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ abrechnungsmonat }),
@@ -137,7 +145,7 @@ export async function completeDataAPI(abrechnungsmonat: string) {
  * Check service fields (dry-run)
  */
 export async function checkServiceFieldsAPI() {
-  const response = await fetch(`${API_BASE_URL}/check_service_fields`, { method: "POST" });
+  const response = await apiFetch(`${API_BASE_URL}/check_service_fields`, { method: "POST" });
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /check_service_fields: ${text}`);
@@ -149,7 +157,7 @@ export async function checkServiceFieldsAPI() {
  * Retry failed imports
  */
 export async function retryFailedAPI() {
-  const response = await fetch(`${API_BASE_URL}/retry_failed`, { method: "POST" });
+  const response = await apiFetch(`${API_BASE_URL}/retry_failed`, { method: "POST" });
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /retry_failed: ${text}`);
@@ -161,7 +169,7 @@ export async function retryFailedAPI() {
  * Regenerate a specific invoice
  */
 export async function regenerateInvoiceAPI(invoice_num: string) {
-  const response = await fetch(`${API_BASE_URL}/regenerate_invoice`, {
+  const response = await apiFetch(`${API_BASE_URL}/regenerate_invoice`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ invoice_num }),
@@ -177,7 +185,7 @@ export async function regenerateInvoiceAPI(invoice_num: string) {
  * Mark month ready
  */
 export async function markReadyAPI(invoicing_month: string, only_positive = false) {
-  const response = await fetch(`${API_BASE_URL}/mark_ready`, {
+  const response = await apiFetch(`${API_BASE_URL}/mark_ready`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ invoicing_month, only_positive }),
@@ -194,7 +202,7 @@ export async function markReadyAPI(invoicing_month: string, only_positive = fals
  * Use this for months before the yearly cumulative logic (e.g., December 2025)
  */
 export async function markReadyLegacyAPI(invoicing_month: string, only_positive = false) {
-  const response = await fetch(`${API_BASE_URL}/mark_ready_legacy`, {
+  const response = await apiFetch(`${API_BASE_URL}/mark_ready_legacy`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ invoicing_month, only_positive }),
@@ -210,7 +218,7 @@ export async function markReadyLegacyAPI(invoicing_month: string, only_positive 
  * AI visualize (natural language question)
  */
 export async function aiVisualizeAPI(question: string, mode: string | "auto" = "auto") {
-  const response = await fetch(`${API_BASE_URL}/ai/visualize`, {
+  const response = await apiFetch(`${API_BASE_URL}/ai/visualize`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, mode }),
@@ -237,7 +245,7 @@ export function logsStreamUrl() {
  * List all patients
  */
 export async function listPatientsAPI() {
-  const response = await fetch(`${API_BASE_URL}/patients`);
+  const response = await apiFetch(`${API_BASE_URL}/patients`);
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /patients: ${text}`);
@@ -267,7 +275,7 @@ export async function listPatientsAPI() {
  * Get a single patient by ID
  */
 export async function getPatientAPI(patient_id: number) {
-  const response = await fetch(`${API_BASE_URL}/patient/${patient_id}`);
+  const response = await apiFetch(`${API_BASE_URL}/patient/${patient_id}`);
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /patient/{id}: ${text}`);
@@ -311,7 +319,7 @@ export async function createPatientAPI(patient: {
   debtor_number?: string;
   include_service_packet?: boolean;
 }) {
-  const response = await fetch(`${API_BASE_URL}/patient`, {
+  const response = await apiFetch(`${API_BASE_URL}/patient`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patient),
@@ -341,7 +349,7 @@ export async function updatePatientAPI(patient_id: number, patient: Partial<{
   debtor_number?: string;
   include_service_packet: boolean;
 }>) {
-  const response = await fetch(`${API_BASE_URL}/patient/${patient_id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/patient/${patient_id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patient),
@@ -357,7 +365,7 @@ export async function updatePatientAPI(patient_id: number, patient: Partial<{
  * Delete a patient
  */
 export async function deletePatientAPI(patient_id: number) {
-  const response = await fetch(`${API_BASE_URL}/patient/${patient_id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/patient/${patient_id}`, {
     method: "DELETE",
   });
   if (!response.ok) {
@@ -415,7 +423,7 @@ export interface ServiceItem {
 }
 
 export async function getBillingPatientsAPI(): Promise<{ status: string; patients: BillingPatient[] }> {
-  const response = await fetch(`${API_BASE_URL}/billing/patients`);
+  const response = await apiFetch(`${API_BASE_URL}/billing/patients`);
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /billing/patients: ${text}`);
@@ -424,7 +432,7 @@ export async function getBillingPatientsAPI(): Promise<{ status: string; patient
 }
 
 export async function getPatientPendingBillingAPI(patientId: string): Promise<{ status: string; billing_details: BillingDetail[] }> {
-  const response = await fetch(`${API_BASE_URL}/billing/patient/${patientId}/pending`);
+  const response = await apiFetch(`${API_BASE_URL}/billing/patient/${patientId}/pending`);
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /billing/patient/${patientId}/pending: ${text}`);
@@ -433,7 +441,7 @@ export async function getPatientPendingBillingAPI(patientId: string): Promise<{ 
 }
 
 export async function getBillingMonthsAPI(): Promise<{ status: string; months: BillingMonth[] }> {
-  const response = await fetch(`${API_BASE_URL}/billing/months`);
+  const response = await apiFetch(`${API_BASE_URL}/billing/months`);
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /billing/months: ${text}`);
@@ -442,7 +450,7 @@ export async function getBillingMonthsAPI(): Promise<{ status: string; months: B
 }
 
 export async function getBillingByMonthAPI(invoicingMonth: string): Promise<{ status: string; billing_details: BillingDetailWithPatient[] }> {
-  const response = await fetch(`${API_BASE_URL}/billing/by-month/${encodeURIComponent(invoicingMonth)}`);
+  const response = await apiFetch(`${API_BASE_URL}/billing/by-month/${encodeURIComponent(invoicingMonth)}`);
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /billing/by-month/${invoicingMonth}: ${text}`);
@@ -451,7 +459,7 @@ export async function getBillingByMonthAPI(invoicingMonth: string): Promise<{ st
 }
 
 export async function getBillingDetailServicesAPI(billingDetailId: string): Promise<{ status: string; billing_detail_id: string; care_event_id: string; services: ServiceItem[]; sum_covered: number; sum_total: number }> {
-  const response = await fetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/services`);
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/services`);
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`Fehler bei /billing/detail/${billingDetailId}/services: ${text}`);
@@ -460,7 +468,7 @@ export async function getBillingDetailServicesAPI(billingDetailId: string): Prom
 }
 
 export async function updateBillingDetailServicesAPI(billingDetailId: string, services: ServiceItem[], sumCovered?: number): Promise<{ status: string; message: string; sum_total: number; sum_covered: number; services_count: number }> {
-  const response = await fetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/services`, {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/services`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ services, sum_covered: sumCovered }),
@@ -473,7 +481,7 @@ export async function updateBillingDetailServicesAPI(billingDetailId: string, se
 }
 
 export async function regenerateBillingPdfAPI(billingDetailId: string): Promise<{ status: string; message: string; pdf_path: string }> {
-  const response = await fetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/regenerate-pdf`, {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/regenerate-pdf`, {
     method: "POST",
   });
   if (!response.ok) {
@@ -484,7 +492,7 @@ export async function regenerateBillingPdfAPI(billingDetailId: string): Promise<
 }
 
 export async function viewBillingPdfAPI(billingDetailId: string): Promise<{ status: string; message: string; pdf_path: string }> {
-  const response = await fetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/view-pdf`, {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/view-pdf`, {
     method: "POST",
   });
   if (!response.ok) {
@@ -495,7 +503,7 @@ export async function viewBillingPdfAPI(billingDetailId: string): Promise<{ stat
 }
 
 export async function updateBillingStatusAPI(billingDetailId: string, billingStatus: string): Promise<{ status: string; billing_status: string }> {
-  const response = await fetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/status`, {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/status`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ billing_status: billingStatus }),

@@ -5,6 +5,8 @@ import { Card } from "../components/Card";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { NavFn } from "../types";
 import { Box, CircularProgress, Alert } from "@mui/material";
+import { apiFetch } from "../api";
+import { API_BASE_URL } from "../config";
 
 interface BillableInvoice {
   care_event_id: string;
@@ -29,7 +31,7 @@ export default function AbrechnungenScreen({ onGo }: { onGo: NavFn }) {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("http://localhost:8000/analytics/private-invoices");
+      const response = await apiFetch(`${API_BASE_URL}/analytics/private-invoices`);
       if (!response.ok) throw new Error("Rechnungen konnten nicht geladen werden");
       const data = await response.json();
       setInvoices(data.invoices || []);

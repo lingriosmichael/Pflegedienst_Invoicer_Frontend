@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { apiFetch } from "../api";
+import { API_BASE_URL } from "../config";
 import {
   Box,
   Card,
@@ -142,7 +144,7 @@ export default function AiAnalyticsScreen() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("http://localhost:8000/analytics/patients");
+      const response = await apiFetch(API_BASE_URL + "/analytics/patients");
       if (!response.ok) throw new Error("Patienten konnten nicht geladen werden");
       const data = await response.json();
       setPatients(data.patients || []);
@@ -158,12 +160,12 @@ export default function AiAnalyticsScreen() {
     setTabLoading(true);
     try {
       const [billingSummaryRes, sgbvRes, verhinderungRes, sgbxiRes, consultationsRes, ausbildungspauschaleRes] = await Promise.all([
-        fetch("http://localhost:8000/analytics/billing-summary"),
-        fetch("http://localhost:8000/analytics/sgbv"),
-        fetch("http://localhost:8000/analytics/verhinderungspflege"),
-        fetch("http://localhost:8000/analytics/sgbxi"),
-        fetch("http://localhost:8000/analytics/consultations"),
-        fetch("http://localhost:8000/analytics/ausbildungspauschale"),
+        apiFetch(API_BASE_URL + "/analytics/billing-summary"),
+        apiFetch(API_BASE_URL + "/analytics/sgbv"),
+        apiFetch(API_BASE_URL + "/analytics/verhinderungspflege"),
+        apiFetch(API_BASE_URL + "/analytics/sgbxi"),
+        apiFetch(API_BASE_URL + "/analytics/consultations"),
+        apiFetch(API_BASE_URL + "/analytics/ausbildungspauschale"),
       ]);
 
       if (billingSummaryRes.ok) {
@@ -348,8 +350,8 @@ export default function AiAnalyticsScreen() {
 
     setLoadingPatient(patient.id);
     try {
-      const response = await fetch(
-        `http://localhost:8000/analytics/patient/${patient.id}/histogram`
+      const response = await apiFetch(
+        `${API_BASE_URL}/analytics/patient/${patient.id}/histogram`
       );
       if (!response.ok) throw new Error("Failed to fetch histogram");
       const data = await response.json();
@@ -400,7 +402,7 @@ export default function AiAnalyticsScreen() {
     setSgbvPatientLoading(true);
     
     try {
-      const response = await fetch(`http://localhost:8000/analytics/sgbv/patient/${patient.id}`);
+      const response = await apiFetch(`${API_BASE_URL}/analytics/sgbv/patient/${patient.id}`);
       if (!response.ok) throw new Error("Failed to fetch SGB V data");
       const data = await response.json();
       setSgbvPatientData(data.data || []);
@@ -433,7 +435,7 @@ export default function AiAnalyticsScreen() {
     setVerhinderungspflegePatientLoading(true);
     
     try {
-      const response = await fetch(`http://localhost:8000/analytics/verhinderungspflege/patient/${patient.id}`);
+      const response = await apiFetch(`${API_BASE_URL}/analytics/verhinderungspflege/patient/${patient.id}`);
       if (!response.ok) throw new Error("Failed to fetch Verhinderungspflege data");
       const data = await response.json();
       setVerhinderungspflegePatientData(data.data || []);
@@ -466,7 +468,7 @@ export default function AiAnalyticsScreen() {
     setConsultationPatientLoading(true);
     
     try {
-      const response = await fetch(`http://localhost:8000/analytics/consultations/patient/${patient.id}`);
+      const response = await apiFetch(`${API_BASE_URL}/analytics/consultations/patient/${patient.id}`);
       if (!response.ok) throw new Error("Failed to fetch Consultations data");
       const data = await response.json();
       setConsultationPatientData(data.data || []);
@@ -499,7 +501,7 @@ export default function AiAnalyticsScreen() {
     setAusbildungspauschalePatientLoading(true);
 
     try {
-      const response = await fetch(`http://localhost:8000/analytics/ausbildungspauschale/patient/${patient.id}`);
+      const response = await apiFetch(`${API_BASE_URL}/analytics/ausbildungspauschale/patient/${patient.id}`);
       if (!response.ok) throw new Error("Failed to fetch Ausbildungspauschale data");
       const data = await response.json();
       setAusbildungspauschalePatientData(data.data || []);
