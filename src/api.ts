@@ -1,11 +1,21 @@
 import { API_BASE_URL } from "./config";
+import { getToken, logout } from "./auth";
 
 /**
- * fetch() wrapper centralizing backend requests so auth can be added in one place.
- * Use this instead of calling fetch() directly.
+ * fetch() wrapper that attaches the session token to every backend request.
+ * Use this instead of calling fetch() directly so auth stays centralized.
+ * On a 401 (missing/expired session), clears the token and forces re-login.
  */
 export async function apiFetch(url: string, init: RequestInit = {}) {
-  return fetch(url, init);
+  const headers = new Headers(init.headers);
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const response = await fetch(url, { ...init, headers });
+  if (response.status === 401) {
+    logout();
+  }
+  return response;
 }
 
 /**

@@ -27,8 +27,12 @@ import AiResultScreen from "./screens/AiResultScreen";
 import PreviousImportsScreen from "./screens/PreviousImportsScreen";
 import PatientDetailScreenFixed from "./screens/PatientDetailScreenFixed";
 import RechnungsverwaltungScreen from "./screens/RechnungsverwaltungScreen";
+import LoginScreen from "./screens/LoginScreen";
 import type { Screen } from "./types";
 import ReceiptIcon from "@mui/icons-material/Receipt";
+import { isLoggedIn, logout } from "./auth";
+import LogoutIcon from "@mui/icons-material/Logout";
+import IconButton from "@mui/material/IconButton";
 
 const theme = createTheme({
   palette: {
@@ -45,10 +49,20 @@ const theme = createTheme({
 });
 
 function App() {
+  const [authenticated, setAuthenticated] = useState(isLoggedIn());
   const [currentScreen, setCurrentScreen] = useState<Screen>("menu");
   const [abrechnungsmonat, setAbrechnungsmonat] = useState<string>("");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [results, setResults] = useState<any[]>([]);
+
+  if (!authenticated) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <LoginScreen onLoginSuccess={() => setAuthenticated(true)} />
+      </ThemeProvider>
+    );
+  }
 
   const handleNavigation = (screen: Screen, result?: any) => {
     setCurrentScreen(screen);
@@ -334,6 +348,9 @@ function App() {
                 ← Zurück
               </Typography>
             )}
+            <IconButton color="inherit" onClick={logout} title="Abmelden">
+              <LogoutIcon />
+            </IconButton>
           </Toolbar>
         </AppBar>
 
