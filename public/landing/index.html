@@ -1,0 +1,686 @@
+<!doctype html>
+<!--
+  Pflegedienst Jung — public landing page.
+  Grammar: chaptered editorial (see BRIEF.md §"Grammar decision").
+  No fixed bar, no scrub hero, hard cuts between chapters, media in its own
+  column except the one deliberate full-bleed break at the Team chapter peak.
+  Signature move: the Bezugsperson thread (custom, see #thread-svg + script
+  at the bottom — not an engine device).
+-->
+<html lang="de">
+<head>
+<base href="/landing/">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pflegedienst Jung · Häusliche Senioren- und Krankenpflege in Zittau</title>
+<meta name="description" content="Häusliche Senioren- und Krankenpflege in Zittau. Eine selbstgewählte, feste Bezugsperson für jeden Pflegekunden, seit über 15 Jahren.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23235C58'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="scrollcraft.css">
+<style>
+  :root {
+    --sc-canvas:     #F7FAF8;
+    --sc-surface:    #FFFFFF;
+    --sc-ink:        #1F2A29;
+    --sc-ink-soft:   #667572;
+    --sc-accent:     #235C58;
+    --sc-accent-ink: #FFFFFF;
+    --sc-font-display: "Manrope", system-ui, sans-serif;
+    --sc-font-text:    "Manrope", system-ui, sans-serif;
+    --line: #D9E4DF;
+    --mint: #EAF3EF;
+  }
+
+  body { background: var(--sc-canvas); }
+
+  /* Staff entry point in the top-right corner. */
+  .staff-link {
+    position: fixed;
+    top: var(--sc-5);
+    right: var(--sc-5);
+    z-index: 20;
+    padding: 0.55em 1em;
+    border-radius: 100px;
+    background: rgba(247, 250, 248, 0.82);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 1px 0 rgba(31, 42, 41, 0.05), 0 8px 24px -16px rgba(31, 42, 41, 0.25);
+    font-size: 0.74rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sc-ink-soft);
+    text-decoration: none;
+    transition: color 180ms ease, background 180ms ease;
+  }
+  .staff-link:hover,
+  .staff-link:focus-visible {
+    color: var(--sc-accent);
+    background: rgba(247, 250, 248, 0.96);
+  }
+
+  /* ---------- title-page hero (no media above the fold) ----------
+     Still no photography above the fold (the grammar's call), but a flat
+     white hero reads as blank, not calm — brand colour carries the page
+     here instead of a photo: a soft sage/teal wash breaking full-bleed out
+     of the constrained wrap, plus colour on the headline's key words. */
+  .hero {
+    position: relative;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: var(--sc-section);
+    isolation: isolate;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 100vw;
+    height: 100%;
+    transform: translateX(-50%);
+    z-index: -1;
+    background:
+      radial-gradient(1100px 760px at 88% -8%, rgba(142, 172, 160, 0.4), transparent 62%),
+      radial-gradient(900px 680px at -6% 96%, rgba(35, 92, 88, 0.16), transparent 60%),
+      var(--sc-canvas);
+  }
+  .hero h1 .accent { color: var(--sc-accent); }
+  /* bespoke kinetic entrance for the hero line — the engine's
+     data-sc-kinetic only runs inside a pinned act, and the hero
+     deliberately has none, so this is a small self-contained line-mask
+     animation, page-load triggered rather than scroll-triggered. */
+  .hero-kinetic__mask { display: block; overflow: hidden; }
+  .hero-kinetic__line {
+    display: block;
+    transform: translateY(115%);
+    opacity: 0;
+    animation: sc-line-in 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes sc-line-in {
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-kinetic__line { animation: none; transform: none; opacity: 1; }
+  }
+  .hero__kicker {
+    font-size: 0.82rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sc-ink-soft);
+    margin-bottom: var(--sc-5);
+  }
+  .hero h1 {
+    max-width: 16ch;
+    line-height: 0.98;
+  }
+  /* taste.md: step the hero down one rung below ~700px, the 4xl floor wraps
+     the headline to six lines on a phone otherwise. */
+  @media (max-width: 700px) {
+    .hero h1.sc-display--xl { font-size: var(--sc-t-2xl); }
+  }
+  .hero p.sc-lede {
+    max-width: 46ch;
+    margin-top: var(--sc-6);
+  }
+
+  /* ---------- chapter scaffolding ----------
+     The engine's --sc-section is tuned for a long cinematic page with
+     full-bleed acts between chapters; this is a dense text-led page, so it
+     is overridden tighter here, or every chapter reads as a broken gap. */
+  .chapter.sc-section,
+  .colophon {
+    padding-block: clamp(3rem, 6vw, 5.5rem);
+  }
+  .chapter { border-top: 1px solid var(--line); }
+  .chapter--tint { background: var(--mint); }
+  .chapter__head {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--sc-3);
+    margin-bottom: var(--sc-6);
+  }
+  .chapter__eyebrow {
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sc-accent);
+    background: var(--sc-surface);
+    border: 1px solid var(--line);
+    border-radius: 100px;
+    padding: 0.4em 0.9em;
+  }
+  .chapter--tint .chapter__eyebrow { border-color: rgba(35, 92, 88, 0.18); }
+
+  /* asymmetric split for text + media column (chaptered editorial: media in
+     its own column with a caption, never bleeding under type) */
+  .split {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: var(--sc-10);
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .split { grid-template-columns: 1fr; }
+  }
+  .media-col figure {
+    margin: 0;
+    aspect-ratio: var(--ar, 4/5);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 24px 48px -28px rgba(31, 42, 41, 0.28), 0 1px 0 rgba(255, 255, 255, 0.4) inset;
+  }
+  /* bespoke scroll-parallax: the image sits 16% taller than its frame and
+     is nudged by JS as the frame crosses the viewport, so it reads as a
+     layer moving at its own rate rather than a static photo (see script). */
+  .media-col img {
+    width: 100%;
+    height: 116%;
+    object-fit: cover;
+    display: block;
+    will-change: transform;
+  }
+  .media-col figcaption {
+    margin-top: var(--sc-3);
+    font-size: 0.82rem;
+    color: var(--sc-ink-soft);
+  }
+  .placeholder {
+    aspect-ratio: 4/5;
+    width: 100%;
+    max-width: 320px;
+    border-radius: 6px;
+    background: var(--mint);
+    border: 1px dashed #BCD6CD;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sc-3);
+    text-align: center;
+    padding: var(--sc-6);
+  }
+  .placeholder svg { color: #9BBBB0; width: 34px; height: 34px; }
+  .placeholder span {
+    font-size: 0.78rem;
+    color: var(--sc-ink-soft);
+    max-width: 20ch;
+  }
+  .placeholder--wide { aspect-ratio: 16/9; max-width: 480px; }
+
+  /* the promise line */
+  .promise {
+    font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+    font-weight: 600;
+    line-height: 1.25;
+    max-width: 22ch;
+  }
+  .promise em {
+    font-style: normal;
+    color: var(--sc-accent);
+  }
+
+  /* Leistungen: asymmetric list groups, not identical cards */
+  .services {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--sc-7);
+  }
+  .service-group__label {
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sc-accent);
+    margin-bottom: var(--sc-3);
+  }
+  .service-group__intro {
+    color: var(--sc-ink-soft);
+    max-width: 60ch;
+    margin-bottom: var(--sc-4);
+  }
+  .service-group ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    columns: 2;
+    column-gap: var(--sc-8);
+  }
+  @media (max-width: 640px) { .service-group ul { columns: 1; } }
+  .service-group li {
+    break-inside: avoid;
+    padding-block: 0.55em;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.95rem;
+  }
+
+  /* ---------- Team chapter / THE PEAK ----------
+     The source crop is an extreme wide/short banner ratio (~3:1). Shown at
+     its native ratio full-bleed it reads as a thin stretched strip, not a
+     deliberate hero moment — capped and cropped taller here so it holds the
+     frame the way the peak is supposed to. */
+  .peak-figure { margin: 0; overflow: hidden; height: min(64vh, 560px); }
+  /* bespoke iris wipe for the peak moment — not act-scoped, so a self-
+     contained clip-path transition (see script) rather than the engine's
+     data-sc-reveal, which only runs inside a pinned act. Used once, per
+     devices.md's "reach for iris roughly once per page". */
+  #peak-iris {
+    clip-path: circle(0% at 50% 50%);
+    transition: clip-path 1100ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #peak-iris.is-in { clip-path: circle(75% at 50% 50%); }
+  @media (prefers-reduced-motion: reduce) {
+    #peak-iris { clip-path: none; transition: none; }
+  }
+  .peak-figure img {
+    width: 100%;
+    height: 118%;
+    object-fit: cover;
+    object-position: 50% 30%;
+    display: block;
+    will-change: transform;
+  }
+  .peak-caption {
+    padding: var(--sc-4) var(--sc-gutter);
+    color: var(--sc-ink-soft);
+    font-size: 0.9rem;
+    max-width: 60ch;
+  }
+  .peak-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    font-family: "Manrope", cursive;
+    font-style: italic;
+    font-size: 0.92rem;
+    color: var(--sc-accent);
+  }
+
+  .team-wrap { position: relative; padding-left: var(--sc-10); }
+  .team-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 280px));
+    gap: var(--sc-7);
+    align-items: end;
+  }
+  @media (max-width: 760px) { .team-grid { grid-template-columns: minmax(0, 280px); } }
+  .team-card__photo {
+    aspect-ratio: 3/4;
+    max-width: 280px;
+    border-radius: 6px;
+    background: var(--mint);
+    border: 1px dashed #BCD6CD;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sc-3);
+    padding: var(--sc-5);
+  }
+  .team-card__photo svg { color: #9BBBB0; width: 30px; height: 30px; }
+  .team-card__photo span { font-size: 0.76rem; color: var(--sc-ink-soft); text-align: center; }
+  .team-card h3 { margin: var(--sc-4) 0 0.2em; }
+  .team-card .role { color: var(--sc-ink-soft); font-size: 0.88rem; }
+  .team-card--lead .team-card__photo { aspect-ratio: 4/5; }
+
+  .team-note {
+    margin-top: var(--sc-8);
+    color: var(--sc-ink-soft);
+    max-width: 62ch;
+  }
+
+  /* thread SVG: signature move, spans chapter 2 -> chapter 4 in a fixed
+     side rail, drawn with plain scroll math, not an engine device */
+  #thread-rail {
+    position: absolute;
+    left: calc(var(--sc-gutter) * 0.4);
+    top: 0;
+    width: 2px;
+    height: 100%;
+    pointer-events: none;
+  }
+  #thread-rail svg { position: sticky; top: 0; height: 100vh; overflow: visible; }
+  #thread-path { fill: none; stroke: var(--sc-accent); stroke-width: 1.5; stroke-linecap: round; }
+  @media (max-width: 860px) { #thread-rail { display: none; } }
+
+  /* Vertrauen */
+  .trust-stat { display: flex; align-items: baseline; gap: 0.3em; }
+  .trust-stat .sc-nums { font-size: clamp(3rem, 8vw, 5.5rem); font-weight: 700; color: var(--sc-accent); line-height: 1; }
+  .trust-stat .unit { font-size: 1.2rem; color: var(--sc-ink-soft); }
+  blockquote.brand-line {
+    border-left: 2px solid var(--sc-accent);
+    padding-left: var(--sc-6);
+    margin: var(--sc-8) 0 0;
+    font-size: 1.15rem;
+    line-height: 1.5;
+    max-width: 48ch;
+    font-style: normal;
+  }
+
+  /* ---------- close: colophon, not a pinned CTA plate ---------- */
+  .colophon {
+    border-top: 1px solid var(--line);
+  }
+  .colophon__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sc-9);
+  }
+  @media (max-width: 760px) { .colophon__grid { grid-template-columns: 1fr; } }
+  .colophon h2 { max-width: 14ch; }
+  .colophon dl { margin: var(--sc-6) 0 0; }
+  .colophon dt { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sc-ink-soft); margin-top: var(--sc-4); }
+  .colophon dd { margin: 0.2em 0 0; font-size: 1.05rem; }
+  .colophon a.running-cta {
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--sc-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--sc-accent);
+    text-underline-offset: 0.15em;
+  }
+  .colophon a.running-cta:hover { color: var(--sc-accent); }
+  .foot {
+    margin-top: var(--sc-10);
+    padding-top: var(--sc-6);
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sc-4);
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: var(--sc-ink-soft);
+  }
+</style>
+</head>
+<body>
+
+<span data-sc-progress></span>
+<div class="sc-grain" aria-hidden="true"></div>
+
+<a class="staff-link" href="/login">Für Mitarbeiter</a>
+
+<main id="top">
+
+  <!-- 0 · HERO / title page -->
+  <section class="sc-wrap hero" data-chapter="00" data-chapter-title="Willkommen">
+    <p class="hero__kicker">Häusliche Senioren- und Krankenpflege · Zittau</p>
+    <h1 class="sc-display sc-display--xl hero-kinetic">
+      <span class="hero-kinetic__mask"><span class="hero-kinetic__line" style="animation-delay:60ms">So viel <span class="accent">Selbständigkeit</span></span></span>
+      <span class="hero-kinetic__mask"><span class="hero-kinetic__line" style="animation-delay:180ms">wie möglich. So viel</span></span>
+      <span class="hero-kinetic__mask"><span class="hero-kinetic__line" style="animation-delay:300ms"><span class="accent">Hilfe</span> wie nötig.</span></span>
+    </h1>
+    <p class="sc-lede sc-body">Pflegedienst statt Pflegeheim, seit über 15 Jahren. Wir begleiten Menschen in Zittau und der Oberlausitz zu Hause, dort, wo sie hingehören.</p>
+  </section>
+
+  <!-- 1 · ANKOMMEN: flow + in -->
+  <section class="chapter sc-section" data-chapter="01" data-chapter-title="Ankommen">
+    <div class="sc-wrap split">
+      <div class="sc-stack" data-sc-in data-sc-stagger="70">
+        <p class="chapter__eyebrow">01: Ankommen</p>
+        <h2 class="sc-display sc-display--md">Der Moment, in dem Pflege zum Thema wird</h2>
+        <p class="sc-body">Irgendwann reicht der Alltag allein nicht mehr aus. Eine Diagnose, ein Sturz, ein langsames Nachlassen der Kräfte, und plötzlich stellt sich die Frage: Wie schaffen wir das, ohne dass jemand sein Zuhause verlassen muss?</p>
+        <p class="sc-body">Wir sind ein engagiertes, fachlich qualifiziertes Team und garantieren unseren Klienten seit über 15 Jahren ein hohes Niveau an Beratung, Betreuung und ganzheitlicher Pflege.</p>
+      </div>
+      <div class="media-col" data-sc-in>
+        <figure data-sc-tilt="5" style="--ar: 1200/1589;">
+          <img data-parallax="16" src="assets/ankommen.jpg" alt="Ruhiges, sonniges Wohnzimmer mit Lesesessel, Wolldecke und Blick auf Zimmerpflanzen am Fenster" width="1200" height="1589" loading="lazy">
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 · DAS VERSPRECHEN: the thread begins here -->
+  <section class="chapter chapter--tint sc-section" data-chapter="02" data-chapter-title="Das Versprechen" id="promise-start">
+    <div class="sc-wrap">
+      <p class="chapter__eyebrow">02: Das Versprechen</p>
+      <p class="promise sc-stack" data-sc-in>
+        Jeder Pflegekunde hat eine <em>selbstgewählte, feste Bezugsperson</em> in unserem Unternehmen.
+      </p>
+      <p class="sc-body" data-sc-in style="margin-top: var(--sc-6); max-width: 56ch;">Bei uns stehen Sie mit all Ihren Wünschen und Bedürfnissen im Mittelpunkt. Sie bestimmen selbst, welchen Umfang an Leistungen Sie in Anspruch nehmen möchten. Und Sie wissen von Anfang an, wer für Sie da ist.</p>
+    </div>
+  </section>
+
+  <!-- 3 · LEISTUNGEN: asymmetric editorial list groups -->
+  <section class="chapter sc-section" data-chapter="03" data-chapter-title="Leistungen">
+    <div class="sc-wrap">
+      <div class="chapter__head">
+        <p class="chapter__eyebrow">03: Leistungen</p>
+        <h2 class="sc-display sc-display--md" style="max-width:20ch;">Was wir für Sie übernehmen</h2>
+      </div>
+
+      <div class="services">
+        <div class="service-group sc-stack" data-sc-in data-sc-stagger="40">
+          <p class="service-group__label">Zusatzleistungen</p>
+          <p class="service-group__intro">Alles, was den Alltag leichter macht, über die reine Pflege hinaus.</p>
+          <ul data-sc-in data-sc-stagger="28">
+            <li>24 Stunden Erreichbarkeit</li>
+            <li>Tages- und Kurzzeitpflege</li>
+            <li>Begleitung zu Arztbesuchen</li>
+            <li>Beratung über Gesundheit &amp; Wohlbefinden</li>
+            <li>Ausflüge in der Oberlausitz</li>
+            <li>Essen auf Rädern, Friseur, Fußpflege</li>
+            <li>Organisation von Pflegehilfsmitteln</li>
+            <li>Fahrten zu Kranken- und Pflegekassen</li>
+          </ul>
+        </div>
+
+        <div class="service-group sc-stack" data-sc-in data-sc-stagger="40">
+          <p class="service-group__label">Grundpflege</p>
+          <p class="service-group__intro">Genießen Sie mit uns Ihren Lebensabend in Ihrer vertrauten Umgebung.</p>
+          <ul data-sc-in data-sc-stagger="28">
+            <li>Körperpflege (Baden, Duschen, Waschen)</li>
+            <li>Hilfe beim An- und Auskleiden</li>
+            <li>Hilfe bei der Nahrungsaufnahme</li>
+            <li>Mobilisation</li>
+            <li>Betreuung bei Demenz</li>
+            <li>Sterbebegleitung zu Hause</li>
+            <li>Urlaubs- und Verhinderungspflege</li>
+            <li>Hauswirtschaftliche Versorgung</li>
+          </ul>
+        </div>
+
+        <div class="service-group sc-stack" data-sc-in data-sc-stagger="40">
+          <p class="service-group__label">Behandlungspflege</p>
+          <p class="service-group__intro">Ärztlich verordnete Versorgung, medizinisch fachgerecht, zu Hause.</p>
+          <ul data-sc-in data-sc-stagger="28">
+            <li>Wundversorgung</li>
+            <li>Kreislaufüberwachung</li>
+            <li>Injektionen / Infusionen</li>
+            <li>Stomaversorgung</li>
+            <li>Katheterversorgung</li>
+            <li>Kompressionsverbände</li>
+            <li>Nachsorge nach OP / Klinikaufenthalt</li>
+            <li>Medikamentenüberwachung</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · DAS TEAM — THE PEAK. Hard cut, full-bleed, the one break the
+       grammar allows. Thread resolves here. -->
+  <section class="chapter" data-chapter="04" data-chapter-title="Das Team" id="team-peak" style="border-top:none;">
+    <figure class="peak-figure" id="peak-iris">
+      <img data-parallax="24" src="assets/team-peak.jpg" alt="Pflegekraft und Patientin lächeln sich Stirn an Stirn an, ein herzlicher Moment häuslicher Pflege" width="2000" height="1111">
+    </figure>
+    <figcaption class="peak-caption" style="padding-top:var(--sc-4);">
+      <span class="peak-label">↳ Ihre feste Bezugsperson.</span> Kein Zufall, keine wechselnde Besetzung: ein Mensch, den Sie kennen.
+    </figcaption>
+  </section>
+
+  <section class="chapter sc-section team-wrap" data-chapter="04" data-chapter-title="Das Team">
+    <div id="thread-rail" aria-hidden="true">
+      <svg viewBox="0 0 2 100" preserveAspectRatio="none">
+        <path id="thread-path" d="M1,0 L1,100"></path>
+      </svg>
+    </div>
+    <div class="sc-wrap">
+      <p class="chapter__eyebrow">Unser Pflege-Team</p>
+      <div class="team-grid">
+        <div class="team-card team-card--lead sc-stack" data-sc-in>
+          <div class="team-card__photo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
+            <span>Platzhalter: Foto Petra Jung<br>(wird ersetzt)</span>
+          </div>
+          <h3 class="sc-display sc-display--md" style="font-size:1.3rem;">Schwester Petra Jung</h3>
+          <p class="role">Geschäfts- und Pflegedienstleitung</p>
+        </div>
+        <div class="team-card sc-stack" data-sc-in>
+          <div class="team-card__photo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
+            <span>Platzhalter: Foto Carmen Hans<br>(wird ersetzt)</span>
+          </div>
+          <h3 class="sc-display sc-display--md" style="font-size:1.1rem;">Carmen Hans</h3>
+          <p class="role">Stellv. Pflegedienstleitung</p>
+        </div>
+      </div>
+      <p class="team-note">Unser Team besteht weiterhin aus examinierten (staatlich geprüften) Kranken- und Altenpflegern, geschulten Pflegehilfskräften, Ergotherapeuten und Hauswirtschaftern.</p>
+    </div>
+  </section>
+
+  <!-- 5 · VERTRAUEN -->
+  <section class="chapter sc-section" data-chapter="05" data-chapter-title="Vertrauen">
+    <div class="sc-wrap split">
+      <div class="sc-stack" data-sc-in data-sc-stagger="60">
+        <p class="chapter__eyebrow">05: Vertrauen</p>
+        <div class="trust-stat">
+          <span class="sc-nums" data-sc-count="0 15">0</span>
+          <span class="unit">Jahre in Zittau &amp; der Oberlausitz</span>
+        </div>
+        <blockquote class="brand-line">„Wir pflegen Sie so, wie auch wir selbst gepflegt werden möchten.“</blockquote>
+      </div>
+      <div class="media-col" data-sc-in>
+        <figure data-sc-tilt="5" style="--ar: 1600/888;">
+          <img data-parallax="16" src="assets/vertrauen.jpg" alt="Pflegekraft begleitet eine ältere Dame stützend bei einem Spaziergang durch die Nachbarschaft, beide im Gespräch" width="1600" height="888" loading="lazy">
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 · KONTAKT: colophon close -->
+  <section class="colophon" id="kontakt" data-chapter="06" data-chapter-title="Kontakt">
+    <div class="sc-wrap">
+      <div class="colophon__grid">
+        <div class="sc-stack" data-sc-in>
+          <h2 class="sc-display sc-display--md">Sprechen wir darüber, was Sie brauchen.</h2>
+          <p class="sc-body">Rufen Sie uns an, oder schreiben Sie uns. Wir melden uns persönlich zurück.</p>
+          <p style="margin-top:var(--sc-6);">
+            <a class="running-cta" href="tel:+4935837020 41">03583 70 20 41</a> oder
+            <a class="running-cta" href="mailto:service@pflegedienst-jung.info">service@pflegedienst-jung.info</a>
+          </p>
+        </div>
+        <dl class="sc-stack" data-sc-in>
+          <dt>Adresse</dt>
+          <dd>exam. Schwester Petra Jung<br>Chopinstraße 23, 02763 Zittau</dd>
+          <dt>Bürozeiten</dt>
+          <dd>Montag–Freitag, 8:00–14:00 Uhr</dd>
+          <dt>Fax</dt>
+          <dd>03583 79 58 28</dd>
+          <dt>Mobil (außerhalb der Bürozeiten)</dt>
+          <dd>0177 30 77 315</dd>
+        </dl>
+      </div>
+
+      <footer class="foot">
+        <span>© Pflegedienst Jung · Chopinstraße 23, 02763 Zittau</span>
+      </footer>
+    </div>
+  </section>
+
+</main>
+
+<script src="scrollcraft.js"></script>
+<script>ScrollCraft.mount(document.body);</script>
+<script>
+  // --- bespoke: the Bezugsperson thread ---
+  // A single line that draws from the moment the promise is stated
+  // (#promise-start) to the moment it resolves into a face (#team-peak).
+  // Plain scroll math, not an engine device — this is the signature move.
+  (function () {
+    var path = document.getElementById('thread-path');
+    var start = document.getElementById('promise-start');
+    var end = document.getElementById('team-peak');
+    if (!path || !start || !end) return;
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function update() {
+      var startY = start.getBoundingClientRect().top + window.scrollY;
+      var endY = end.getBoundingClientRect().top + window.scrollY + end.offsetHeight * 0.4;
+      var vh = window.innerHeight;
+      var current = window.scrollY + vh * 0.5;
+      var p = (current - startY) / (endY - startY);
+      p = Math.max(0, Math.min(1, p));
+      var len = 100;
+      path.setAttribute('stroke-dasharray', len);
+      path.setAttribute('stroke-dashoffset', reduced ? 0 : len * (1 - p));
+      path.style.opacity = p > 0 ? 1 : 0;
+    }
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+  })();
+
+  // --- bespoke: photo parallax ---
+  // Each [data-parallax] image sits taller than its overflow-hidden frame
+  // (see CSS) and is nudged opposite the scroll direction as its frame
+  // crosses the viewport, so it reads as a layer with its own depth rather
+  // than a flat photo. Not an engine device: the engine's data-sc-parallax
+  // only runs inside a pinned act, and these images live in plain flow
+  // chapters by design (chaptered editorial has no fixed bar or pin acts
+  // outside the peak).
+  (function () {
+    var imgs = Array.prototype.slice.call(document.querySelectorAll('[data-parallax]'));
+    if (!imgs.length) return;
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    function update() {
+      var vh = window.innerHeight;
+      imgs.forEach(function (img) {
+        var max = parseFloat(img.getAttribute('data-parallax')) || 16;
+        var r = img.parentElement.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > vh) return;
+        var center = r.top + r.height / 2;
+        var t = (center - vh / 2) / (vh / 2);
+        t = Math.max(-1, Math.min(1, t));
+        img.style.transform = 'translateY(' + (-t * max).toFixed(1) + 'px)';
+      });
+    }
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+  })();
+
+  // --- bespoke: peak iris wipe ---
+  // #peak-iris starts clipped to a point (see CSS) and opens once, the
+  // first time it crosses well into view. This is the page's one loud
+  // reveal, reserved for the emotional peak per devices.md's "iris roughly
+  // once per page" guidance. Driven off the same scroll listener as the
+  // thread and parallax (IntersectionObserver delivery proved unreliable
+  // here), so it shares their proven-working trigger.
+  (function () {
+    var el = document.getElementById('peak-iris');
+    if (!el) return;
+    var done = false;
+    function check() {
+      if (done) return;
+      var r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight * 0.75 && r.bottom > 0) {
+        el.classList.add('is-in');
+        done = true;
+        window.removeEventListener('scroll', check);
+      }
+    }
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+  })();
+</script>
+</body>
+</html>

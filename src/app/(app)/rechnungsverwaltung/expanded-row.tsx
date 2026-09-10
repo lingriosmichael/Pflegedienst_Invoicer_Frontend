@@ -25,6 +25,7 @@ export function ExpandedRow({
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
+  const readOnly = ["sent", "paid"].includes(billingDetail.billing_status) || billingDetail.event_type === "ServicePacket";
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [sumCovered, setSumCovered] = useState(billingDetail.sum_covered || 0);
 
@@ -42,7 +43,19 @@ export function ExpandedRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
-  const newTotal = useMemo(() => services.reduce((sum, s) => sum + (s.line_total || 0), 0), [services]);
+  const newTotal = useMemo(
+    () => Math.round(services.reduce((sum, s) => sum + (s.line_total || 0), 0) * 100) / 100,
+    [services]
+  );
+
+  const sumCoveredError =
+    sumCovered < 0
+      ? "Abgedeckter Betrag darf nicht negativ sein."
+      : sumCovered > newTotal
+        ? "Abgedeckter Betrag darf die Leistungssumme nicht übersteigen."
+        : null;
+  const hasInvalidQuantity = services.some((s) => s.quantity_value < 0);
+  const canSubmit = !sumCoveredError && !hasInvalidQuantity;
 
   const saveMutation = useMutation({
     mutationFn: () => updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, sumCovered),
@@ -56,7 +69,7 @@ export function ExpandedRow({
 
   const generateMutation = useMutation({
     mutationFn: async () => {
-      await updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, sumCovered);
+      if (!readOnly) await updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, sumCovered);
       return regenerateBillingPdfAPI(billingDetail.billing_detail_id);
     },
     onSuccess: () => {
@@ -76,7 +89,7 @@ export function ExpandedRow({
       prev.map((s, i) => {
         if (i !== index) return s;
         const updated = { ...s, ...patch };
-        updated.line_total = updated.quantity_value * updated.unit_price;
+        updated.line_total = Math.round(updated.quantity_value * updated.unit_price * 100) / 100;
         return updated;
       })
     );
@@ -97,8 +110,8 @@ export function ExpandedRow({
   }
 
   return (
-    <div className="flex flex-col gap-4 bg-muted/30 p-4">
-      <p className="text-sm font-semibold">Services ({services.length})</p>
+    <div className="flex flex-col gap-4 border-t border-border bg-surface-elevated/60 px-4 py-4 sm:px-5">
+      <p className="text-sm font-semibold text-foreground">Services ({services.length})</p>
 
       <Table>
         <TableHeader>
@@ -122,6 +135,7 @@ export function ExpandedRow({
               <TableRow key={index}>
                 <TableCell>
                   <Input
+                    disabled={readOnly}
                     value={service.service_description}
                     onChange={(e) => updateService(index, { service_description: e.target.value })}
                     className="h-8"
@@ -129,18 +143,19 @@ export function ExpandedRow({
                 </TableCell>
                 <TableCell>
                   <Input
+                    disabled={readOnly}
                     type="number"
                     min={0}
                     step={0.5}
                     value={service.quantity_value}
-                    onChange={(e) => updateService(index, { quantity_value: Number(e.target.value) })}
+                    onChange={(e) => updateService(index, { quantity_value: Math.max(0, Number(e.target.value)) })}
                     className="h-8 w-24"
                   />
                 </TableCell>
                 <TableCell>€{service.unit_price.toFixed(2)}</TableCell>
                 <TableCell>€{service.line_total.toFixed(2)}</TableCell>
                 <TableCell className="text-right">
-                  <Button size="icon-sm" variant="ghost" onClick={() => removeService(index)} title="Löschen">
+                  <Button size="icon-sm" variant="ghost" onClick={() => removeService(index)} disabled={readOnly} title="Löschen">
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </TableCell>
@@ -150,30 +165,36 @@ export function ExpandedRow({
         </TableBody>
       </Table>
 
-      <div className="flex flex-wrap items-center gap-6">
-        <div className="flex items-center gap-2">
-          <Label htmlFor="sum-covered" className="whitespace-nowrap">
-            Abgedeckter Betrag (€)
-          </Label>
-          <Input
-            id="sum-covered"
-            type="number"
-            min={0}
-            step={0.01}
-            value={sumCovered}
-            onChange={(e) => setSumCovered(Number(e.target.value))}
-            className="h-8 w-32"
-          />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-6">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="sum-covered" className="whitespace-nowrap">
+              Abgedeckter Betrag (€)
+            </Label>
+            <Input
+              id="sum-covered"
+              disabled={readOnly || billingDetail.event_type === "Entleistung"}
+              type="number"
+              min={0}
+              max={newTotal}
+              step={0.01}
+              aria-invalid={!!sumCoveredError}
+              value={sumCovered}
+              onChange={(e) => setSumCovered(Number(e.target.value))}
+              className="h-8 w-32"
+            />
+          </div>
+          <p className="text-sm font-medium text-foreground">Leistungssumme: €{newTotal.toFixed(2)}</p>
         </div>
-        <p className="text-sm font-medium">Leistungssumme: €{newTotal.toFixed(2)}</p>
+        {sumCoveredError && <p className="text-sm text-destructive">{sumCoveredError}</p>}
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => saveMutation.mutate()} disabled={busy}>
+        <Button size="sm" variant="gradient-orange" onClick={() => saveMutation.mutate()} disabled={busy || readOnly || !canSubmit}>
           {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Speichern
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => generateMutation.mutate()} disabled={busy}>
+        <Button size="sm" variant="secondary" onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
           {generateMutation.isPending ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (
@@ -188,7 +209,7 @@ export function ExpandedRow({
           disabled={busy || viewMutation.isPending || !billingDetail.invoice_number}
         >
           {viewMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
-          Ansehen
+          PDF herunterladen
         </Button>
       </div>
     </div>

@@ -7,11 +7,13 @@ import { Loader2 } from "lucide-react";
 import { getBillingSummaryAPI } from "@/lib/api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { YearChips, getYearsFromData, filterDataByYear } from "./year-chips";
+import { AnalyticsTooltip } from "./analytics-tooltip";
+import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
 
 export function BillingSummaryPanel() {
   const [selectedYear, setSelectedYear] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["analytics", "billing-summary"],
     queryFn: () => getBillingSummaryAPI().then((r) => r.data || []),
   });
@@ -28,6 +30,19 @@ export function BillingSummaryPanel() {
     );
   }
 
+  if (isError) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>
+          Abrechnungsdaten konnten nicht geladen werden. Bitte prüfen Sie die Verbindung zum Server.
+          <button type="button" className="mt-2 underline" onClick={() => void refetch()}>
+            Erneut versuchen
+          </button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
   if (!data || data.length === 0) {
     return (
       <Alert>
@@ -41,24 +56,48 @@ export function BillingSummaryPanel() {
       <YearChips years={years} selected={effectiveYear} onSelect={setSelectedYear} />
 
       <div>
-        <h3 className="mb-2 text-sm font-semibold">Gesamtbetrag (€) - Aufgeschlüsselt nach Leistungsart</h3>
-        <ResponsiveContainer width="100%" height={550}>
-          <BarChart data={filtered} margin={{ top: 50, right: 40, left: 60, bottom: 80 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
-            <XAxis dataKey="month" angle={-45} textAnchor="end" height={100} />
-            <YAxis label={{ value: "Betrag (€)", angle: -90, position: "insideLeft", offset: -10 }} />
-            <Tooltip
-              formatter={(value) => `€${Number(value).toFixed(2)}`}
-              cursor={{ fill: "rgba(0,0,0,0.05)" }}
-              contentStyle={{ backgroundColor: "white", border: "1px solid #ccc", borderRadius: 8, padding: 8 }}
-              wrapperStyle={{ outline: "none" }}
+        <h3 className="mb-2 text-sm font-semibold text-foreground">
+          Gesamtbetrag (€) – Aufgeschlüsselt nach Leistungsart
+        </h3>
+        <ResponsiveContainer width="100%" height={480}>
+          <BarChart data={filtered} margin={{ top: 20, right: 24, left: 16, bottom: 60 }}>
+            <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
+            <XAxis
+              dataKey="month"
+              angle={-45}
+              textAnchor="end"
+              height={90}
+              tick={CHART_AXIS_TICK}
+              axisLine={{ stroke: CHART_GRID_STROKE }}
+              tickLine={false}
             />
-            <Legend wrapperStyle={{ paddingTop: 20 }} verticalAlign="top" height={36} />
-            <Bar dataKey="SGBXI" stackId="a" fill="#1976d2" name="SGB XI" />
-            <Bar dataKey="SGB V" stackId="a" fill="#388e3c" name="SGB V" />
-            <Bar dataKey="Verhinderungspflege" stackId="a" fill="#7b1fa2" name="Verhinderungspflege" />
-            <Bar dataKey="Beratungsbesuche" stackId="a" fill="#c62828" name="Beratungsbesuche" />
-            <Bar dataKey="Entleistung" stackId="a" fill="#f57c00" name="Entleistung" radius={[8, 8, 0, 0]} />
+            <YAxis
+              domain={[0, "auto"]}
+              tick={CHART_AXIS_TICK}
+              axisLine={false}
+              tickLine={false}
+              width={56}
+              label={{
+                value: "Betrag (€)",
+                angle: -90,
+                position: "insideLeft",
+                fill: "#667572",
+                fontSize: 12,
+              }}
+            />
+            <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
+            <Legend wrapperStyle={{ paddingBottom: 16, color: "#667572", fontSize: 12 }} verticalAlign="top" height={36} />
+            <Bar dataKey="SGBXI" stackId="a" fill={CHART_COLORS.blue} name="SGB XI" />
+            <Bar dataKey="SGB V" stackId="a" fill={CHART_COLORS.green} name="SGB V" />
+            <Bar dataKey="Verhinderungspflege" stackId="a" fill={CHART_COLORS.purple} name="Verhinderungspflege" />
+            <Bar dataKey="Beratungsbesuche" stackId="a" fill={CHART_COLORS.red} name="Beratungsbesuche" />
+            <Bar
+              dataKey="Entleistung"
+              stackId="a"
+              fill={CHART_COLORS.orange}
+              name="Entleistung"
+              radius={[6, 6, 0, 0]}
+            />
           </BarChart>
         </ResponsiveContainer>
       </div>

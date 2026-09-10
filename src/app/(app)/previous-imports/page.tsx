@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw, CloudUpload } from "lucide-react";
 import { toast } from "sonner";
 import { listPreviousImportsAPI, reimportPdfAPI, ImportedFile } from "@/lib/api";
+import { isValidBillingMonth } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -50,9 +51,16 @@ export default function PreviousImportsPage() {
         import_mode: importMode,
       }),
     onSuccess: (result) => {
-      toast.success(`${result.filename}: ${result.inserted} Rechnungen verarbeitet`);
+      const filename = selectedFile?.filename ?? "Datei";
+      if (result.failed > 0) {
+        toast.warning(
+          `${filename}: ${result.committed} verarbeitet, ${result.failed} fehlgeschlagen`
+        );
+      } else {
+        toast.success(`${filename}: ${result.committed} Rechnungen verarbeitet`);
+      }
       queryClient.invalidateQueries({ queryKey: ["previous-imports"] });
-      setTimeout(() => closeDialog(), 1500);
+      if (!result.failed) closeDialog();
     },
     onError: (e) => {
       toast.error(e instanceof Error ? e.message : "Fehler beim Neuimport");
@@ -143,8 +151,11 @@ export default function PreviousImportsPage() {
                 id="reimport-month"
                 placeholder="MMYYYY (z.B. 102025)"
                 value={abrechnungsmonat}
-                onChange={(e) => setAbrechnungsmonat(e.target.value)}
+                onChange={(e) => setAbrechnungsmonat(e.target.value.replace(/\s+/g, ""))}
               />
+              {abrechnungsmonat.length > 0 && !isValidBillingMonth(abrechnungsmonat) && (
+                <p className="text-xs text-destructive">Format: MMYYYY (z.B. 102025)</p>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
@@ -170,7 +181,7 @@ export default function PreviousImportsPage() {
             </Button>
             <Button
               onClick={() => reimport.mutate()}
-              disabled={!abrechnungsmonat || reimport.isPending}
+              disabled={!isValidBillingMonth(abrechnungsmonat) || reimport.isPending}
             >
               {reimport.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Erneut importieren

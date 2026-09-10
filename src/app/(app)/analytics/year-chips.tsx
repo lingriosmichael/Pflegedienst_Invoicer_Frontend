@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { YearFilter } from "@/components/ui/year-filter";
 
 interface YearChipsProps {
   years: string[];
@@ -24,20 +24,5 @@ export function filterDataByYear<T extends { month: string }>(data: T[], year: s
 }
 
 export function YearChips({ years, selected, onSelect }: YearChipsProps) {
-  if (years.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm font-semibold">Jahr:</span>
-      {years.map((year) => (
-        <Badge
-          key={year}
-          variant={selected === year ? "default" : "outline"}
-          className="cursor-pointer"
-          onClick={() => onSelect(year)}
-        >
-          {year}
-        </Badge>
-      ))}
-    </div>
-  );
+  return <YearFilter years={years} selected={selected} onSelect={onSelect} accent="magenta" />;
 }

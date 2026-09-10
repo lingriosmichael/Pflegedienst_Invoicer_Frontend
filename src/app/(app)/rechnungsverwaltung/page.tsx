@@ -5,9 +5,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { getBillingPatientsAPI, getPatientPendingBillingAPI, BillingPatient } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PatientCombobox } from "@/components/patient-combobox";
+import { PageHeader } from "@/components/ui/page-header";
+import { YearFilter } from "@/components/ui/year-filter";
+import { PatientSelector } from "@/components/invoices/patient-selector";
 import { BillingRow } from "./billing-row";
 
 function getYearFromDate(dateStr: string): string | null {
@@ -61,36 +62,30 @@ export default function RechnungsverwaltungPage() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Rechnungsverwaltung</h1>
+      <PageHeader title="Rechnungsverwaltung" />
 
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Patient auswählen</CardTitle>
         </CardHeader>
         <CardContent>
-          {selectedPatient ? (
-            <div className="flex items-center gap-2">
-              <Badge onClick={() => setSelectedPatient(null)} className="cursor-pointer gap-1">
-                {selectedPatient.name} ✕
-              </Badge>
-            </div>
-          ) : (
-            <PatientCombobox
-              patients={patients || []}
-              onSelect={(p) => {
-                setSelectedPatient({ id: p.id, name: p.name, pending_count: 0 });
-                setSelectedYear(null);
-              }}
-              disabled={loadingPatients}
-              placeholder="Patient suchen..."
-            />
-          )}
+          <PatientSelector
+            patients={patients || []}
+            selected={selectedPatient}
+            onSelect={(p) => {
+              setSelectedPatient({ id: p.id, name: p.name, pending_count: 0 });
+              setSelectedYear(null);
+            }}
+            onClear={() => setSelectedPatient(null)}
+            disabled={loadingPatients}
+            placeholder="Patient suchen..."
+          />
         </CardContent>
       </Card>
 
       {!selectedPatient && !loadingPatients && patients && patients.length === 0 && (
         <Card>
-          <CardContent className="py-8 text-center text-muted-foreground">
+          <CardContent className="py-8 text-center text-text-secondary">
             Keine Patienten mit ausstehenden Rechnungen gefunden
           </CardContent>
         </Card>
@@ -98,7 +93,7 @@ export default function RechnungsverwaltungPage() {
 
       {!selectedPatient && !loadingPatients && patients && patients.length > 0 && (
         <Card>
-          <CardContent className="py-8 text-center text-muted-foreground">
+          <CardContent className="py-8 text-center text-text-secondary">
             Wählen Sie einen Patienten aus, um die ausstehenden Rechnungen zu sehen
           </CardContent>
         </Card>
@@ -108,21 +103,7 @@ export default function RechnungsverwaltungPage() {
         <Card>
           <CardHeader className="flex flex-col gap-3">
             <CardTitle className="text-base">Rechnungen für {selectedPatient.name}</CardTitle>
-            {availableYears.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold">Jahr:</span>
-                {availableYears.map((year) => (
-                  <Badge
-                    key={year}
-                    variant={effectiveYear === year ? "default" : "outline"}
-                    className="cursor-pointer"
-                    onClick={() => setSelectedYear(year)}
-                  >
-                    {year}
-                  </Badge>
-                ))}
-              </div>
-            )}
+            <YearFilter years={availableYears} selected={effectiveYear} onSelect={setSelectedYear} accent="orange" />
           </CardHeader>
           <CardContent className="overflow-x-auto">
             {loadingDetails ? (

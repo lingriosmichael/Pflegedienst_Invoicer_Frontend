@@ -1,15 +1,22 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { getAnalyticsPatientsAPI } from "@/lib/api";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, LogOut } from "lucide-react";
+import { getAnalyticsPatientsAPI } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { BillingSummaryPanel } from "./billing-summary-panel";
 import { DomainTabContent } from "./domain-tab-content";
+import { LeistungscodePanel } from "./leistungscode-panel";
 
 const TABS = [
   { value: "billing-summary", label: "Abrechnungszusammenfassung" },
   { value: "sgbxi", label: "SBG XI & Entlastungsleistungen" },
+  { value: "sgbxi-leistungscodes", label: "SGB XI Leistungscodes" },
   { value: "sgbv", label: "SGB V" },
   { value: "verhinderungspflege", label: "Verhinderungspflege" },
   { value: "consultations", label: "Beratungsbesuche" },
@@ -18,6 +25,8 @@ const TABS = [
 
 export default function AnalyticsPage() {
   const [tab, setTab] = useState<string>("billing-summary");
+  const router = useRouter();
+  const { logout } = useAuth();
 
   const { data: patients } = useQuery({
     queryKey: ["analytics", "patients"],
@@ -26,10 +35,23 @@ export default function AnalyticsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Analyse-Dashboard</h1>
+      <PageHeader
+        title="Analyse-Dashboard"
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => router.push("/dashboard")}>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Zurück
+            </Button>
+            <Button variant="outline" size="icon" aria-label="Abmelden" onClick={logout}>
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </>
+        }
+      />
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex-wrap">
+        <TabsList variant="pill" className="w-full justify-start">
           {TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
@@ -48,6 +70,7 @@ export default function AnalyticsPage() {
             isSgbxi
           />
         )}
+        {tab === "sgbxi-leistungscodes" && <LeistungscodePanel />}
         {tab === "sgbv" && (
           <DomainTabContent
             domain="sgbv"

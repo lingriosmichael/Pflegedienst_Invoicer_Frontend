@@ -6,20 +6,19 @@ import { toast } from "sonner";
 import { CheckCircle2 } from "lucide-react";
 import { useNewAbrechnung } from "../new-abrechnung-context";
 import { preparePdfAPI } from "@/lib/api";
+import { isValidBillingMonth } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { PdfUploader } from "@/components/pdf-uploader";
 
-const MONTH_RE = /^((0[1-9])|(1[0-2]))\d{4}$/;
-
 export default function NewAbrechnungUploadPage() {
   const router = useRouter();
   const { activeFile, setActiveFile, abrechnungsmonat, setAbrechnungsmonat } = useNewAbrechnung();
   const [submitting, setSubmitting] = useState(false);
 
-  const monthOk = MONTH_RE.test(abrechnungsmonat);
+  const monthOk = isValidBillingMonth(abrechnungsmonat);
   const canContinue = Boolean(activeFile) && monthOk;
 
   const handleWeiter = async () => {
@@ -29,10 +28,13 @@ export default function NewAbrechnungUploadPage() {
       const data = await preparePdfAPI({
         file_name: activeFile,
         abrechnungsmonat,
-        mode: "prepare",
       });
       toast.success(`Datei vorbereitet: ${data.imported_chunks} Abschnitte gefunden`);
-      router.push("/abrechnungen/neu/process");
+      const params = new URLSearchParams({
+        file: activeFile,
+        month: abrechnungsmonat,
+      });
+      router.push(`/abrechnungen/neu/process?${params.toString()}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Fehler beim Vorbereiten");
     } finally {

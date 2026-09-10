@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PatientCombobox } from "@/components/patient-combobox";
 import { YearChips, filterDataByYear } from "./year-chips";
+import { AnalyticsTooltip } from "./analytics-tooltip";
+import { CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
 
 interface SinglePatientPanelProps {
   domain: AnalyticsDomain;
@@ -77,12 +79,12 @@ export function SinglePatientPanel({
               <p className="mb-2 text-sm font-semibold">Gesamtsumme: €{total.toFixed(2)}</p>
             )}
             <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={filtered} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis label={{ value: "Betrag (€)", angle: -90, position: "insideLeft" }} />
-                <Tooltip formatter={(value) => [`€${Number(value).toFixed(2)}`, ""]} />
-                <Bar dataKey="total_amount" fill="#d32f2f" radius={[8, 8, 0, 0]} />
+              <BarChart data={filtered} margin={{ top: 20, right: 24, left: 8, bottom: 20 }}>
+                <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
+                <XAxis dataKey="month" tick={{ fill: "#667572", fontSize: 12 }} axisLine={{ stroke: CHART_GRID_STROKE }} tickLine={false} />
+                <YAxis tick={{ fill: "#667572", fontSize: 12 }} axisLine={false} tickLine={false} label={{ value: "Betrag (€)", angle: -90, position: "insideLeft", fill: "#667572", fontSize: 12 }} />
+                <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
+                <Bar dataKey="total_amount" name="Betrag" fill={CHART_COLORS.orange} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>

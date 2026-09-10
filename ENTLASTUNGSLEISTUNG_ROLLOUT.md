@@ -1,4 +1,6 @@
-# Entlastungsleistung Rollout Plan
+# Entlastungsleistung Rollout Plan (archived)
+
+> **Superseded on 10 September 2026.** This document records the earlier annual-allowance proposal only. It is not active billing policy. Entlastungsleistung remains importable, is presumed fully covered at import, and becomes a private invoice only after a matched RZH correction is explicitly confirmed by staff. The €131 monthly allowance is reference information and never decides invoice eligibility. See `TECHNICAL_HANDOVER.md`, section 30, for the active process.
 
 ## Goal
 
@@ -489,4 +491,3 @@ Deliverable:
 - Add monthly `131` lazily on backend startup and before processing
 - Use balance-based coverage for Entlastungsleistung from `072026` onward
 - Keep manual adjustment support for edge cases
-

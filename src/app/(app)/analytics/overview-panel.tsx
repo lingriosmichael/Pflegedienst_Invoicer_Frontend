@@ -7,6 +7,8 @@ import { Loader2 } from "lucide-react";
 import { getAnalyticsOverviewAPI, AnalyticsDomain } from "@/lib/api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { YearChips, filterDataByYear } from "./year-chips";
+import { AnalyticsTooltip } from "./analytics-tooltip";
+import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
 
 interface OverviewPanelProps {
   domain: AnalyticsDomain;
@@ -63,29 +65,26 @@ export function OverviewPanel({
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div>
-          <h3 className="mb-2 text-sm font-semibold">{countLabel}</h3>
+          <h3 className="mb-2 text-sm font-semibold text-foreground">{countLabel}</h3>
           <ResponsiveContainer width="100%" height={350}>
-            <BarChart data={filtered} margin={{ top: 20, right: 40, left: 60, bottom: 50 }}>
-              <CartesianGrid stroke="#e0e0e0" />
-              <XAxis dataKey="month" angle={-45} textAnchor="end" height={80} />
-              <YAxis label={{ value: "Anzahl", angle: -90, position: "insideLeft" }} />
-              <Tooltip cursor={{ fill: "rgba(0,0,0,0.05)" }} />
-              <Bar dataKey="invoice_count" fill="#1976d2" radius={[8, 8, 0, 0]} />
+            <BarChart data={filtered} margin={{ top: 20, right: 24, left: 8, bottom: 50 }}>
+              <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
+              <XAxis dataKey="month" angle={-45} textAnchor="end" height={80} tick={CHART_AXIS_TICK} axisLine={{ stroke: CHART_GRID_STROKE }} tickLine={false} />
+              <YAxis tick={CHART_AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Anzahl", angle: -90, position: "insideLeft", fill: "#667572", fontSize: 12 }} />
+              <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
+              <Bar dataKey="invoice_count" name="Anzahl" fill={CHART_COLORS.blue} radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
         <div>
-          <h3 className="mb-2 text-sm font-semibold">Gesamtbetrag (€)</h3>
+          <h3 className="mb-2 text-sm font-semibold text-foreground">Gesamtbetrag (€)</h3>
           <ResponsiveContainer width="100%" height={350}>
-            <BarChart data={filtered} margin={{ top: 20, right: 40, left: 60, bottom: 50 }}>
-              <CartesianGrid stroke="#e0e0e0" />
-              <XAxis dataKey="month" angle={-45} textAnchor="end" height={80} />
-              <YAxis label={{ value: "Anzahl", angle: -90, position: "insideLeft" }} />
-              <Tooltip
-                cursor={{ fill: "rgba(0,0,0,0.05)" }}
-                formatter={(value) => `€${Number(value).toFixed(2)}`}
-              />
-              <Bar dataKey="total_amount" fill="#d32f2f" radius={[8, 8, 0, 0]} />
+            <BarChart data={filtered} margin={{ top: 20, right: 24, left: 8, bottom: 50 }}>
+              <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
+              <XAxis dataKey="month" angle={-45} textAnchor="end" height={80} tick={CHART_AXIS_TICK} axisLine={{ stroke: CHART_GRID_STROKE }} tickLine={false} />
+              <YAxis tick={CHART_AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Anzahl", angle: -90, position: "insideLeft", fill: "#667572", fontSize: 12 }} />
+              <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
+              <Bar dataKey="total_amount" name="Betrag" fill={CHART_COLORS.orange} radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

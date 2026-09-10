@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PatientCombobox } from "@/components/patient-combobox";
 import { YearChips } from "./year-chips";
+import { AnalyticsTooltip } from "./analytics-tooltip";
+import { CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
 
 interface SgbxiPatientPanelProps {
   patients: AnalyticsPatient[];
@@ -34,14 +36,14 @@ function PatientHistogramCard({ patient }: { patient: AnalyticsPatient }) {
           </div>
         ) : (
           <ResponsiveContainer width="100%" height={400}>
-            <BarChart data={data} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="month" />
-              <YAxis domain={[0, 3000]} label={{ value: "Betrag (€)", angle: -90, position: "insideLeft" }} />
-              <Tooltip formatter={(value) => [`€${Number(value).toFixed(2)}`, ""]} />
-              <Legend />
-              <Bar dataKey="SGBXI" fill="#1976d2" barSize={40} />
-              <Bar dataKey="Entleistung" fill="#d32f2f" barSize={40} />
+            <BarChart data={data} margin={{ top: 20, right: 24, left: 8, bottom: 20 }}>
+              <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
+              <XAxis dataKey="month" tick={{ fill: "#667572", fontSize: 12 }} axisLine={{ stroke: CHART_GRID_STROKE }} tickLine={false} />
+              <YAxis domain={[0, "auto"]} tick={{ fill: "#667572", fontSize: 12 }} axisLine={false} tickLine={false} label={{ value: "Betrag (€)", angle: -90, position: "insideLeft", fill: "#667572", fontSize: 12 }} />
+              <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
+              <Legend wrapperStyle={{ color: "#667572", fontSize: 12 }} />
+              <Bar dataKey="SGBXI" name="SGB XI" fill={CHART_COLORS.blue} barSize={40} radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Entleistung" name="Entleistung" fill={CHART_COLORS.orange} barSize={40} radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         )}

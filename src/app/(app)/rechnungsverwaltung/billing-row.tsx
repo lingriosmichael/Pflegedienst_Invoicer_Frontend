@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ChevronDown } from "lucide-react";
 import { BillingDetail, updateBillingStatusAPI } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -24,18 +26,22 @@ const STATUS_ORDER = ["", "invoice_needed", "sent", "paid"];
 const STATUS_LABELS: Record<string, string> = {
   "": "-",
   invoice_needed: "Offen",
+  covered_insurance: "Vollständig gedeckt",
+  not_needed: "Nicht erforderlich",
   sent: "Versendet",
   paid: "Bezahlt",
 };
-const STATUS_VARIANTS: Record<string, "outline" | "secondary" | "default"> = {
-  "": "outline",
-  invoice_needed: "secondary",
-  sent: "default",
-  paid: "default",
+const STATUS_TONES: Record<string, StatusTone> = {
+  "": "neutral",
+  invoice_needed: "warning",
+  covered_insurance: "success",
+  not_needed: "neutral",
+  sent: "info",
+  paid: "success",
 };
 
 function getNextStatus(status: string): string | null {
-  if (status === "paid") return null;
+  if (["paid", "covered_insurance", "not_needed"].includes(status)) return null;
   const idx = STATUS_ORDER.indexOf(status);
   return idx === -1 ? "invoice_needed" : STATUS_ORDER[idx + 1];
 }
@@ -55,13 +61,13 @@ function formatPeriod(start: string, end: string): string {
 
 export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingDetail; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState(billingDetail.billing_status);
+  const status = billingDetail.billing_status;
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+  const reduceMotion = useReducedMotion();
 
   const updateStatus = useMutation({
     mutationFn: (newStatus: string) => updateBillingStatusAPI(billingDetail.billing_detail_id, newStatus),
-    onSuccess: (_, newStatus) => {
-      setStatus(newStatus);
+    onSuccess: () => {
       setPendingStatus(null);
       onSaved();
     },
@@ -84,9 +90,19 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
 
   return (
     <>
-      <TableRow className="cursor-pointer" onClick={() => setOpen((o) => !o)}>
+      <TableRow
+        className="cursor-pointer"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+      >
         <TableCell className="w-8">
-          {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          <motion.span
+            className="inline-flex"
+            animate={{ rotate: open ? 180 : 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+          >
+            <ChevronDown className="h-4 w-4 text-text-muted" />
+          </motion.span>
         </TableCell>
         <TableCell>{formatPeriod(billingDetail.period_start_date, billingDetail.period_end_date)}</TableCell>
         <TableCell>
@@ -99,36 +115,47 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
           <Tooltip>
             <TooltipTrigger
               render={
-                <Badge
-                  variant={STATUS_VARIANTS[status] ?? "outline"}
-                  className={status !== "paid" ? "cursor-pointer" : "cursor-not-allowed opacity-70"}
-                  onClick={() => status !== "paid" && nextStatus && setPendingStatus(nextStatus)}
+                <StatusBadge
+                  tone={STATUS_TONES[status] ?? "neutral"}
+                  className={!(["paid", "covered_insurance", "not_needed"].includes(status)) ? "cursor-pointer" : "cursor-not-allowed opacity-70"}
+                  onClick={() => nextStatus && setPendingStatus(nextStatus)}
                 />
               }
             >
               {STATUS_LABELS[status] ?? status}
             </TooltipTrigger>
-            <TooltipContent>{status === "paid" ? "Status ist endgültig" : "Klicken um Status zu ändern"}</TooltipContent>
+            <TooltipContent>{["paid", "covered_insurance", "not_needed"].includes(status) ? "Status ist endgültig" : "Klicken um Status zu ändern"}</TooltipContent>
           </Tooltip>
         </TableCell>
         <TableCell>{formatDate(billingDetail.date_invoice_created)}</TableCell>
         <TableCell>{formatDate(billingDetail.date_invoice_sent)}</TableCell>
         <TableCell>
           {daysOutstanding !== null ? (
-            <Badge variant={daysOutstanding > 15 ? "destructive" : "outline"}>{daysOutstanding} Tage</Badge>
+            <StatusBadge tone={daysOutstanding > 15 ? "danger" : "neutral"}>{daysOutstanding} Tage</StatusBadge>
           ) : (
             "-"
           )}
         </TableCell>
       </TableRow>
 
-      {open && (
-        <TableRow>
-          <TableCell colSpan={10} className="p-0">
-            <ExpandedRow billingDetail={billingDetail} onSaved={onSaved} />
-          </TableCell>
-        </TableRow>
-      )}
+      <TableRow className="border-0 hover:bg-transparent">
+        <TableCell colSpan={10} className="p-0">
+          <AnimatePresence initial={false}>
+            {open && (
+              <motion.div
+                key="expanded"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeInOut" }}
+                className="overflow-hidden"
+              >
+                <ExpandedRow billingDetail={billingDetail} onSaved={onSaved} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </TableCell>
+      </TableRow>
 
       <AlertDialog open={!!pendingStatus} onOpenChange={(o) => !o && setPendingStatus(null)}>
         <AlertDialogContent>

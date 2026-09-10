@@ -5,7 +5,7 @@ import { useDropzone } from "react-dropzone";
 import { toast } from "sonner";
 import { UploadCloud } from "lucide-react";
 import { uploadPdfAPI } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, isValidBillingMonth } from "@/lib/utils";
 
 type Props = {
   abrechnungsmonat: string;
@@ -19,7 +19,7 @@ export function PdfUploader({ abrechnungsmonat, onUploaded }: Props) {
     async (accepted: File[]) => {
       if (!accepted.length) return;
 
-      if (!/^((0[1-9])|(1[0-2]))\d{4}$/.test(abrechnungsmonat)) {
+      if (!isValidBillingMonth(abrechnungsmonat)) {
         toast.error("Bitte Abrechnungsmonat im Format MMYYYY eingeben (z.B. 092025).");
         return;
       }
@@ -27,10 +27,10 @@ export function PdfUploader({ abrechnungsmonat, onUploaded }: Props) {
       const file = accepted[0];
       setUploading(true);
       try {
-        const data = await uploadPdfAPI(file);
+        const data = await uploadPdfAPI(file, abrechnungsmonat);
         onUploaded(data.filename ?? file.name);
-      } catch {
-        toast.error("Netzwerk-/Serverfehler beim Upload.");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Netzwerk-/Serverfehler beim Upload.");
       } finally {
         setUploading(false);
       }

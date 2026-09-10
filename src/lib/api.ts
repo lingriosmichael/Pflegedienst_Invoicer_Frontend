@@ -18,12 +18,12 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
   return response;
 }
 
-async function ok(response: Response, context: string) {
+async function ok<T>(response: Response, context: string): Promise<T> {
   if (!response.ok) {
     const text = await response.text().catch(() => "");
     throw new Error(`${context}: ${text || response.statusText}`);
   }
-  return response.json();
+  return response.json() as Promise<T>;
 }
 
 // ==============================
@@ -47,9 +47,10 @@ export async function loginAPI(username: string, password: string): Promise<stri
 // Upload / import flow
 // ==============================
 
-export async function uploadPdfAPI(file: File): Promise<{ status: string; filename: string }> {
+export async function uploadPdfAPI(file: File, abrechnungsmonat?: string): Promise<{ status: string; filename: string }> {
   const form = new FormData();
   form.append("file", file, file.name);
+  if (abrechnungsmonat) form.append("abrechnungsmonat", abrechnungsmonat);
   const response = await apiFetch(`${API_BASE_URL}/upload_pdf`, { method: "POST", body: form });
   return ok(response, "Fehler bei /upload_pdf");
 }
@@ -57,7 +58,7 @@ export async function uploadPdfAPI(file: File): Promise<{ status: string; filena
 export async function preparePdfAPI(params: {
   file_name: string;
   abrechnungsmonat: string;
-  mode?: string;
+  mode?: "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
 }): Promise<{ status: string; file_name: string; imported_chunks: number }> {
   const response = await apiFetch(`${API_BASE_URL}/prepare_pdf`, {
     method: "POST",
@@ -67,11 +68,47 @@ export async function preparePdfAPI(params: {
   return ok(response, "Fehler bei /prepare_pdf");
 }
 
+export interface ProcessResult {
+  status: string;
+  mode: string;
+  import_id: string;
+  imported_chunks: number;
+  inserted: number;
+  attempted: number;
+  committed: number;
+  duplicates: number;
+  failed: number;
+  failed_ids: string[];
+  failures: { chunk_id: string; code: string }[];
+  reconciliation_rematch?: {
+    status: "completed" | "failed";
+    newly_matched?: number;
+    still_unresolved?: number;
+    financial_effects_applied: false;
+  } | null;
+}
+
+export type ImportEngine = "llm" | "deterministic";
+
+export async function retryFailedImportAPI(
+  importId: string,
+  mode: string,
+  engine: ImportEngine = "llm",
+): Promise<ProcessResult> {
+  const response = await apiFetch(`${API_BASE_URL}/retry_failed`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ import_id: importId, mode, engine }),
+  });
+  return ok(response, "Fehler beim Wiederholen des Imports");
+}
+
 export async function processPdfAPI(params: {
   file_name: string;
   abrechnungsmonat: string;
   mode: "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
-}): Promise<{ status: string; mode: string; imported_chunks: number }> {
+  engine?: ImportEngine;
+}): Promise<ProcessResult> {
   const response = await apiFetch(`${API_BASE_URL}/process_pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -97,7 +134,7 @@ export async function reimportPdfAPI(params: {
   filename: string;
   abrechnungsmonat: string;
   import_mode: string;
-}): Promise<{ status: string; filename: string; inserted: number; mode: string; abrechnungsmonat: string }> {
+}): Promise<ProcessResult> {
   const form = new FormData();
   form.append("filename", params.filename);
   form.append("abrechnungsmonat", params.abrechnungsmonat);
@@ -119,6 +156,43 @@ interface GenerateResult {
   failed: number;
 }
 
+export interface SgbxiInvoiceCandidate {
+  billing_detail_id: string;
+  patient_name: string;
+  care_event_id: string;
+  event_type: "SGBXI" | "ServicePacket";
+  service_period: string;
+  sum_total: number;
+  sum_covered: number;
+  investment_cost: number;
+  service_packet_amount: number;
+  amount_owed: number;
+  invoice_total: number;
+}
+
+export async function prepareSgbxiInvoicesAPI(invoicingMonth: string): Promise<{
+  status: string;
+  created: number;
+  invoicing_month: string;
+  candidates: SgbxiInvoiceCandidate[];
+}> {
+  const response = await apiFetch(`${API_BASE_URL}/sgbxi-invoices/prepare`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ abrechnungsmonat: invoicingMonth }),
+  });
+  return ok(response, "Fehler beim Vorbereiten der SGB-XI-Rechnungen");
+}
+
+export async function issueAllSgbxiInvoicesAPI(invoicingMonth: string): Promise<GenerateResult> {
+  const response = await apiFetch(`${API_BASE_URL}/sgbxi-invoices/issue-all`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ abrechnungsmonat: invoicingMonth }),
+  });
+  return ok(response, "Fehler beim Erstellen der SGB-XI-Rechnungen");
+}
+
 export async function generateInvoicesAPI(abrechnungsmonat: string): Promise<GenerateResult> {
   const response = await apiFetch(`${API_BASE_URL}/generate_invoices`, {
     method: "POST",
@@ -137,22 +211,18 @@ export async function regenerateInvoicesAPI(abrechnungsmonat: string): Promise<G
   return ok(response, "Fehler bei /regenerate_invoices");
 }
 
-export async function markReadyAPI(invoicing_month: string, only_positive = false) {
+interface MarkReadyResult {
+  status: string;
+  updated: number;
+}
+
+export async function markReadyAPI(invoicing_month: string, only_positive = false): Promise<MarkReadyResult> {
   const response = await apiFetch(`${API_BASE_URL}/mark_ready`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ invoicing_month, only_positive }),
   });
   return ok(response, "Fehler bei /mark_ready");
-}
-
-export async function markReadyLegacyAPI(invoicing_month: string, only_positive = false) {
-  const response = await apiFetch(`${API_BASE_URL}/mark_ready_legacy`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ invoicing_month, only_positive }),
-  });
-  return ok(response, "Fehler bei /mark_ready_legacy");
 }
 
 // ==============================
@@ -278,20 +348,27 @@ export async function updateBillingDetailServicesAPI(
 
 export async function regenerateBillingPdfAPI(
   billingDetailId: string
-): Promise<{ status: string; message: string; pdf_path: string }> {
+): Promise<{ status: string; message: string }> {
   const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/regenerate-pdf`, {
     method: "POST",
   });
   return ok(response, "Fehler bei /billing/detail/regenerate-pdf");
 }
 
-export async function viewBillingPdfAPI(
-  billingDetailId: string
-): Promise<{ status: string; message: string; pdf_path: string }> {
-  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/view-pdf`, {
-    method: "POST",
-  });
-  return ok(response, "Fehler beim Öffnen der PDF");
+export async function viewBillingPdfAPI(billingDetailId: string): Promise<void> {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/pdf`);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.detail || "PDF konnte nicht geladen werden");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Rechnung.pdf";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export async function updateBillingStatusAPI(
@@ -304,6 +381,287 @@ export async function updateBillingStatusAPI(
     body: JSON.stringify({ billing_status: billingStatus }),
   });
   return ok(response, "Fehler beim Status-Update");
+}
+
+// ==============================
+// RZH reconciliation (Entlastungsleistung)
+// ==============================
+
+export interface ReconciliationItem {
+  reconciliation_item_id: string;
+  section_type: string;
+  reason_code: string;
+  amount_cents: number;
+  match_status: "matched" | "ambiguous" | "unmatched";
+  match_method: string | null;
+  patient_id: string | null;
+  patient_name: string | null;
+  matched_care_event_id: string | null;
+  candidate_care_event_ids: string[] | null;
+  apply_status: string;
+  service_period_start: string | null;
+  service_period_end: string | null;
+  original_invoice_number: string | null;
+  created_at: string | null;
+  last_observed_batch_id: string | null;
+  patient_name_raw: string | null;
+  insurance_number: string | null;
+  care_account: string | null;
+  reason_raw: string | null;
+  entlastung_available_before: number | null;
+  entlastung_reference_covered: number | null;
+  entlastung_reference_owed: number | null;
+  entlastung_balance_after: number | null;
+  already_invoiced: boolean;
+  dismissed_reason: string | null;
+  dismissed_at: string | null;
+  dismissed_by: string | null;
+}
+
+export interface ReconciliationItemDetail {
+  status: string;
+  correction: {
+    reconciliation_item_id: string;
+    section_type: string;
+    reason_code: string;
+    reason_raw: string | null;
+    amount_cents: number;
+    rzh_transaction_number: string | null;
+    original_invoice_number: string | null;
+    service_period_start: string | null;
+    service_period_end: string | null;
+    patient_name_raw: string | null;
+    insurance_number: string | null;
+    care_account: string | null;
+    match_status: string;
+    match_method: string | null;
+    apply_status: string;
+    candidate_care_event_ids: string[] | null;
+    created_at: string | null;
+    last_observed_batch_id: string | null;
+    source_file_name: string | null;
+  };
+  claim: {
+    care_event_id: string;
+    patient_id: string;
+    patient_name: string | null;
+    insurance_number: string | null;
+    invoicing_month: string | null;
+    period_start_date: string | null;
+    period_end_date: string | null;
+    care_account: string | null;
+    sum_total: number | null;
+    services: { description?: string; [key: string]: unknown }[];
+    billing_detail_id: string | null;
+    sum_covered: number | null;
+    amount_owed: number | null;
+    billing_status: string | null;
+    reconciliation_status: string | null;
+    confirmed_sum_covered: number | null;
+    confirmed_amount_owed: number | null;
+  } | null;
+}
+
+export interface EligibleReconciliationInvoice {
+  billing_detail_id: string;
+  care_event_id: string;
+  patient_id: string;
+  patient_name: string | null;
+  service_month: string;
+  period_start_date: string | null;
+  period_end_date: string | null;
+  confirmed_amount_owed: number;
+  reconciliation_status: string;
+}
+export interface InvoiceCandidate extends EligibleReconciliationInvoice { amount_owed: number; sum_covered: number; selection_required: boolean; }
+
+export interface EntlastungReplayResult {
+  patient_id: string;
+  target_month: string;
+  requires_checkpoint_review: boolean;
+  checkpoint_review_delta: number;
+  [key: string]: unknown;
+}
+
+export interface ReconciliationParseResult {
+  status: "parsed" | "incomplete";
+  batch_id: string;
+  parsed_items: number;
+  matched_items: number;
+  manual_review_items: number;
+  financial_effects_applied: false;
+}
+
+export interface ReconciliationBatch {
+  batch_id: string;
+  source_file_name: string;
+  parse_status: "registered" | "parsed" | "incomplete";
+  item_count: number;
+  matched_count: number;
+  manual_review_count: number;
+  warnings: string[] | null;
+  parser_versions: string[] | null;
+  created_at: string | null;
+  last_parsed_at: string | null;
+}
+
+export async function registerReconciliationSourceAPI(fileName: string): Promise<{
+  status: "registered" | "already_registered";
+  batch_id: string;
+  parse_status: string;
+  financial_effects_applied: false;
+}> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/register-source`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file_name: fileName }),
+  });
+  return ok(response, "Fehler beim Registrieren der RZH-Quelle");
+}
+
+export async function parseReconciliationSourceAPI(fileName: string): Promise<ReconciliationParseResult> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/parse`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file_name: fileName }),
+  });
+  return ok(response, "Fehler beim Auswerten der RZH-Abrechnung");
+}
+
+export async function listReconciliationBatchesAPI(): Promise<{ status: string; batches: ReconciliationBatch[] }> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/batches`);
+  return ok(response, "Fehler beim Laden der RZH-Quellen");
+}
+
+export async function retryReconciliationMatchingAPI(): Promise<{
+  status: "completed";
+  rescanned: number;
+  newly_matched: number;
+  still_unresolved: number;
+  financial_effects_applied: false;
+}> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/retry-matching`, { method: "POST" });
+  return ok(response, "Fehler beim erneuten Zuordnen der RZH-Prüffälle");
+}
+
+export async function listReconciliationItemsAPI(filters: {
+  matchStatus?: string;
+  applyStatus?: string;
+} = {}): Promise<{ status: string; items: ReconciliationItem[] }> {
+  const params = new URLSearchParams();
+  if (filters.matchStatus) params.set("match_status", filters.matchStatus);
+  if (filters.applyStatus) params.set("apply_status", filters.applyStatus);
+  const suffix = params.size ? `?${params.toString()}` : "";
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/items${suffix}`);
+  return ok(response, "Fehler beim Laden der RZH-Prüffälle");
+}
+
+export async function getReconciliationItemDetailAPI(reconciliationItemId: string): Promise<ReconciliationItemDetail> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/items/${reconciliationItemId}/detail`);
+  return ok(response, "Fehler beim Laden der Prüffall-Details");
+}
+
+export async function manuallyMatchReconciliationItemAPI(
+  reconciliationItemId: string,
+  careEventId: string
+): Promise<{ status: string; care_event_id: string; financial_effects_applied: false }> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/items/${reconciliationItemId}/match`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ care_event_id: careEventId }),
+  });
+  return ok(response, "Fehler beim manuellen Zuordnen des RZH-Prüffalls");
+}
+
+export async function confirmReconciliationPrivateAmountAPI(
+  reconciliationItemId: string
+): Promise<{ status: string; billing_detail_id: string; confirmed_amount_owed: number; ledger_effects_applied: false }> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/items/${reconciliationItemId}/confirm-private-amount`, {
+    method: "POST",
+  });
+  return ok(response, "Fehler beim Bestätigen des Privatanteils");
+}
+
+export async function dismissReconciliationItemAPI(
+  reconciliationItemId: string,
+  reason: string
+): Promise<{ status: string; reconciliation_item_id: string; financial_effects_applied: false }> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/items/${reconciliationItemId}/dismiss`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  return ok(response, "Fehler beim Abschließen ohne Aktion");
+}
+
+export async function getEligibleReconciliationInvoicesAPI(): Promise<{
+  status: string;
+  invoices: EligibleReconciliationInvoice[];
+}> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/eligible-invoices`);
+  return ok(response, "Fehler beim Laden bestätigter Privatrechnungen");
+}
+export async function getInvoiceCandidatesAPI(): Promise<{ status: string; candidates: InvoiceCandidate[] }> {
+  return ok(await apiFetch(`${API_BASE_URL}/reconciliation/invoice-candidates`), "Fehler beim Laden der Rechnungsauswahl");
+}
+export async function approveInvoiceCandidatesAPI(billingDetailIds: string[]): Promise<{ status: string; approved_billing_detail_ids: string[]; ledger_effects_applied: false }> {
+  return ok(await apiFetch(`${API_BASE_URL}/reconciliation/invoice-candidates/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ billing_detail_ids: billingDetailIds }) }), "Fehler beim Freigeben der Rechnungsauswahl");
+}
+
+export async function issueEligibleReconciliationInvoiceAPI(billingDetailId: string): Promise<{
+  status: "generated" | "already_generated";
+  billing_detail_id: string;
+  invoice_number: number | null;
+}> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/eligible-invoices/${billingDetailId}/issue`, {
+    method: "POST",
+  });
+  return ok(response, "Fehler beim Erstellen der bestätigten Privatrechnung");
+}
+
+export async function replayEntlastungDryRunAPI(
+  patientId: string,
+  targetMonth: string
+): Promise<EntlastungReplayResult> {
+  const response = await apiFetch(`${API_BASE_URL}/entlastung/replay/dry-run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ patient_id: patientId, target_month: targetMonth }),
+  });
+  return ok(response, "Fehler beim Entlastungsleistungs-Trockenlauf");
+}
+
+export interface EntlastungCheckpointPreview {
+  reconciliation_item_id: string;
+  patient_id: string;
+  care_event_id: string;
+  already_applied: boolean;
+  checkpoint_delta: number;
+  current_remaining_amount: number | null;
+  current_used_amount: number | null;
+  current_credited_through_month: string | null;
+  proposed_remaining_amount: number;
+  proposed_used_amount: number;
+  proposed_credited_through_month: string;
+}
+
+export async function previewEntlastungCheckpointAPI(reconciliationItemId: string): Promise<EntlastungCheckpointPreview> {
+  const response = await apiFetch(`${API_BASE_URL}/entlastung/checkpoints/${reconciliationItemId}/preview`);
+  return ok(response, "Fehler bei der Checkpoint-Vorschau");
+}
+
+export async function applyEntlastungCheckpointAPI(reconciliationItemId: string): Promise<{
+  status: "applied" | "already_applied";
+  reconciliation_item_id: string;
+  replay_run_id?: string;
+  checkpoint_delta?: number;
+  before_remaining_amount?: number;
+  after_remaining_amount?: number;
+}> {
+  const response = await apiFetch(`${API_BASE_URL}/entlastung/checkpoints/${reconciliationItemId}/apply`, {
+    method: "POST",
+  });
+  return ok(response, "Fehler beim Anwenden des Ledger-Checkpoints");
 }
 
 // ==============================
@@ -367,4 +725,27 @@ export async function getAnalyticsByPatientAPI(
 ): Promise<{ status: string; data: MonthAmountRow[] }> {
   const response = await apiFetch(`${API_BASE_URL}/analytics/${domain}/patient/${patientId}`);
   return ok(response, `Fehler bei /analytics/${domain}/patient`);
+}
+
+export interface LeistungscodeRow {
+  service_code: string;
+  service_description: string;
+  quantity: number;
+}
+
+export interface LeistungscodeMonth {
+  label: string;
+  rows: LeistungscodeRow[];
+}
+
+export interface LeistungscodeYearData {
+  months: Record<string, LeistungscodeMonth>;
+  total: LeistungscodeRow[];
+}
+
+export type LeistungscodeData = Record<string, LeistungscodeYearData>;
+
+export async function getSgbxiLeistungscodesAPI(): Promise<{ status: string; data: LeistungscodeData }> {
+  const response = await apiFetch(`${API_BASE_URL}/analytics/sgbxi-leistungscodes`);
+  return ok(response, "Fehler bei /analytics/sgbxi-leistungscodes");
 }
