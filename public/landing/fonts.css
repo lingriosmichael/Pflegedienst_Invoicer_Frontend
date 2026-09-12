@@ -1,0 +1,26 @@
+/* Self-hosted typefaces for the landing page. No visitor request is sent to
+   Google when the page loads. These are variable WOFF2 files from the font
+   families' Google Fonts distributions. */
+@font-face {
+  font-family: "Baloo 2";
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url("/landing/fonts/baloo-2-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Dancing Script";
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src: url("/landing/fonts/dancing-script-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Karla";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/landing/fonts/karla-latin.woff2") format("woff2");
+}

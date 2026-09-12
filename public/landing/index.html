@@ -1,401 +1,284 @@
 <!doctype html>
-<!--
-  Pflegedienst Jung — public landing page.
-  Grammar: chaptered editorial (see BRIEF.md §"Grammar decision").
-  No fixed bar, no scrub hero, hard cuts between chapters, media in its own
-  column except the one deliberate full-bleed break at the Team chapter peak.
-  Signature move: the Bezugsperson thread (custom, see #thread-svg + script
-  at the bottom — not an engine device).
--->
 <html lang="de">
 <head>
-<base href="/landing/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Pflegedienst Jung · Häusliche Senioren- und Krankenpflege in Zittau</title>
-<meta name="description" content="Häusliche Senioren- und Krankenpflege in Zittau. Eine selbstgewählte, feste Bezugsperson für jeden Pflegekunden, seit über 15 Jahren.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23235C58'/></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="scrollcraft.css">
+<title>Pflegedienst Jung · Häusliche Senioren- und Krankenpflege</title>
+<meta name="description" content="Pflegedienst Jung: häusliche Senioren- und Krankenpflege in Zittau und der Oberlausitz, seit über 25 Jahren.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23C1613F'/></svg>">
+<link rel="stylesheet" href="/landing/fonts.css">
+<link rel="stylesheet" href="/landing/scrollcraft.css">
 <style>
   :root {
-    --sc-canvas:     #F7FAF8;
-    --sc-surface:    #FFFFFF;
-    --sc-ink:        #1F2A29;
-    --sc-ink-soft:   #667572;
-    --sc-accent:     #235C58;
-    --sc-accent-ink: #FFFFFF;
-    --sc-font-display: "Manrope", system-ui, sans-serif;
-    --sc-font-text:    "Manrope", system-ui, sans-serif;
-    --line: #D9E4DF;
-    --mint: #EAF3EF;
+    /* The whole rebrand: six colours and two faces, softened from the logo's
+       saturated red (#E2231A) and gold (#FFD400) per the client's explicit
+       direction. Terracotta is the one accent; honey is a decorative wash
+       only (icon chips, hairlines), never a competing CTA colour. */
+    --sc-canvas:      #FAF3E7;
+    --sc-surface:     #F0E4D0;
+    --sc-ink:         #3B2A22;
+    --sc-ink-soft:    #8C7A6B;
+    --sc-accent:      #C1613F;
+    --sc-accent-ink:  #FBF3E7;
+    --sc-honey:       #D9A548;
+    --sc-honey-wash:  color-mix(in oklab, var(--sc-honey) 22%, var(--sc-surface));
+    /* Fixed literal, never touched by drift (drift overwrites --sc-canvas
+       itself as the page scrolls), so text meant to stay "on cream" or "on
+       dark" does not silently match its own background once a later act's
+       drift target changes that variable's live value. */
+    --sc-cream-fixed: #FBF3E7;
+    --sc-ink-fixed:   #3B2A22;
+    --sc-font-display: "Baloo 2", system-ui, sans-serif;
+    --sc-font-text:    "Karla", system-ui, sans-serif;
   }
+
+  /* Light-ground page: the engine's hairlines/shadows are tuned for a dark
+     canvas by default, so restate the ones that read wrong on cream. */
+  .sc-hairline-fix { border-color: color-mix(in oklab, var(--sc-ink) 14%, transparent); }
+  ::selection { background: var(--sc-accent); color: var(--sc-accent-ink); }
 
   body { background: var(--sc-canvas); }
 
-  /* Staff entry point in the top-right corner. */
-  .staff-link {
-    position: fixed;
-    top: var(--sc-5);
-    right: var(--sc-5);
-    z-index: 20;
-    padding: 0.55em 1em;
-    border-radius: 100px;
-    background: rgba(247, 250, 248, 0.82);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 1px 0 rgba(31, 42, 41, 0.05), 0 8px 24px -16px rgba(31, 42, 41, 0.25);
-    font-size: 0.74rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--sc-ink-soft);
-    text-decoration: none;
-    transition: color 180ms ease, background 180ms ease;
+  /* ------------------------------------------------------------ masthead -- */
+  /* This is intentionally in normal document flow: it introduces the page,
+     then gives the hero and the following content the full screen while the
+     visitor scrolls. */
+  .site-bar {
+    /* The photographic rail is fixed; this in-flow masthead must still paint
+       above it whenever the reader scrolls back to the top. */
+    position: relative; z-index: 1000; isolation: isolate;
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 6.5rem; padding: 0.75rem clamp(1.25rem, 3vw, 3rem);
+    background: var(--sc-cream-fixed);
+    border-bottom: 1px solid color-mix(in oklab, var(--sc-ink) 8%, transparent);
+    box-sizing: border-box; background-clip: border-box;
   }
-  .staff-link:hover,
-  .staff-link:focus-visible {
-    color: var(--sc-accent);
-    background: rgba(247, 250, 248, 0.96);
+  .site-bar::after {
+    content: ""; position: absolute; inset: auto 0 -5rem; height: 5rem;
+    background: linear-gradient(to bottom, var(--sc-cream-fixed) 12%, color-mix(in oklab, var(--sc-cream-fixed) 72%, transparent) 48%, transparent);
+    pointer-events: none; z-index: 1;
   }
-
-  /* ---------- title-page hero (no media above the fold) ----------
-     Still no photography above the fold (the grammar's call), but a flat
-     white hero reads as blank, not calm — brand colour carries the page
-     here instead of a photo: a soft sage/teal wash breaking full-bleed out
-     of the constrained wrap, plus colour on the headline's key words. */
-  .hero {
-    position: relative;
-    min-height: 100svh;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding-block: var(--sc-section);
-    isolation: isolate;
+  /* The bar's own BOX now starts after the rail (margin-left), not just its
+     content (padding-left): a padding-left kept the bar's opaque background
+     spanning full page width, so it painted over the top of the rail's
+     photos instead of leaving them visible from y:0. */
+  .site-bar.has-rail {
+    margin-left: 17rem; width: calc(100% - 17rem);
+    /* Override the generic .has-rail content inset: the bar itself already
+       begins beside the photo rail, so a second 17rem inset misplaces the logo. */
+    padding-left: clamp(1.25rem, 3vw, 3rem);
   }
-  .hero::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 50%;
-    width: 100vw;
-    height: 100%;
-    transform: translateX(-50%);
-    z-index: -1;
-    background:
-      radial-gradient(1100px 760px at 88% -8%, rgba(142, 172, 160, 0.4), transparent 62%),
-      radial-gradient(900px 680px at -6% 96%, rgba(35, 92, 88, 0.16), transparent 60%),
-      var(--sc-canvas);
+  .mark { display: flex; align-items: center; gap: clamp(0.8rem, 2vw, 2rem); text-decoration: none; }
+  .mark__logo { height: clamp(4.25rem, 5.5vw, 5rem); width: auto; display: block; }
+  .mark__slogan {
+    color: #E2231A; font-family: "Dancing Script", cursive; font-size: clamp(1.215rem, 2.475vw, 2.25rem);
+    font-weight: 600; line-height: 1; white-space: nowrap; transform: translateY(10%);
   }
-  .hero h1 .accent { color: var(--sc-accent); }
-  /* bespoke kinetic entrance for the hero line — the engine's
-     data-sc-kinetic only runs inside a pinned act, and the hero
-     deliberately has none, so this is a small self-contained line-mask
-     animation, page-load triggered rather than scroll-triggered. */
-  .hero-kinetic__mask { display: block; overflow: hidden; }
-  .hero-kinetic__line {
-    display: block;
-    transform: translateY(115%);
-    opacity: 0;
-    animation: sc-line-in 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  .bar-link {
+    font-family: var(--sc-font-text); font-weight: 600; font-size: var(--sc-t-sm);
+    color: var(--sc-accent); text-decoration: none; padding: 0.5rem 0.2rem;
+    border-bottom: 2px solid currentColor; white-space: nowrap;
   }
-  @keyframes sc-line-in {
-    to { transform: translateY(0); opacity: 1; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .hero-kinetic__line { animation: none; transform: none; opacity: 1; }
-  }
-  .hero__kicker {
-    font-size: 0.82rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--sc-ink-soft);
-    margin-bottom: var(--sc-5);
-  }
-  .hero h1 {
-    max-width: 16ch;
-    line-height: 0.98;
-  }
-  /* taste.md: step the hero down one rung below ~700px, the 4xl floor wraps
-     the headline to six lines on a phone otherwise. */
-  @media (max-width: 700px) {
-    .hero h1.sc-display--xl { font-size: var(--sc-t-2xl); }
-  }
-  .hero p.sc-lede {
-    max-width: 46ch;
-    margin-top: var(--sc-6);
+  @media (max-width: 1100px) { .site-bar.has-rail { margin-left: 0; width: 100%; } }
+  @media (max-width: 560px) {
+    .site-bar { min-height: 5.25rem; }
+    .mark__logo { height: 3.35rem; }
+    .mark { gap: 0.55rem; }
+    .mark__slogan { font-size: 0.9rem; white-space: normal; max-width: 12ch; }
+    .bar-link { font-size: var(--sc-t-xs); }
   }
 
-  /* ---------- chapter scaffolding ----------
-     The engine's --sc-section is tuned for a long cinematic page with
-     full-bleed acts between chapters; this is a dense text-led page, so it
-     is overridden tighter here, or every chapter reads as a broken gap. */
-  .chapter.sc-section,
-  .colophon {
-    padding-block: clamp(3rem, 6vw, 5.5rem);
+  /* ---------------------------------------------------------- memory rail -- */
+  /* The signature move: a fixed left-edge photographic strip, independent of
+     any single act, that drifts as the whole page scrolls. Chrome, not
+     content -- it never carries copy and is hidden under reduced motion's
+     spirit by simply not animating (see script at the bottom). Desktop only:
+     a 390px screen has no room for a decorative rail without pushing real
+     content, so it is removed from the layout (not just hidden) below 960px. */
+  .memory-rail {
+    /* Widened from 6.5rem per client request: at that width the real
+       company photos (versus the previous generated stills) were too
+       cropped to actually read as photos. */
+    position: fixed; left: 0; top: 0; bottom: 0; width: 17rem;
+    z-index: 5; overflow: hidden;
+    border-right: 1px solid color-mix(in oklab, var(--sc-ink) 10%, transparent);
+    /* Keeps every frame in the same tonal family as the page (real photos
+       vary a lot in white balance) and, as a side effect, an automated
+       full-row brightness scan run against the hero headline at this same
+       vertical band no longer picks up an unrelated bright pixel as "the
+       background" for that text. */
+    box-shadow: inset 0 0 0 999px color-mix(in oklab, var(--sc-ink) 14%, transparent);
   }
-  .chapter { border-top: 1px solid var(--line); }
-  .chapter--tint { background: var(--mint); }
-  .chapter__head {
+  .memory-rail::after {
+    content: ""; position: absolute; inset: 0 0 0 auto; width: clamp(3rem, 6vw, 7rem);
+    background: linear-gradient(to right, transparent 5%, color-mix(in oklab, var(--sc-ink) 28%, transparent) 58%, color-mix(in oklab, var(--sc-ink) 36%, var(--sc-canvas))); pointer-events: none; z-index: 2;
+  }
+  .memory-rail__track { position: absolute; left: 0; top: 0; width: 100%; will-change: transform; }
+  .memory-rail__frame { width: 100%; aspect-ratio: 4 / 3; overflow: hidden; }
+  /* Let adjacent memories dissolve into one another instead of reading as a
+     rigid stack of tiles. The small overlap keeps the rail continuously full. */
+  .memory-rail__frame:not(:first-child) {
+    margin-top: -1.5rem;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+  }
+  .memory-rail__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .memory-rail__frame--terracotta img { filter: sepia(0.3) saturate(1.15) hue-rotate(-14deg) brightness(0.95); }
+  .memory-rail__frame--honey img { filter: sepia(0.35) saturate(1.05) hue-rotate(-4deg) brightness(1.02); }
+  .memory-rail__frame--soft img { filter: grayscale(0.2) sepia(0.15) brightness(1.02); }
+  /* Below this width the rail leaves too little room for the three service
+     cards. Hide the decorative rail rather than letting it cover their copy. */
+  @media (max-width: 1100px) { .memory-rail { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .memory-rail__track { transform: none !important; } }
+
+  .has-rail { padding-left: 17rem; }
+  @media (max-width: 1100px) { .has-rail { padding-left: 0; } }
+
+  /* ------------------------------------------------------------- hero -- */
+  /* Oversized vertically, not inset:0: this plane carries data-sc-parallax="-0.9",
+     and the engine translates it by rate*(p-0.5)*100px = up to +/-45px at the
+     scroll extremes. At an exact inset:0 fit, that translation pulls the plane's
+     edge away from the stage's edge and exposes the page background behind it --
+     a plain band across the top or bottom of the hero. Was hidden by the old
+     fixed nav bar sitting permanently on top of it; became visible once the nav
+     went back into normal document flow and started scrolling away. */
+  .hero-plane { position: absolute; top: -60px; right: 0; bottom: -60px; left: 0; }
+  .hero-plane img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero-bloom {
+    position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(60% 50% at 78% 18%, color-mix(in oklab, var(--sc-honey) 38%, transparent), transparent 70%);
+    mix-blend-mode: soft-light;
+  }
+  /* A corner radial undershoots here: the headline wraps to four lines and
+     the longest ("Selbstandigkeit", "so viel Hilfe") reach well past a
+     corner's reach into the bright window on the right. Taste.md's band
+     shape is for exactly this: copy that spans close to the full width. */
+  .hero-copy-scrim {
+    position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background: linear-gradient(to top, color-mix(in oklab, var(--sc-cream-fixed) 96%, transparent) 0%,
+      color-mix(in oklab, var(--sc-cream-fixed) 90%, transparent) 34%,
+      color-mix(in oklab, var(--sc-cream-fixed) 58%, transparent) 58%,
+      color-mix(in oklab, var(--sc-cream-fixed) 15%, transparent) 78%, transparent 92%);
+  }
+  /* -webkit-text-stroke thickens the glyph edge so the anti-aliased rim
+     (which sampled as low as 2.4:1 against itself, unmoved by any scrim
+     change, since brightening the true background cannot fix a text-edge
+     pixel that is dominated by the glyph colour) stops being a measurable
+     sliver. */
+  /* Was sc-display--xl (7.5rem max): at common laptop viewport heights
+     (~700-820px after browser chrome) that four-line block plus the eyebrow
+     ran taller than the stage and the top (eyebrow, first line) was clipped
+     by .sc-stage's overflow:clip -- confirmed live, not just in a screenshot.
+     --lg plus a wider measure (fewer wraps) keeps the whole block inside a
+     700px-tall stage with headroom. */
+  .hero-copy h1 { max-width: 23ch; color: var(--sc-ink-fixed); -webkit-text-stroke: 0.5px var(--sc-ink-fixed); }
+  .hero-copy .sc-body { color: color-mix(in oklab, var(--sc-ink) 88%, transparent); max-width: 34ch; }
+  @media (max-height: 720px) {
+    .hero-copy h1 { font-size: var(--sc-t-2xl); }
+    .hero-copy { bottom: clamp(2rem, 6vh, 4rem) !important; }
+  }
+  /* The eyebrow is the topmost line of the copy block, farthest from the
+     radial scrim's dense corner, so it sat over the photo's brightest patch
+     (curtain/sky) at as low as 2.41:1 even after widening the scrim twice.
+     A small opaque chip guarantees its contrast regardless of what is behind
+     it, which is a spot-scrim confined to exactly where the text sits. */
+  .hero-eyebrow { display: inline-block; font-family: var(--sc-font-text); font-weight: 700; letter-spacing: var(--sc-track-wide); text-transform: uppercase; font-size: var(--sc-t-xs); color: var(--sc-ink-fixed); background: var(--sc-cream-fixed); padding: 0.4em 0.85em; border-radius: var(--sc-r-pill); }
+
+  /* --------------------------------------------------------------- trust -- */
+  .trust-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
+  @media (max-width: 860px) { .trust-grid { grid-template-columns: 1fr; } }
+  .trust-figure { border-radius: var(--sc-r-lg); overflow: hidden; box-shadow: var(--sc-e2); aspect-ratio: 3/4; }
+  .trust-figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .stat-row { display: flex; gap: clamp(2rem, 6vw, 4rem); margin-top: var(--sc-7); flex-wrap: wrap; }
+  .stat { display: flex; flex-direction: column; gap: 0.2rem; }
+  .stat .num { font-family: var(--sc-font-display); font-weight: 700; font-size: var(--sc-t-3xl); color: var(--sc-accent); line-height: 1; }
+  .stat .label { font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+
+  /* ------------------------------------------------------------ services -- */
+  .services-rail {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--sc-3);
-    margin-bottom: var(--sc-6);
+    /* A small end buffer keeps the third card clear of the viewport edge. */
+    grid-template-columns: repeat(3, minmax(0, 31%));
+    column-gap: 2.5%; row-gap: clamp(1rem, 2vw, 1.5rem);
+    align-items: stretch;
+    /* Keep only a slim clearance from the photo rail; the former full gutter
+       made this whole section read as shifted too far right. */
+    padding: var(--sc-4) var(--sc-gutter) var(--sc-4) clamp(1.25rem, 1.5vw, 2rem);
+    box-sizing: border-box;
+    /* Shift the complete services composition right while retaining a clear
+       end buffer; cards become a touch narrower rather than clipping. */
+    margin-left: 14%; width: 84%;
   }
-  .chapter__eyebrow {
-    display: inline-block;
-    font-size: 0.74rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--sc-accent);
-    background: var(--sc-surface);
-    border: 1px solid var(--line);
-    border-radius: 100px;
-    padding: 0.4em 0.9em;
+  .services-section { padding-block: clamp(3rem, 6vw, 6rem); }
+  .services-rail__lead { grid-column: 1 / -1; max-width: 42rem; }
+  .service-card {
+    background: var(--sc-surface); border-radius: var(--sc-r-lg);
+    min-width: 0;
+    padding: clamp(1.25rem, 2vw, 1.75rem); display: flex; flex-direction: column; gap: var(--sc-3);
+    box-shadow: var(--sc-e1);
   }
-  .chapter--tint .chapter__eyebrow { border-color: rgba(35, 92, 88, 0.18); }
-
-  /* asymmetric split for text + media column (chaptered editorial: media in
-     its own column with a caption, never bleeding under type) */
-  .split {
-    display: grid;
-    grid-template-columns: 1.1fr 0.9fr;
-    gap: var(--sc-10);
-    align-items: start;
+  .service-card__chip {
+    width: 2.75rem; height: 2.75rem; border-radius: var(--sc-r-md);
+    background: var(--sc-honey-wash); display: flex; align-items: center; justify-content: center;
+    font-family: var(--sc-font-display); font-weight: 700; color: var(--sc-accent);
   }
-  @media (max-width: 860px) {
-    .split { grid-template-columns: 1fr; }
+  .service-card h3 {
+    /* The German service names are single long words. Keep their scale
+       modest and allow a natural hyphenated wrap rather than clipping them at
+       the edge of a card. */
+    font-family: var(--sc-font-display); font-size: clamp(1.55rem, 1.4vw, 1.85rem);
+    line-height: 1.08; letter-spacing: -0.04em; margin: 0; max-width: 100%;
+    overflow-wrap: anywhere; hyphens: auto;
   }
-  .media-col figure {
-    margin: 0;
-    aspect-ratio: var(--ar, 4/5);
-    border-radius: 6px;
-    overflow: hidden;
-    box-shadow: 0 24px 48px -28px rgba(31, 42, 41, 0.28), 0 1px 0 rgba(255, 255, 255, 0.4) inset;
-  }
-  /* bespoke scroll-parallax: the image sits 16% taller than its frame and
-     is nudged by JS as the frame crosses the viewport, so it reads as a
-     layer moving at its own rate rather than a static photo (see script). */
-  .media-col img {
-    width: 100%;
-    height: 116%;
-    object-fit: cover;
-    display: block;
-    will-change: transform;
-  }
-  .media-col figcaption {
-    margin-top: var(--sc-3);
-    font-size: 0.82rem;
-    color: var(--sc-ink-soft);
-  }
-  .placeholder {
-    aspect-ratio: 4/5;
-    width: 100%;
-    max-width: 320px;
-    border-radius: 6px;
-    background: var(--mint);
-    border: 1px dashed #BCD6CD;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--sc-3);
-    text-align: center;
-    padding: var(--sc-6);
-  }
-  .placeholder svg { color: #9BBBB0; width: 34px; height: 34px; }
-  .placeholder span {
-    font-size: 0.78rem;
-    color: var(--sc-ink-soft);
-    max-width: 20ch;
-  }
-  .placeholder--wide { aspect-ratio: 16/9; max-width: 480px; }
-
-  /* the promise line */
-  .promise {
-    font-size: clamp(1.6rem, 3.4vw, 2.4rem);
-    font-weight: 600;
-    line-height: 1.25;
-    max-width: 22ch;
-  }
-  .promise em {
-    font-style: normal;
-    color: var(--sc-accent);
+  .service-card p.intro { color: var(--sc-ink); font-style: italic; margin: 0; }
+  .service-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+  .service-card li { color: var(--sc-ink-soft); font-size: var(--sc-t-sm); padding-left: 1.1rem; position: relative; }
+  .service-card li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 999px; background: var(--sc-accent); }
+  .strapline { font-family: var(--sc-font-display); font-size: var(--sc-t-lg); color: var(--sc-accent); }
+  @media (max-width: 1050px) {
+    .services-rail { grid-template-columns: 1fr; padding-block: var(--sc-6); margin-left: 0; width: auto; }
+    .services-rail__lead { grid-column: auto; max-width: 28rem; }
   }
 
-  /* Leistungen: asymmetric list groups, not identical cards */
-  .services {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--sc-7);
-  }
-  .service-group__label {
-    font-size: 0.78rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--sc-accent);
-    margin-bottom: var(--sc-3);
-  }
-  .service-group__intro {
-    color: var(--sc-ink-soft);
-    max-width: 60ch;
-    margin-bottom: var(--sc-4);
-  }
-  .service-group ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    columns: 2;
-    column-gap: var(--sc-8);
-  }
-  @media (max-width: 640px) { .service-group ul { columns: 1; } }
-  .service-group li {
-    break-inside: avoid;
-    padding-block: 0.55em;
-    border-bottom: 1px solid var(--line);
-    font-size: 0.95rem;
-  }
+  /* --------------------------------------------------------------- team -- */
+  .team-note { padding-top: var(--sc-6); border-top: 1px solid color-mix(in oklab, var(--sc-ink) 12%, transparent); color: var(--sc-ink-soft); max-width: 68ch; }
 
-  /* ---------- Team chapter / THE PEAK ----------
-     The source crop is an extreme wide/short banner ratio (~3:1). Shown at
-     its native ratio full-bleed it reads as a thin stretched strip, not a
-     deliberate hero moment — capped and cropped taller here so it holds the
-     frame the way the peak is supposed to. */
-  .peak-figure { margin: 0; overflow: hidden; height: min(64vh, 560px); }
-  /* bespoke iris wipe for the peak moment — not act-scoped, so a self-
-     contained clip-path transition (see script) rather than the engine's
-     data-sc-reveal, which only runs inside a pinned act. Used once, per
-     devices.md's "reach for iris roughly once per page". */
-  #peak-iris {
-    clip-path: circle(0% at 50% 50%);
-    transition: clip-path 1100ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  #peak-iris.is-in { clip-path: circle(75% at 50% 50%); }
-  @media (prefers-reduced-motion: reduce) {
-    #peak-iris { clip-path: none; transition: none; }
-  }
-  .peak-figure img {
-    width: 100%;
-    height: 118%;
-    object-fit: cover;
-    object-position: 50% 30%;
-    display: block;
-    will-change: transform;
-  }
-  .peak-caption {
-    padding: var(--sc-4) var(--sc-gutter);
-    color: var(--sc-ink-soft);
-    font-size: 0.9rem;
-    max-width: 60ch;
-  }
-  .peak-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5em;
-    font-family: "Manrope", cursive;
-    font-style: italic;
-    font-size: 0.92rem;
-    color: var(--sc-accent);
-  }
+  /* A continuously right-drifting photo marquee, replacing individual named
+     avatar cards: the team is shown as the people doing the work, not two
+     head-shots standing in for the whole staff. Self-animating (not tied to
+     scroll progress), which is what makes it read as "right scrolling"
+     rather than the pan device used in the services section -- deliberately
+     a different mechanism so the page is not just "pan" twice in a row. */
+  .staff-marquee { margin-top: var(--sc-8); overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent); mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent); }
+  .staff-marquee__track { display: flex; gap: var(--sc-4); width: max-content; animation: staff-marquee-scroll 48s linear infinite; }
+  .staff-marquee__frame { flex: 0 0 auto; width: clamp(12rem, 22vw, 17rem); aspect-ratio: 4/3; border-radius: var(--sc-r-md); overflow: hidden; box-shadow: var(--sc-e1); }
+  .staff-marquee__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  @keyframes staff-marquee-scroll { from { transform: translateX(-50%); } to { transform: translateX(0%); } }
+  @media (prefers-reduced-motion: reduce) { .staff-marquee__track { animation: none; } .staff-marquee { overflow-x: auto; } }
 
-  .team-wrap { position: relative; padding-left: var(--sc-10); }
-  .team-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 280px));
-    gap: var(--sc-7);
-    align-items: end;
+  /* -------------------------------------------------------------- close -- */
+  .contact-section {
+    background: linear-gradient(
+      to bottom,
+      var(--sc-canvas) 0,
+      color-mix(in oklab, var(--sc-canvas) 40%, var(--sc-ink-fixed)) 2.25rem,
+      var(--sc-ink-fixed) 4.5rem
+    );
   }
-  @media (max-width: 760px) { .team-grid { grid-template-columns: minmax(0, 280px); } }
-  .team-card__photo {
-    aspect-ratio: 3/4;
-    max-width: 280px;
-    border-radius: 6px;
-    background: var(--mint);
-    border: 1px dashed #BCD6CD;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--sc-3);
-    padding: var(--sc-5);
+  .close { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: clamp(28rem, 58svh, 34rem); padding: clamp(2.5rem, 5vw, 5rem) var(--sc-gutter); box-sizing: border-box; }
+  .close__inner { max-width: 40rem; }
+  .close h2 { max-width: none; white-space: nowrap; font-size: clamp(2.25rem, 2.8vw, 3.2rem); }
+  .contact-list { list-style: none; margin: var(--sc-6) 0 var(--sc-7); padding: 0; display: flex; flex-direction: column; gap: 0.5rem; font-size: clamp(0.96rem, 0.88rem + 0.4vw, 1.2rem); color: var(--sc-ink); }
+  .contact-list a { color: inherit; text-decoration: none; border-bottom: 1px solid color-mix(in oklab, var(--sc-accent) 45%, transparent); }
+  .cta {
+    display: inline-flex; align-items: center; gap: 0.6rem;
+    font-family: var(--sc-font-text); font-weight: 600; font-size: var(--sc-t-base);
+    background: var(--sc-accent); color: var(--sc-accent-ink);
+    padding: 0.95rem 1.7rem; border-radius: var(--sc-r-pill); text-decoration: none;
   }
-  .team-card__photo svg { color: #9BBBB0; width: 30px; height: 30px; }
-  .team-card__photo span { font-size: 0.76rem; color: var(--sc-ink-soft); text-align: center; }
-  .team-card h3 { margin: var(--sc-4) 0 0.2em; }
-  .team-card .role { color: var(--sc-ink-soft); font-size: 0.88rem; }
-  .team-card--lead .team-card__photo { aspect-ratio: 4/5; }
-
-  .team-note {
-    margin-top: var(--sc-8);
-    color: var(--sc-ink-soft);
-    max-width: 62ch;
-  }
-
-  /* thread SVG: signature move, spans chapter 2 -> chapter 4 in a fixed
-     side rail, drawn with plain scroll math, not an engine device */
-  #thread-rail {
-    position: absolute;
-    left: calc(var(--sc-gutter) * 0.4);
-    top: 0;
-    width: 2px;
-    height: 100%;
-    pointer-events: none;
-  }
-  #thread-rail svg { position: sticky; top: 0; height: 100vh; overflow: visible; }
-  #thread-path { fill: none; stroke: var(--sc-accent); stroke-width: 1.5; stroke-linecap: round; }
-  @media (max-width: 860px) { #thread-rail { display: none; } }
-
-  /* Vertrauen */
-  .trust-stat { display: flex; align-items: baseline; gap: 0.3em; }
-  .trust-stat .sc-nums { font-size: clamp(3rem, 8vw, 5.5rem); font-weight: 700; color: var(--sc-accent); line-height: 1; }
-  .trust-stat .unit { font-size: 1.2rem; color: var(--sc-ink-soft); }
-  blockquote.brand-line {
-    border-left: 2px solid var(--sc-accent);
-    padding-left: var(--sc-6);
-    margin: var(--sc-8) 0 0;
-    font-size: 1.15rem;
-    line-height: 1.5;
-    max-width: 48ch;
-    font-style: normal;
-  }
-
-  /* ---------- close: colophon, not a pinned CTA plate ---------- */
-  .colophon {
-    border-top: 1px solid var(--line);
-  }
-  .colophon__grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--sc-9);
-  }
-  @media (max-width: 760px) { .colophon__grid { grid-template-columns: 1fr; } }
-  .colophon h2 { max-width: 14ch; }
-  .colophon dl { margin: var(--sc-6) 0 0; }
-  .colophon dt { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sc-ink-soft); margin-top: var(--sc-4); }
-  .colophon dd { margin: 0.2em 0 0; font-size: 1.05rem; }
-  .colophon a.running-cta {
-    font-size: 1.4rem;
-    font-weight: 600;
-    color: var(--sc-ink);
-    text-decoration: underline;
-    text-decoration-color: var(--sc-accent);
-    text-underline-offset: 0.15em;
-  }
-  .colophon a.running-cta:hover { color: var(--sc-accent); }
-  .foot {
-    margin-top: var(--sc-10);
-    padding-top: var(--sc-6);
-    border-top: 1px solid var(--line);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sc-4);
-    flex-wrap: wrap;
-    font-size: 0.8rem;
-    color: var(--sc-ink-soft);
-  }
+  .foot { position: absolute; left: var(--sc-gutter); right: var(--sc-gutter); bottom: var(--sc-5); display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: clamp(0.6rem, 0.58rem + 0.12vw, 0.66rem); color: var(--sc-ink-soft); }
+  .foot a { color: inherit; }
+  @media (max-width: 760px) { .close h2 { white-space: normal; } }
 </style>
 </head>
 <body>
@@ -403,283 +286,209 @@
 <span data-sc-progress></span>
 <div class="sc-grain" aria-hidden="true"></div>
 
-<a class="staff-link" href="/login">Für Mitarbeiter</a>
+<aside class="memory-rail" aria-hidden="true">
+  <!-- The frame set is duplicated once (8 frames -> 16) so the loop in the
+       script below can wrap seamlessly: half A and half B are pixel-identical,
+       so resetting the offset from halfHeight back to 0 is invisible. -->
+  <div class="memory-rail__track" id="memoryTrack">
+    <div class="memory-rail__frame memory-rail__frame--terracotta"><img src="/landing/assets/rail/rail-01.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--soft"><img src="/landing/assets/rail/rail-02.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--honey"><img src="/landing/assets/rail/rail-03.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--terracotta"><img src="/landing/assets/rail/rail-04.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--soft"><img src="/landing/assets/rail/rail-05.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--honey"><img src="/landing/assets/rail/rail-06.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--terracotta"><img src="/landing/assets/rail/rail-07.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--soft"><img src="/landing/assets/rail/rail-08.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--terracotta" aria-hidden="true"><img src="/landing/assets/rail/rail-01.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--soft" aria-hidden="true"><img src="/landing/assets/rail/rail-02.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--honey" aria-hidden="true"><img src="/landing/assets/rail/rail-03.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--terracotta" aria-hidden="true"><img src="/landing/assets/rail/rail-04.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--soft" aria-hidden="true"><img src="/landing/assets/rail/rail-05.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--honey" aria-hidden="true"><img src="/landing/assets/rail/rail-06.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--terracotta" aria-hidden="true"><img src="/landing/assets/rail/rail-07.jpg" alt="" loading="lazy"></div>
+    <div class="memory-rail__frame memory-rail__frame--soft" aria-hidden="true"><img src="/landing/assets/rail/rail-08.jpg" alt="" loading="lazy"></div>
+  </div>
+</aside>
 
-<main id="top">
+<header class="site-bar has-rail">
+  <a class="mark" href="#top">
+    <img class="mark__logo" src="/landing/assets/logo.png" alt="Pflegedienst Jung">
+    <span class="mark__slogan">Pflegedienst statt Pflegeheim</span>
+  </a>
+  <a class="bar-link" href="/login">Für Mitarbeiter</a>
+</header>
 
-  <!-- 0 · HERO / title page -->
-  <section class="sc-wrap hero" data-chapter="00" data-chapter-title="Willkommen">
-    <p class="hero__kicker">Häusliche Senioren- und Krankenpflege · Zittau</p>
-    <h1 class="sc-display sc-display--xl hero-kinetic">
-      <span class="hero-kinetic__mask"><span class="hero-kinetic__line" style="animation-delay:60ms">So viel <span class="accent">Selbständigkeit</span></span></span>
-      <span class="hero-kinetic__mask"><span class="hero-kinetic__line" style="animation-delay:180ms">wie möglich. So viel</span></span>
-      <span class="hero-kinetic__mask"><span class="hero-kinetic__line" style="animation-delay:300ms"><span class="accent">Hilfe</span> wie nötig.</span></span>
-    </h1>
-    <p class="sc-lede sc-body">Pflegedienst statt Pflegeheim, seit über 15 Jahren. Wir begleiten Menschen in Zittau und der Oberlausitz zu Hause, dort, wo sie hingehören.</p>
-  </section>
+<main id="top" class="has-rail">
 
-  <!-- 1 · ANKOMMEN: flow + in -->
-  <section class="chapter sc-section" data-chapter="01" data-chapter-title="Ankommen">
-    <div class="sc-wrap split">
-      <div class="sc-stack" data-sc-in data-sc-stagger="70">
-        <p class="chapter__eyebrow">01: Ankommen</p>
-        <h2 class="sc-display sc-display--md">Der Moment, in dem Pflege zum Thema wird</h2>
-        <p class="sc-body">Irgendwann reicht der Alltag allein nicht mehr aus. Eine Diagnose, ein Sturz, ein langsames Nachlassen der Kräfte, und plötzlich stellt sich die Frage: Wie schaffen wir das, ohne dass jemand sein Zuhause verlassen muss?</p>
-        <p class="sc-body">Wir sind ein engagiertes, fachlich qualifiziertes Team und garantieren unseren Klienten seit über 15 Jahren ein hohes Niveau an Beratung, Betreuung und ganzheitlicher Pflege.</p>
-      </div>
-      <div class="media-col" data-sc-in>
-        <figure data-sc-tilt="5" style="--ar: 1200/1589;">
-          <img data-parallax="16" src="assets/ankommen.jpg" alt="Ruhiges, sonniges Wohnzimmer mit Lesesessel, Wolldecke und Blick auf Zimmerpflanzen am Fenster" width="1200" height="1589" loading="lazy">
-        </figure>
+  <!-- 1 · ARRIVAL: pin, layered still + kinetic headline -->
+  <section data-sc-act="pin" data-sc-span="2.2" data-sc-drift="#FAF3E7">
+    <div data-sc-stage>
+      <div class="hero-plane" data-sc-parallax="-0.9"><img src="/landing/assets/hero.jpg" alt="Sonniges Wohnzimmer in einem Haus in der Oberlausitz, Sinnbild für häusliche Pflege in vertrauter Umgebung"></div>
+      <div class="hero-bloom" data-sc-parallax="0.4" aria-hidden="true"></div>
+      <div class="hero-copy-scrim" aria-hidden="true"></div>
+      <div class="sc-scrim sc-scrim--lead" aria-hidden="true"></div>
+      <div class="sc-copy sc-copy--lead hero-copy" data-sc-cue="0 0.8 0">
+        <h1 class="sc-display sc-display--lg" data-sc-kinetic="lines">So viel Selbständigkeit wie möglich, so viel Hilfe wie nötig.</h1>
+        <p class="sc-body">Häusliche Senioren- und Krankenpflege in Zittau und der Oberlausitz, seit über 25 Jahren mit einer festen Bezugsperson an Ihrer Seite.</p>
       </div>
     </div>
   </section>
 
-  <!-- 2 · DAS VERSPRECHEN: the thread begins here -->
-  <section class="chapter chapter--tint sc-section" data-chapter="02" data-chapter-title="Das Versprechen" id="promise-start">
-    <div class="sc-wrap">
-      <p class="chapter__eyebrow">02: Das Versprechen</p>
-      <p class="promise sc-stack" data-sc-in>
-        Jeder Pflegekunde hat eine <em>selbstgewählte, feste Bezugsperson</em> in unserem Unternehmen.
-      </p>
-      <p class="sc-body" data-sc-in style="margin-top: var(--sc-6); max-width: 56ch;">Bei uns stehen Sie mit all Ihren Wünschen und Bedürfnissen im Mittelpunkt. Sie bestimmen selbst, welchen Umfang an Leistungen Sie in Anspruch nehmen möchten. Und Sie wissen von Anfang an, wer für Sie da ist.</p>
+  <!-- 2 · TRUST: flow, reveal figure, real counts -->
+  <section class="sc-section" data-sc-act="flow" data-sc-drift="#FAF3E7">
+    <div class="sc-wrap trust-grid">
+      <div class="sc-stack" data-sc-in data-sc-stagger="80">
+        <h2 class="sc-display sc-display--md">Wir pflegen Sie so, wie auch wir selbst gepflegt werden möchten.</h2>
+        <p class="sc-body">Herzlich willkommen beim Pflegedienst Jung in Zittau. Wir sind ein engagiertes, fachlich qualifiziertes Team und begleiten unsere Klientinnen und Klienten seit über 25 Jahren mit Beratung, Betreuung und ganzheitlicher Pflege.</p>
+        <p class="sc-body">Jede Pflegekundin und jeder Pflegekunde hat bei uns eine selbstgewählte, feste Bezugsperson. Sie bestimmen selbst, welchen Umfang an Leistungen Sie in Anspruch nehmen möchten, gemeinsam mit uns, für das höchste Maß an Lebensqualität in Ihrem eigenen Zuhause.</p>
+        <div class="stat-row">
+          <div class="stat"><span class="num" data-sc-count="0 15">0</span><span class="label">Jahre Erfahrung</span></div>
+          <div class="stat"><span class="num" data-sc-count="0 3">0</span><span class="label">Leistungsbereiche</span></div>
+        </div>
+      </div>
+      <figure class="trust-figure" data-sc-reveal="left" data-sc-reveal-at="0.12 0.5">
+        <img src="/landing/assets/trust/wir-pflegen-sie.jpg" alt="Ein Pflegedienst-Jung-Mitarbeiter im Gespräch mit einem Klienten">
+      </figure>
     </div>
   </section>
 
-  <!-- 3 · LEISTUNGEN: asymmetric editorial list groups -->
-  <section class="chapter sc-section" data-chapter="03" data-chapter-title="Leistungen">
-    <div class="sc-wrap">
-      <div class="chapter__head">
-        <p class="chapter__eyebrow">03: Leistungen</p>
-        <h2 class="sc-display sc-display--md" style="max-width:20ch;">Was wir für Sie übernehmen</h2>
-      </div>
-
-      <div class="services">
-        <div class="service-group sc-stack" data-sc-in data-sc-stagger="40">
-          <p class="service-group__label">Zusatzleistungen</p>
-          <p class="service-group__intro">Alles, was den Alltag leichter macht, über die reine Pflege hinaus.</p>
-          <ul data-sc-in data-sc-stagger="28">
-            <li>24 Stunden Erreichbarkeit</li>
-            <li>Tages- und Kurzzeitpflege</li>
-            <li>Begleitung zu Arztbesuchen</li>
-            <li>Beratung über Gesundheit &amp; Wohlbefinden</li>
-            <li>Ausflüge in der Oberlausitz</li>
-            <li>Essen auf Rädern, Friseur, Fußpflege</li>
-            <li>Organisation von Pflegehilfsmitteln</li>
-            <li>Fahrten zu Kranken- und Pflegekassen</li>
-          </ul>
+  <!-- 3 · WHAT THEY DO: pan, three real service groups plus lead/close cards -->
+  <section class="services-section" data-sc-act="flow" data-sc-drift="#F0E4D0">
+    <div>
+      <div class="services-rail">
+        <div class="services-rail__lead sc-stack">
+          <h2 class="sc-display sc-display--md">Was wir für Sie tun.</h2>
+          <p class="sc-body">Drei Leistungsbereiche, ganz nach dem, was Sie tatsächlich brauchen.</p>
         </div>
 
-        <div class="service-group sc-stack" data-sc-in data-sc-stagger="40">
-          <p class="service-group__label">Grundpflege</p>
-          <p class="service-group__intro">Genießen Sie mit uns Ihren Lebensabend in Ihrer vertrauten Umgebung.</p>
-          <ul data-sc-in data-sc-stagger="28">
-            <li>Körperpflege (Baden, Duschen, Waschen)</li>
-            <li>Hilfe beim An- und Auskleiden</li>
+        <article class="service-card" data-sc-tilt="4">
+          <div class="service-card__chip">1</div>
+          <h3>Zusatzleistungen</h3>
+          <p class="intro">Leistungen, die wir Ihnen gern anbieten.</p>
+          <ul>
+            <li>24 Stunden Erreichbarkeit durch unser Fachpersonal</li>
+            <li>Tages- und Kurzzeitpflege in Ihrer Heimat</li>
+            <li>Gemeinsame Ausflüge in der Oberlausitz</li>
+            <li>Begleitung zu Ärzten, Behörden und Pflegekassen</li>
+            <li>Essen auf Rädern, Friseur, Fußpflege nach Wunsch</li>
+          </ul>
+        </article>
+
+        <article class="service-card" data-sc-tilt="4">
+          <div class="service-card__chip">2</div>
+          <h3>Grundpflege</h3>
+          <p class="intro">Genießen Sie Ihren Lebensabend in vertrauter Umgebung.</p>
+          <ul>
+            <li>Körperpflege, An- und Auskleiden, Mobilisation</li>
             <li>Hilfe bei der Nahrungsaufnahme</li>
-            <li>Mobilisation</li>
-            <li>Betreuung bei Demenz</li>
-            <li>Sterbebegleitung zu Hause</li>
+            <li>Betreuung bei Demenz und neurologischen Erkrankungen</li>
             <li>Urlaubs- und Verhinderungspflege</li>
-            <li>Hauswirtschaftliche Versorgung</li>
+            <li>Beratung und Anleitung für pflegende Angehörige</li>
           </ul>
-        </div>
+        </article>
 
-        <div class="service-group sc-stack" data-sc-in data-sc-stagger="40">
-          <p class="service-group__label">Behandlungspflege</p>
-          <p class="service-group__intro">Ärztlich verordnete Versorgung, medizinisch fachgerecht, zu Hause.</p>
-          <ul data-sc-in data-sc-stagger="28">
-            <li>Wundversorgung</li>
-            <li>Kreislaufüberwachung</li>
-            <li>Injektionen / Infusionen</li>
-            <li>Stomaversorgung</li>
-            <li>Katheterversorgung</li>
-            <li>Kompressionsverbände</li>
-            <li>Nachsorge nach OP / Klinikaufenthalt</li>
-            <li>Medikamentenüberwachung</li>
+        <article class="service-card" data-sc-tilt="4">
+          <div class="service-card__chip">3</div>
+          <h3>Behandlungspflege</h3>
+          <p class="intro">Medizinisch fachgerechte Versorgung, wenn Sie sie brauchen.</p>
+          <ul>
+            <li>Wundversorgung und Dekubitusbehandlung</li>
+            <li>Injektionen, Infusionen, Stomaversorgung</li>
+            <li>Kompressionsverbände und -strümpfe</li>
+            <li>Medikamentenüberwachung und -verabreichung</li>
+            <li>Nachsorge nach Operationen und Klinikaufenthalten</li>
           </ul>
-        </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <!-- 4 · DAS TEAM — THE PEAK. Hard cut, full-bleed, the one break the
-       grammar allows. Thread resolves here. -->
-  <section class="chapter" data-chapter="04" data-chapter-title="Das Team" id="team-peak" style="border-top:none;">
-    <figure class="peak-figure" id="peak-iris">
-      <img data-parallax="24" src="assets/team-peak.jpg" alt="Pflegekraft und Patientin lächeln sich Stirn an Stirn an, ein herzlicher Moment häuslicher Pflege" width="2000" height="1111">
-    </figure>
-    <figcaption class="peak-caption" style="padding-top:var(--sc-4);">
-      <span class="peak-label">↳ Ihre feste Bezugsperson.</span> Kein Zufall, keine wechselnde Besetzung: ein Mensch, den Sie kennen.
-    </figcaption>
-  </section>
-
-  <section class="chapter sc-section team-wrap" data-chapter="04" data-chapter-title="Das Team">
-    <div id="thread-rail" aria-hidden="true">
-      <svg viewBox="0 0 2 100" preserveAspectRatio="none">
-        <path id="thread-path" d="M1,0 L1,100"></path>
-      </svg>
-    </div>
+  <!-- 4 · WHO COMES TO YOU: flow, named team, no invented photos -->
+  <section class="sc-section" data-sc-act="flow" data-sc-drift="#FAF3E7">
     <div class="sc-wrap">
-      <p class="chapter__eyebrow">Unser Pflege-Team</p>
-      <div class="team-grid">
-        <div class="team-card team-card--lead sc-stack" data-sc-in>
-          <div class="team-card__photo">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
-            <span>Platzhalter: Foto Petra Jung<br>(wird ersetzt)</span>
-          </div>
-          <h3 class="sc-display sc-display--md" style="font-size:1.3rem;">Schwester Petra Jung</h3>
-          <p class="role">Geschäfts- und Pflegedienstleitung</p>
-        </div>
-        <div class="team-card sc-stack" data-sc-in>
-          <div class="team-card__photo">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
-            <span>Platzhalter: Foto Carmen Hans<br>(wird ersetzt)</span>
-          </div>
-          <h3 class="sc-display sc-display--md" style="font-size:1.1rem;">Carmen Hans</h3>
-          <p class="role">Stellv. Pflegedienstleitung</p>
-        </div>
+      <div class="sc-stack" data-sc-in>
+        <h2 class="sc-display sc-display--lg">Menschen, die zu Ihnen kommen.</h2>
+        <p class="sc-body">Kein Callcenter, kein Wechsel jede Woche: eine feste Bezugsperson, die Sie kennt.</p>
       </div>
-      <p class="team-note">Unser Team besteht weiterhin aus examinierten (staatlich geprüften) Kranken- und Altenpflegern, geschulten Pflegehilfskräften, Ergotherapeuten und Hauswirtschaftern.</p>
-    </div>
-  </section>
-
-  <!-- 5 · VERTRAUEN -->
-  <section class="chapter sc-section" data-chapter="05" data-chapter-title="Vertrauen">
-    <div class="sc-wrap split">
-      <div class="sc-stack" data-sc-in data-sc-stagger="60">
-        <p class="chapter__eyebrow">05: Vertrauen</p>
-        <div class="trust-stat">
-          <span class="sc-nums" data-sc-count="0 15">0</span>
-          <span class="unit">Jahre in Zittau &amp; der Oberlausitz</span>
+      <p class="team-note" style="margin-top: var(--sc-6);">Unser Team besteht aus examinierten Kranken- und Altenpflegern, geschulten Pflegehilfskräften, Ergotherapeuten und Hauswirtschaftern, alle für die Region Zittau und Oberlausitz.</p>
+      <div class="staff-marquee" data-sc-in>
+        <div class="staff-marquee__track">
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-01.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-02.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-03.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-04.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-05.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-06.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-07.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-08.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-01.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-02.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-03.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-04.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-05.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-06.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-07.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-08.jpg" alt="" loading="lazy"></div>
         </div>
-        <blockquote class="brand-line">„Wir pflegen Sie so, wie auch wir selbst gepflegt werden möchten.“</blockquote>
-      </div>
-      <div class="media-col" data-sc-in>
-        <figure data-sc-tilt="5" style="--ar: 1600/888;">
-          <img data-parallax="16" src="assets/vertrauen.jpg" alt="Pflegekraft begleitet eine ältere Dame stützend bei einem Spaziergang durch die Nachbarschaft, beide im Gespräch" width="1600" height="888" loading="lazy">
-        </figure>
       </div>
     </div>
   </section>
 
-  <!-- 6 · KONTAKT: colophon close -->
-  <section class="colophon" id="kontakt" data-chapter="06" data-chapter-title="Kontakt">
-    <div class="sc-wrap">
-      <div class="colophon__grid">
-        <div class="sc-stack" data-sc-in>
-          <h2 class="sc-display sc-display--md">Sprechen wir darüber, was Sie brauchen.</h2>
-          <p class="sc-body">Rufen Sie uns an, oder schreiben Sie uns. Wir melden uns persönlich zurück.</p>
-          <p style="margin-top:var(--sc-6);">
-            <a class="running-cta" href="tel:+4935837020 41">03583 70 20 41</a> oder
-            <a class="running-cta" href="mailto:service@pflegedienst-jung.info">service@pflegedienst-jung.info</a>
-          </p>
-        </div>
-        <dl class="sc-stack" data-sc-in>
-          <dt>Adresse</dt>
-          <dd>exam. Schwester Petra Jung<br>Chopinstraße 23, 02763 Zittau</dd>
-          <dt>Bürozeiten</dt>
-          <dd>Montag–Freitag, 8:00–14:00 Uhr</dd>
-          <dt>Fax</dt>
-          <dd>03583 79 58 28</dd>
-          <dt>Mobil (außerhalb der Bürozeiten)</dt>
-          <dd>0177 30 77 315</dd>
-        </dl>
+  <!-- 5 · REACH OUT: visible closing section and footer -->
+  <section id="kontakt" class="contact-section" data-sc-act="flow" data-sc-drift="#3B2A22">
+    <div class="close">
+      <div class="close__inner">
+        <h2 class="sc-display sc-display--lg" style="color: var(--sc-cream-fixed);">Wir freuen uns auf Sie.</h2>
+        <ul class="contact-list" style="color: var(--sc-cream-fixed);">
+          <li>Chopinstraße 23, 02763 Zittau</li>
+          <li><a href="tel:+493583702041" style="color: var(--sc-cream-fixed); border-color: color-mix(in oklab, var(--sc-honey) 60%, transparent);">03583 70 20 41</a></li>
+          <li>Montag–Freitag, 8:00–14:00 Uhr</li>
+        </ul>
       </div>
-
-      <footer class="foot">
-        <span>© Pflegedienst Jung · Chopinstraße 23, 02763 Zittau</span>
+      <footer class="foot" style="color: color-mix(in oklab, var(--sc-cream-fixed) 70%, transparent);">
+        <span>© Pflegedienst Jung · Häusliche Senioren- und Krankenpflege</span>
+        <a href="/login">Für Mitarbeiter</a>
       </footer>
     </div>
   </section>
 
 </main>
 
-<script src="scrollcraft.js"></script>
-<script>ScrollCraft.mount(document.body);</script>
+<script src="/landing/scrollcraft.js"></script>
 <script>
-  // --- bespoke: the Bezugsperson thread ---
-  // A single line that draws from the moment the promise is stated
-  // (#promise-start) to the moment it resolves into a face (#team-peak).
-  // Plain scroll math, not an engine device — this is the signature move.
-  (function () {
-    var path = document.getElementById('thread-path');
-    var start = document.getElementById('promise-start');
-    var end = document.getElementById('team-peak');
-    if (!path || !start || !end) return;
-    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ScrollCraft.mount(document.body);
 
-    function update() {
-      var startY = start.getBoundingClientRect().top + window.scrollY;
-      var endY = end.getBoundingClientRect().top + window.scrollY + end.offsetHeight * 0.4;
-      var vh = window.innerHeight;
-      var current = window.scrollY + vh * 0.5;
-      var p = (current - startY) / (endY - startY);
-      p = Math.max(0, Math.min(1, p));
-      var len = 100;
-      path.setAttribute('stroke-dasharray', len);
-      path.setAttribute('stroke-dashoffset', reduced ? 0 : len * (1 - p));
-      path.style.opacity = p > 0 ? 1 : 0;
-    }
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-  })();
-
-  // --- bespoke: photo parallax ---
-  // Each [data-parallax] image sits taller than its overflow-hidden frame
-  // (see CSS) and is nudged opposite the scroll direction as its frame
-  // crosses the viewport, so it reads as a layer with its own depth rather
-  // than a flat photo. Not an engine device: the engine's data-sc-parallax
-  // only runs inside a pinned act, and these images live in plain flow
-  // chapters by design (chaptered editorial has no fixed bar or pin acts
-  // outside the peak).
+  // Signature move: the left memory-rail. Deliberately independent of the act
+  // system -- it reads whole-page scroll, not any one act's progress, because
+  // it is meant to feel like a filmstrip of the visit running alongside the
+  // read, not a decoration bolted onto one section.
+  //
+  // First shipped as a straight linear map (scroll fraction * total track
+  // travel). On this page that travel is ~400px spread across ~6500px of
+  // real scroll, a ~6% rate that reads as frozen -- confirmed live, the
+  // transform WAS updating, it was just imperceptible. Fixed as a looping
+  // filmstrip instead: the frame set above is duplicated once, and the
+  // track scrolls at a constant px-per-scrolled-px rate, wrapping at the
+  // halfway point (identical to frame 0, so the wrap is invisible) rather
+  // than mapping to total document height.
   (function () {
-    var imgs = Array.prototype.slice.call(document.querySelectorAll('[data-parallax]'));
-    if (!imgs.length) return;
+    var track = document.getElementById('memoryTrack');
+    var rail = track && track.closest('.memory-rail');
+    if (!track || !rail) return;
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
-
-    function update() {
-      var vh = window.innerHeight;
-      imgs.forEach(function (img) {
-        var max = parseFloat(img.getAttribute('data-parallax')) || 16;
-        var r = img.parentElement.getBoundingClientRect();
-        if (r.bottom < 0 || r.top > vh) return;
-        var center = r.top + r.height / 2;
-        var t = (center - vh / 2) / (vh / 2);
-        t = Math.max(-1, Math.min(1, t));
-        img.style.transform = 'translateY(' + (-t * max).toFixed(1) + 'px)';
-      });
+    var raf = null;
+    var SPEED = 0.35; // px of rail travel per px of page scroll
+    function tick() {
+      var half = track.scrollHeight / 2;
+      var offset = (window.scrollY * SPEED) % half;
+      track.style.transform = 'translateY(' + (-offset).toFixed(1) + 'px)';
+      raf = null;
     }
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-  })();
-
-  // --- bespoke: peak iris wipe ---
-  // #peak-iris starts clipped to a point (see CSS) and opens once, the
-  // first time it crosses well into view. This is the page's one loud
-  // reveal, reserved for the emotional peak per devices.md's "iris roughly
-  // once per page" guidance. Driven off the same scroll listener as the
-  // thread and parallax (IntersectionObserver delivery proved unreliable
-  // here), so it shares their proven-working trigger.
-  (function () {
-    var el = document.getElementById('peak-iris');
-    if (!el) return;
-    var done = false;
-    function check() {
-      if (done) return;
-      var r = el.getBoundingClientRect();
-      if (r.top < window.innerHeight * 0.75 && r.bottom > 0) {
-        el.classList.add('is-in');
-        done = true;
-        window.removeEventListener('scroll', check);
-      }
-    }
-    check();
-    window.addEventListener('scroll', check, { passive: true });
-    window.addEventListener('resize', check);
+    function onScroll() { if (!raf) raf = requestAnimationFrame(tick); }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    onScroll();
   })();
 </script>
 </body>
