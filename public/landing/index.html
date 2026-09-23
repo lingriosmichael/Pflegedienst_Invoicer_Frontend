@@ -68,23 +68,27 @@
        begins beside the photo rail, so a second 17rem inset misplaces the logo. */
     padding-left: clamp(1.25rem, 3vw, 3rem);
   }
-  .mark { display: flex; align-items: center; gap: clamp(0.8rem, 2vw, 2rem); text-decoration: none; }
-  .mark__logo { height: clamp(4.25rem, 5.5vw, 5rem); width: auto; display: block; }
+  .mark { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; text-decoration: none; }
+  .mark__logo { height: clamp(3.1rem, 3.8vw, 3.75rem); width: auto; display: block; }
   .mark__slogan {
-    color: #E2231A; font-family: "Dancing Script", cursive; font-size: clamp(1.215rem, 2.475vw, 2.25rem);
-    font-weight: 600; line-height: 1; white-space: nowrap; transform: translateY(10%);
+    color: #E2231A; font-family: "Dancing Script", cursive; font-size: clamp(1rem, 1.45vw, 1.35rem);
+    font-weight: 600; line-height: 1; white-space: nowrap;
   }
+  .site-nav { display: flex; align-items: center; justify-content: flex-end; gap: clamp(1rem, 2vw, 2.25rem); margin-left: auto; }
+  .site-nav__link { color: var(--sc-ink-soft); font-family: var(--sc-font-text); font-size: var(--sc-t-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .site-nav__link:hover, .site-nav__link:focus-visible { color: var(--sc-accent); }
   .bar-link {
     font-family: var(--sc-font-text); font-weight: 600; font-size: var(--sc-t-sm);
-    color: var(--sc-accent); text-decoration: none; padding: 0.5rem 0.2rem;
+    color: var(--sc-accent); text-decoration: none; padding: 0.5rem 0.2rem; margin-left: clamp(0.5rem, 1vw, 1rem);
     border-bottom: 2px solid currentColor; white-space: nowrap;
   }
   @media (max-width: 1100px) { .site-bar.has-rail { margin-left: 0; width: 100%; } }
-  @media (max-width: 560px) {
-    .site-bar { min-height: 5.25rem; }
-    .mark__logo { height: 3.35rem; }
-    .mark { gap: 0.55rem; }
-    .mark__slogan { font-size: 0.9rem; white-space: normal; max-width: 12ch; }
+  @media (max-width: 760px) {
+    .site-bar { flex-wrap: wrap; row-gap: 0.7rem; padding-block: 0.65rem; }
+    .mark__logo { height: 2.9rem; }
+    .mark__slogan { font-size: 0.9rem; }
+    .site-nav { order: 2; width: 100%; justify-content: space-between; gap: 0.75rem; padding-top: 0.55rem; border-top: 1px solid color-mix(in oklab, var(--sc-ink) 8%, transparent); }
+    .site-nav__link { font-size: var(--sc-t-xs); }
     .bar-link { font-size: var(--sc-t-xs); }
   }
 
@@ -187,61 +191,138 @@
   /* --------------------------------------------------------------- trust -- */
   .trust-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
   @media (max-width: 860px) { .trust-grid { grid-template-columns: 1fr; } }
+  .trust-emphasis { font-size: 1.2em; font-weight: 700; }
+  .trust-visual { display: grid; gap: var(--sc-6); }
   .trust-figure { border-radius: var(--sc-r-lg); overflow: hidden; box-shadow: var(--sc-e2); aspect-ratio: 3/4; }
   .trust-figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .stat-row { display: flex; gap: clamp(2rem, 6vw, 4rem); margin-top: var(--sc-7); flex-wrap: wrap; }
-  .stat { display: flex; flex-direction: column; gap: 0.2rem; }
-  .stat .num { font-family: var(--sc-font-display); font-weight: 700; font-size: var(--sc-t-3xl); color: var(--sc-accent); line-height: 1; }
-  .stat .label { font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+  .trust-quote { margin: 0; padding-left: var(--sc-5); border-left: 2px solid var(--sc-accent); font-style: normal; max-width: 44ch; }
 
   /* ------------------------------------------------------------ services -- */
   .services-rail {
     display: grid;
-    /* A small end buffer keeps the third card clear of the viewport edge. */
-    grid-template-columns: repeat(3, minmax(0, 31%));
-    column-gap: 2.5%; row-gap: clamp(1rem, 2vw, 1.5rem);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 0; row-gap: 0;
     align-items: stretch;
     /* Keep only a slim clearance from the photo rail; the former full gutter
        made this whole section read as shifted too far right. */
     padding: var(--sc-4) var(--sc-gutter) var(--sc-4) clamp(1.25rem, 1.5vw, 2rem);
     box-sizing: border-box;
-    /* Shift the complete services composition right while retaining a clear
-       end buffer; cards become a touch narrower rather than clipping. */
-    margin-left: 14%; width: 84%;
+    /* Keep the complete banner-and-panels composition aligned to the same
+       edges, with a little more width on the copy-heavy left side. */
+    margin-left: 8%; width: 90%;
   }
   .services-section { padding-block: clamp(3rem, 6vw, 6rem); }
-  .services-rail__lead { grid-column: 1 / -1; max-width: 42rem; }
+  .services-banner {
+    position: relative; isolation: isolate; grid-column: 1 / -1;
+    width: 100%; margin-left: 0;
+    min-height: clamp(17rem, 21vw, 21rem); overflow: hidden;
+    border-radius: var(--sc-r-md) var(--sc-r-md) 0 0; box-shadow: var(--sc-e1);
+    background: var(--sc-cream-fixed);
+  }
+  .services-banner::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(90deg,
+      color-mix(in oklab, var(--sc-cream-fixed) 99%, transparent) 0%,
+      color-mix(in oklab, var(--sc-cream-fixed) 90%, transparent) 31%,
+      color-mix(in oklab, var(--sc-cream-fixed) 32%, transparent) 49%,
+      transparent 65%);
+  }
+  .services-banner__image {
+    position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%;
+    object-fit: cover; display: block; opacity: 0.76; filter: saturate(0.78) contrast(0.9);
+  }
+  .services-banner__copy {
+    width: 48%; padding: clamp(1.25rem, 2.4vw, 2.35rem); box-sizing: border-box;
+    display: flex; flex-direction: column; align-items: flex-start;
+  }
+  .services-banner__title-row { display: flex; align-items: flex-start; gap: clamp(0.5rem, 1.2vw, 1rem); }
+  .services-banner h2 {
+    max-width: none; margin: 0; color: var(--sc-ink-fixed);
+    font-size: clamp(2.7rem, 4vw, 4.5rem); line-height: 0.88; letter-spacing: -0.055em;
+  }
+  .services-banner h2 span { display: block; white-space: nowrap; }
+  .services-banner__heart { color: var(--sc-accent); font-family: var(--sc-font-text); font-size: clamp(2.3rem, 3vw, 3.6rem); line-height: 0.75; transform: rotate(-8deg); }
+  .services-banner__subtitle { max-width: 31ch; margin: var(--sc-4) 0 0; color: var(--sc-ink-fixed); font-size: clamp(0.95rem, 1.05vw, 1.12rem); font-weight: 600; line-height: 1.25; }
+  .services-banner__promise {
+    position: relative; margin: var(--sc-4) 0 0; padding: 0.4rem 1rem 0.5rem;
+    color: var(--sc-ink-fixed); font-family: "Dancing Script", cursive;
+    font-size: clamp(1.2rem, 1.55vw, 1.7rem); font-weight: 600; line-height: 1.05;
+    transform: rotate(-1.5deg);
+  }
+  .services-banner__promise::before {
+    content: ""; position: absolute; z-index: -1; inset: 0.15rem -0.3rem 0;
+    background: color-mix(in oklab, var(--sc-accent) 34%, var(--sc-cream-fixed));
+    border-radius: 48% 7% 46% 9% / 18% 42% 20% 46%; transform: skewX(-4deg);
+  }
+  .services-banner__promise span { display: block; }
+  .services-banner__home {
+    position: absolute; right: clamp(1.25rem, 2.5vw, 2.5rem); bottom: clamp(1rem, 2vw, 2rem);
+    max-width: 9ch; margin: 0; color: var(--sc-ink-fixed);
+    font-family: "Dancing Script", cursive; font-size: clamp(1.15rem, 1.45vw, 1.55rem);
+    font-weight: 600; line-height: 1.05; text-align: center; transform: rotate(-3deg);
+    text-shadow: 0 1px 12px var(--sc-cream-fixed), 0 1px 4px var(--sc-cream-fixed);
+  }
+  .services-banner__home span { display: block; margin-top: 0.2rem; color: var(--sc-accent); font-family: var(--sc-font-text); font-size: 1.5em; line-height: 0.7; }
   .service-card {
-    background: var(--sc-surface); border-radius: var(--sc-r-lg);
-    min-width: 0;
-    padding: clamp(1.25rem, 2vw, 1.75rem); display: flex; flex-direction: column; gap: var(--sc-3);
-    box-shadow: var(--sc-e1);
+    --card-accent: var(--sc-accent); --card-bg: #efd1c5;
+    position: relative; isolation: isolate; overflow: hidden; min-width: 0;
+    padding: clamp(1.25rem, 1.8vw, 2rem) clamp(1.1rem, 1.65vw, 1.75rem) clamp(1.5rem, 2.2vw, 2.25rem);
+    display: flex; flex-direction: column; gap: var(--sc-2);
+    background:
+      radial-gradient(circle at 15% 10%, color-mix(in oklab, white 28%, transparent), transparent 34%),
+      var(--card-bg);
+    box-shadow: inset -1px 0 color-mix(in oklab, var(--sc-ink-fixed) 9%, transparent), var(--sc-e1);
   }
-  .service-card__chip {
-    width: 2.75rem; height: 2.75rem; border-radius: var(--sc-r-md);
-    background: var(--sc-honey-wash); display: flex; align-items: center; justify-content: center;
-    font-family: var(--sc-font-display); font-weight: 700; color: var(--sc-accent);
+  .service-card--extras { border-radius: 0 0 0 var(--sc-r-lg); }
+  .service-card--basic { --card-accent: #526b3f; --card-bg: #dfe2c9; }
+  .service-card--medical { --card-accent: #c55338; --card-bg: #ead1a8; border-radius: 0 0 var(--sc-r-lg) 0; box-shadow: var(--sc-e1); }
+  .service-card__icon {
+    width: clamp(3.75rem, 4.4vw, 4.75rem); height: clamp(3.75rem, 4.4vw, 4.75rem); margin: 0 auto var(--sc-2);
+    border-radius: 50%; background: var(--card-accent); color: var(--sc-cream-fixed);
+    display: grid; place-items: center; box-shadow: 0 0 0 3px color-mix(in oklab, var(--sc-cream-fixed) 72%, transparent);
   }
+  .service-card__icon svg { width: 55%; height: 55%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .service-card h3 {
-    /* The German service names are single long words. Keep their scale
-       modest and allow a natural hyphenated wrap rather than clipping them at
-       the edge of a card. */
-    font-family: var(--sc-font-display); font-size: clamp(1.55rem, 1.4vw, 1.85rem);
-    line-height: 1.08; letter-spacing: -0.04em; margin: 0; max-width: 100%;
+    font-family: var(--sc-font-display); font-size: clamp(1.55rem, 1.75vw, 2.05rem);
+    line-height: 1.05; letter-spacing: -0.04em; margin: 0; max-width: 100%; text-align: center;
     overflow-wrap: anywhere; hyphens: auto;
   }
-  .service-card p.intro { color: var(--sc-ink); font-style: italic; margin: 0; }
-  .service-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
-  .service-card li { color: var(--sc-ink-soft); font-size: var(--sc-t-sm); padding-left: 1.1rem; position: relative; }
-  .service-card li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 999px; background: var(--sc-accent); }
-  .strapline { font-family: var(--sc-font-display); font-size: var(--sc-t-lg); color: var(--sc-accent); }
+  .service-card p.intro { max-width: 24ch; margin: 0 auto var(--sc-2); color: var(--sc-ink-fixed); font-size: clamp(0.98rem, 1.05vw, 1.12rem); font-weight: 600; line-height: 1.25; text-align: center; }
+  .service-card__lead { margin: var(--sc-2) 0; color: var(--sc-ink-fixed); font-size: clamp(0.88rem, 0.95vw, 1rem); font-weight: 600; line-height: 1.35; }
+  .service-card__highlight {
+    position: relative; z-index: 1; margin: var(--sc-2) auto var(--sc-4); padding: 0.55rem 0.9rem;
+    max-width: 18ch; color: var(--sc-ink-fixed); font-family: "Dancing Script", cursive;
+    font-size: clamp(1.35rem, 1.75vw, 1.85rem); font-weight: 600; line-height: 1.05; text-align: center;
+  }
+  .service-card__highlight::before {
+    content: ""; position: absolute; z-index: -1; inset: 0 -0.6rem;
+    background: color-mix(in oklab, var(--card-accent) 24%, var(--card-bg));
+    border-radius: 9% 47% 8% 44% / 35% 12% 40% 16%; transform: rotate(-1deg);
+  }
+  .service-card ul { list-style: none; margin: var(--sc-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  .service-card li { color: color-mix(in oklab, var(--sc-ink-fixed) 86%, transparent); font-size: clamp(0.82rem, 0.88vw, 0.94rem); line-height: 1.32; padding-left: 1.35rem; position: relative; }
+  .service-card li::before { content: ""; position: absolute; left: 0; top: 0.38em; width: 0.62rem; height: 0.62rem; border-radius: 50%; background: var(--card-accent); }
+  .service-card__footer { position: relative; z-index: 1; margin-top: auto; display: flex; justify-content: center; padding-top: var(--sc-6); }
+  .service-card__tagline { position: relative; z-index: 2; margin: 0; color: var(--sc-ink-fixed); font-family: "Dancing Script", cursive; font-size: clamp(1.35rem, 1.7vw, 1.8rem); font-weight: 600; line-height: 1; text-align: center; border-bottom: 2px solid color-mix(in oklab, var(--card-accent) 76%, transparent); }
   @media (max-width: 1050px) {
-    .services-rail { grid-template-columns: 1fr; padding-block: var(--sc-6); margin-left: 0; width: auto; }
-    .services-rail__lead { grid-column: auto; max-width: 28rem; }
+    .services-rail { grid-template-columns: 1fr; row-gap: var(--sc-4); padding-block: var(--sc-6); margin-left: 0; width: auto; }
+    .services-banner { grid-column: auto; width: 100%; margin-left: 0; border-radius: var(--sc-r-md); }
+    .services-banner__copy { width: 53%; }
+    .service-card, .service-card--extras, .service-card--medical { border-radius: var(--sc-r-lg); box-shadow: var(--sc-e1); }
+  }
+  @media (max-width: 700px) {
+    .services-banner { display: flex; flex-direction: column; min-height: 0; }
+    .services-banner::after { display: none; }
+    .services-banner__image { position: relative; order: 1; aspect-ratio: 3 / 2; height: auto; object-position: 68% center; }
+    .services-banner__copy { order: 2; width: 100%; padding: 1.5rem; }
+    .services-banner h2 { font-size: clamp(2.8rem, 15vw, 4.25rem); }
+    .services-banner__promise { margin-top: var(--sc-5); }
+    .services-banner__home { display: none; }
   }
 
   /* --------------------------------------------------------------- team -- */
   .team-note { padding-top: var(--sc-6); border-top: 1px solid color-mix(in oklab, var(--sc-ink) 12%, transparent); color: var(--sc-ink-soft); max-width: 68ch; }
+  .team-page-link { display: inline-flex; margin-top: var(--sc-6); color: var(--sc-accent); font-family: var(--sc-font-text); font-weight: 700; text-decoration: none; border-bottom: 2px solid currentColor; }
 
   /* A continuously right-drifting photo marquee, replacing individual named
      avatar cards: the team is shown as the people doing the work, not two
@@ -251,8 +332,13 @@
      a different mechanism so the page is not just "pan" twice in a row. */
   .staff-marquee { margin-top: var(--sc-8); overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent); mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent); }
   .staff-marquee__track { display: flex; gap: var(--sc-4); width: max-content; animation: staff-marquee-scroll 48s linear infinite; }
-  .staff-marquee__frame { flex: 0 0 auto; width: clamp(12rem, 22vw, 17rem); aspect-ratio: 4/3; border-radius: var(--sc-r-md); overflow: hidden; box-shadow: var(--sc-e1); }
-  .staff-marquee__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .staff-marquee__frame { flex: 0 0 auto; width: clamp(12rem, 22vw, 17rem); border-radius: var(--sc-r-md); overflow: hidden; background: var(--sc-cream-fixed); box-shadow: var(--sc-e1); }
+  .staff-marquee__frame > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+  .staff-marquee__caption { min-height: 5.5rem; padding: 0.8rem 1rem 0.95rem; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .staff-marquee__ornament { width: 88%; display: flex; align-items: center; gap: 0.55rem; color: var(--sc-accent); }
+  .staff-marquee__ornament::before, .staff-marquee__ornament::after { content: ""; flex: 1; height: 1px; background: color-mix(in oklab, var(--sc-ink-fixed) 25%, transparent); }
+  .staff-marquee__ornament span { font-family: var(--sc-font-text); font-size: 1.45rem; line-height: 0.8; transform: rotate(-5deg); }
+  .staff-marquee__caption p { margin: 0.45rem 0 0; color: var(--sc-ink-fixed); font-family: var(--sc-font-display); font-size: clamp(0.92rem, 1.05vw, 1.05rem); font-weight: 700; line-height: 1.05; text-align: center; }
   @keyframes staff-marquee-scroll { from { transform: translateX(-50%); } to { transform: translateX(0%); } }
   @media (prefers-reduced-motion: reduce) { .staff-marquee__track { animation: none; } .staff-marquee { overflow-x: auto; } }
 
@@ -315,7 +401,12 @@
     <img class="mark__logo" src="/landing/assets/logo.png" alt="Pflegedienst Jung">
     <span class="mark__slogan">Pflegedienst statt Pflegeheim</span>
   </a>
-  <a class="bar-link" href="/login">Für Mitarbeiter</a>
+  <nav class="site-nav" aria-label="Hauptnavigation">
+    <a class="site-nav__link" href="#leistungen">Leistungen</a>
+    <a class="site-nav__link" href="/unser-team">Unser Team</a>
+    <a class="site-nav__link" href="/zeit-pakete">Zeit-Pakete</a>
+    <a class="bar-link" href="/login">Für Mitarbeiter</a>
+  </nav>
 </header>
 
 <main id="top" class="has-rail">
@@ -328,107 +419,144 @@
       <div class="hero-copy-scrim" aria-hidden="true"></div>
       <div class="sc-scrim sc-scrim--lead" aria-hidden="true"></div>
       <div class="sc-copy sc-copy--lead hero-copy" data-sc-cue="0 0.8 0">
-        <h1 class="sc-display sc-display--lg" data-sc-kinetic="lines">So viel Selbständigkeit wie möglich, so viel Hilfe wie nötig.</h1>
-        <p class="sc-body">Häusliche Senioren- und Krankenpflege in Zittau und der Oberlausitz, seit über 25 Jahren mit einer festen Bezugsperson an Ihrer Seite.</p>
+        <h1 class="sc-display sc-display--lg" data-sc-kinetic="lines">Wenn sich das Leben verändert</h1>
+        <p class="sc-body">So viel Selbstständigkeit wie möglich.<br>So viel Unterstützung wie nötig.</p>
       </div>
     </div>
   </section>
 
-  <!-- 2 · TRUST: flow, reveal figure, real counts -->
+  <!-- 2 · TRUST: flow, reveal figure and supporting quote -->
   <section class="sc-section" data-sc-act="flow" data-sc-drift="#FAF3E7">
     <div class="sc-wrap trust-grid">
       <div class="sc-stack" data-sc-in data-sc-stagger="80">
         <h2 class="sc-display sc-display--md">Wir pflegen Sie so, wie auch wir selbst gepflegt werden möchten.</h2>
-        <p class="sc-body">Herzlich willkommen beim Pflegedienst Jung in Zittau. Wir sind ein engagiertes, fachlich qualifiziertes Team und begleiten unsere Klientinnen und Klienten seit über 25 Jahren mit Beratung, Betreuung und ganzheitlicher Pflege.</p>
-        <p class="sc-body">Jede Pflegekundin und jeder Pflegekunde hat bei uns eine selbstgewählte, feste Bezugsperson. Sie bestimmen selbst, welchen Umfang an Leistungen Sie in Anspruch nehmen möchten, gemeinsam mit uns, für das höchste Maß an Lebensqualität in Ihrem eigenen Zuhause.</p>
-        <div class="stat-row">
-          <div class="stat"><span class="num" data-sc-count="0 15">0</span><span class="label">Jahre Erfahrung</span></div>
-          <div class="stat"><span class="num" data-sc-count="0 3">0</span><span class="label">Leistungsbereiche</span></div>
-        </div>
+        <p class="sc-body">Manchmal verändert sich das Leben von einem Tag auf den anderen: ein Sturz, eine Erkrankung, ein Krankenhausaufenthalt. Manchmal kommen die Veränderungen ganz leise, die Kräfte lassen nach und Unterstützung wird nach und nach wichtiger.</p>
+        <p class="sc-body trust-emphasis">Genau dann möchten wir für Sie da sein.</p>
+        <p class="sc-body">Wir nehmen uns Zeit, hören zu und schauen gemeinsam mit Ihnen und Ihren Angehörigen, welche Unterstützung wirklich gebraucht wird. Es geht uns nicht darum, Ihnen Dinge abzunehmen, die Sie noch selbst können – im Gegenteil: Wir möchten Ihre Selbstständigkeit stärken und so lange wie möglich bewahren, mit Erfahrung, Herz und einem verlässlichen Team, dort, wo Sie sich am wohlsten fühlen: in Ihrem eigenen Zuhause.</p>
       </div>
-      <figure class="trust-figure" data-sc-reveal="left" data-sc-reveal-at="0.12 0.5">
-        <img src="/landing/assets/trust/wir-pflegen-sie.jpg" alt="Ein Pflegedienst-Jung-Mitarbeiter im Gespräch mit einem Klienten">
-      </figure>
+      <div class="trust-visual" data-sc-reveal="left" data-sc-reveal-at="0.12 0.5">
+        <figure class="trust-figure">
+          <img src="/landing/assets/trust/wir-pflegen-sie.jpg" alt="Ein Pflegedienst-Jung-Mitarbeiter im Gespräch mit einem Klienten">
+        </figure>
+        <blockquote class="sc-body trust-quote">Denn Hilfe anzunehmen bedeutet nicht, Selbstständigkeit aufzugeben. Manchmal ist gerade die richtige Unterstützung der Schlüssel dazu, sie zu erhalten.</blockquote>
+      </div>
     </div>
   </section>
 
   <!-- 3 · WHAT THEY DO: pan, three real service groups plus lead/close cards -->
-  <section class="services-section" data-sc-act="flow" data-sc-drift="#F0E4D0">
+  <section id="leistungen" class="services-section" data-sc-act="flow" data-sc-drift="#F0E4D0">
     <div>
       <div class="services-rail">
-        <div class="services-rail__lead sc-stack">
-          <h2 class="sc-display sc-display--md">Was wir für Sie tun.</h2>
-          <p class="sc-body">Drei Leistungsbereiche, ganz nach dem, was Sie tatsächlich brauchen.</p>
+        <div class="services-banner" data-sc-in>
+          <img class="services-banner__image" src="/landing/assets/services-banner.jpg" alt="Eine Seniorin und ihre Pflegekraft lächeln einander in vertrauter häuslicher Umgebung an" loading="lazy">
+          <div class="services-banner__copy">
+            <div class="services-banner__title-row">
+              <h2 class="sc-display"><span>Was wir</span><span>für Sie tun.</span></h2>
+              <span class="services-banner__heart" aria-hidden="true">♡</span>
+            </div>
+            <p class="services-banner__subtitle">Drei Leistungsbereiche – ganz nach dem, was Sie tatsächlich brauchen.</p>
+            <p class="services-banner__promise"><span>Persönlich und warm.</span><span>Pflegedienst statt Pflegeheim.</span></p>
+          </div>
+          <p class="services-banner__home">Zuhause ist der schönste Ort.<span aria-hidden="true">♡</span></p>
         </div>
 
-        <article class="service-card" data-sc-tilt="4">
-          <div class="service-card__chip">1</div>
+        <article class="service-card service-card--extras">
+          <div class="service-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+          </div>
           <h3>Zusatzleistungen</h3>
-          <p class="intro">Leistungen, die wir Ihnen gern anbieten.</p>
+          <p class="intro">Leistungen, die wir Ihnen gerne anbieten.</p>
+          <p class="service-card__highlight">Damit das Leben trotz Einschränkungen einfach schön bleibt.</p>
           <ul>
-            <li>24 Stunden Erreichbarkeit durch unser Fachpersonal</li>
-            <li>Tages- und Kurzzeitpflege in Ihrer Heimat</li>
-            <li>Gemeinsame Ausflüge in der Oberlausitz</li>
-            <li>Begleitung zu Ärzten, Behörden und Pflegekassen</li>
-            <li>Essen auf Rädern, Friseur, Fußpflege nach Wunsch</li>
+            <li>Begleitung bei Spaziergängen, Ausflügen und kulturellen Aktivitäten</li>
+            <li>Fahr- und Besuchsservice, z. B. zu Familie und Freunden</li>
+            <li>Terminorganisation und -begleitung sowie Hol- und Bringservice auf Wunsch</li>
+            <li>Vermittlung von Dienstleistungen nach Wunsch, z. B. Fußpflege, Friseur, Physiotherapie und Essendienst</li>
+            <li>Unterstützung bei Einkäufen und Besorgungen</li>
+            <li>Gemeinsame Zeit, Gespräche und Gesellschaft</li>
+            <li>Individuelle Freizeitgestaltung nach Ihren Wünschen</li>
           </ul>
+          <div class="service-card__footer">
+            <p class="service-card__tagline">Mehr Zeit fürs Leben.</p>
+          </div>
         </article>
 
-        <article class="service-card" data-sc-tilt="4">
-          <div class="service-card__chip">2</div>
+        <article class="service-card service-card--basic">
+          <div class="service-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="m3 11.5 9-7.5 9 7.5"/><path d="M5.5 10v10h13V10M9.5 20v-6h5v6"/></svg>
+          </div>
           <h3>Grundpflege</h3>
           <p class="intro">Genießen Sie Ihren Lebensabend in vertrauter Umgebung.</p>
+          <p class="service-card__lead">Wir unterstützen Sie bei den alltäglichen Dingen des Lebens – mit Respekt, Erfahrung und einem offenen Ohr.</p>
           <ul>
-            <li>Körperpflege, An- und Auskleiden, Mobilisation</li>
+            <li>Körperpflege, An- und Auskleiden</li>
             <li>Hilfe bei der Nahrungsaufnahme</li>
+            <li>Mobilisation und Lagerung</li>
             <li>Betreuung bei Demenz und neurologischen Erkrankungen</li>
             <li>Urlaubs- und Verhinderungspflege</li>
+            <li>Hauswirtschaftliche Versorgung, z. B. Reinigung der Wohnung, Wäschepflege, Einkäufe und Zubereitung von Mahlzeiten</li>
             <li>Beratung und Anleitung für pflegende Angehörige</li>
+            <li>Unterstützung bei der Gestaltung des Tagesablaufs</li>
+            <li>Gemeinsame Ausflüge in der vertrauten Umgebung</li>
           </ul>
+          <div class="service-card__footer">
+            <p class="service-card__tagline">Vertraut. Sicher. Menschlich.</p>
+          </div>
         </article>
 
-        <article class="service-card" data-sc-tilt="4">
-          <div class="service-card__chip">3</div>
+        <article class="service-card service-card--medical">
+          <div class="service-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
           <h3>Behandlungspflege</h3>
           <p class="intro">Medizinisch fachgerechte Versorgung, wenn Sie sie brauchen.</p>
+          <p class="service-card__lead">Unsere examinierten Pflegefachkräfte führen ärztlich verordnete Maßnahmen zuverlässig und professionell durch.</p>
           <ul>
             <li>Wundversorgung und Dekubitusbehandlung</li>
             <li>Injektionen, Infusionen, Stomaversorgung</li>
             <li>Kompressionsverbände und -strümpfe</li>
             <li>Medikamentenüberwachung und -verabreichung</li>
             <li>Nachsorge nach Operationen und Klinikaufenthalten</li>
+            <li>Versorgung und Kontrolle von Kathetern, Portsystemen und Sonden</li>
+            <li>Schmerzmanagement</li>
+            <li>Palliative Versorgung</li>
+            <li>Blutdruck-, Puls- und Blutzuckerkontrollen bei ärztlicher Anordnung</li>
+            <li>Weitere verordnete medizinische Maßnahmen</li>
           </ul>
+          <div class="service-card__footer">
+            <p class="service-card__tagline">Fachlich. Zuverlässig. Für Sie da.</p>
+          </div>
         </article>
       </div>
     </div>
   </section>
 
   <!-- 4 · WHO COMES TO YOU: flow, named team, no invented photos -->
-  <section class="sc-section" data-sc-act="flow" data-sc-drift="#FAF3E7">
+  <section id="team" class="sc-section" data-sc-act="flow" data-sc-drift="#FAF3E7">
     <div class="sc-wrap">
       <div class="sc-stack" data-sc-in>
         <h2 class="sc-display sc-display--lg">Menschen, die zu Ihnen kommen.</h2>
-        <p class="sc-body">Kein Callcenter, kein Wechsel jede Woche: eine feste Bezugsperson, die Sie kennt.</p>
       </div>
-      <p class="team-note" style="margin-top: var(--sc-6);">Unser Team besteht aus examinierten Kranken- und Altenpflegern, geschulten Pflegehilfskräften, Ergotherapeuten und Hauswirtschaftern, alle für die Region Zittau und Oberlausitz.</p>
+      <p class="team-note" style="margin-top: var(--sc-6);">Unser Team besteht aus Pflegefachkräften, Pflegehilfskräften, Hauswirtschafter*innen und Verwaltung – alle mit einem gemeinsamen Ziel: Menschen in unserer Region bestmöglich zu unterstützen.</p>
+      <a class="team-page-link" href="/unser-team">Unser Team kennenlernen →</a>
       <div class="staff-marquee" data-sc-in>
         <div class="staff-marquee__track">
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-01.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-02.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-03.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-04.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-05.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-06.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-07.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-08.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-01.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-02.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-03.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-04.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-05.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-06.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-07.jpg" alt="" loading="lazy"></div>
-          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-08.jpg" alt="" loading="lazy"></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-01.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Persönlich für Sie da</p></div></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-02.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Vertrauen schafft Nähe</p></div></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-03.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Mit Herz und Erfahrung</p></div></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-04.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Zuhause unterstützen</p></div></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-05.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Ein starkes Team für die Region</p></div></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-06.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Selbstständigkeit fördern</p></div></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-07.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Lebensqualität erhalten</p></div></div>
+          <div class="staff-marquee__frame"><img src="/landing/assets/staff/staff-08.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament" aria-hidden="true"><span>♡</span></div><p>Gemeinsam mehr erreichen</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-01.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Persönlich für Sie da</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-02.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Vertrauen schafft Nähe</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-03.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Mit Herz und Erfahrung</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-04.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Zuhause unterstützen</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-05.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Ein starkes Team für die Region</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-06.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Selbstständigkeit fördern</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-07.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Lebensqualität erhalten</p></div></div>
+          <div class="staff-marquee__frame" aria-hidden="true"><img src="/landing/assets/staff/staff-08.jpg" alt="" loading="lazy"><div class="staff-marquee__caption"><div class="staff-marquee__ornament"><span>♡</span></div><p>Gemeinsam mehr erreichen</p></div></div>
         </div>
       </div>
     </div>
@@ -439,6 +567,7 @@
     <div class="close">
       <div class="close__inner">
         <h2 class="sc-display sc-display--lg" style="color: var(--sc-cream-fixed);">Wir freuen uns auf Sie.</h2>
+        <p class="sc-body" style="color: color-mix(in oklab, var(--sc-cream-fixed) 85%, transparent); max-width: 32rem; margin-top: 0.5rem;">Pflegedienst statt Pflegeheim. Damit Zuhause auch bei Pflegebedürftigkeit Zuhause bleiben kann.</p>
         <ul class="contact-list" style="color: var(--sc-cream-fixed);">
           <li>Chopinstraße 23, 02763 Zittau</li>
           <li><a href="tel:+493583702041" style="color: var(--sc-cream-fixed); border-color: color-mix(in oklab, var(--sc-honey) 60%, transparent);">03583 70 20 41</a></li>
