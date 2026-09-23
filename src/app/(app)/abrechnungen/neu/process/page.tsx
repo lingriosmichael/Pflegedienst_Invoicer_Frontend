@@ -9,7 +9,6 @@ import {
   prepareSgbxiInvoicesAPI,
   processPdfAPI,
   retryFailedImportAPI,
-  type ImportEngine,
   type SgbxiInvoiceCandidate,
 } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +31,6 @@ interface ProcessStats {
   failed: number;
   failedIds: string[];
   total: number;
-  engine: ImportEngine;
 }
 
 export default function NewAbrechnungProcessPage() {
@@ -42,7 +40,6 @@ export default function NewAbrechnungProcessPage() {
   const currentMonth = abrechnungsmonat || searchParams.get("month") || "";
   const [loading, setLoading] = useState(false);
   const [modalMode, setModalMode] = useState<string | null>(null);
-  const [engine, setEngine] = useState<ImportEngine>("llm");
   const [retryImport, setRetryImport] = useState<{ id: string; mode: Mode } | null>(null);
   const [stats, setStats] = useState<ProcessStats | null>(null);
   const [candidates, setCandidates] = useState<SgbxiInvoiceCandidate[] | null>(null);
@@ -70,17 +67,16 @@ export default function NewAbrechnungProcessPage() {
 
     try {
       const data = retry && retryImport
-        ? await retryFailedImportAPI(retryImport.id, mode, engine)
-        : await processPdfAPI({ file_name: currentFile, abrechnungsmonat: currentMonth, mode, engine });
+        ? await retryFailedImportAPI(retryImport.id, mode)
+        : await processPdfAPI({ file_name: currentFile, abrechnungsmonat: currentMonth, mode });
       const successful = data.committed;
       const failed = data.failed;
       setRetryImport(failed ? { id: data.import_id, mode } : null);
-      setStats({ successful, duplicates: data.duplicates, failed, failedIds: data.failed_ids, total: data.attempted, engine });
-      const engineLabel = engine === "deterministic" ? " (Deterministisch, kein KI-Aufruf)" : "";
+      setStats({ successful, duplicates: data.duplicates, failed, failedIds: data.failed_ids, total: data.attempted });
       if (failed > 0) {
-        toast.warning(`${MODE_LABELS[mode]}${engineLabel}: ${successful} verarbeitet, ${failed} fehlgeschlagen`);
+        toast.warning(`${MODE_LABELS[mode]}: ${successful} verarbeitet, ${failed} fehlgeschlagen`);
       } else {
-        toast.success(`${successful} gespeichert, ${data.duplicates} bereits vorhanden${engineLabel}`);
+        toast.success(`${successful} gespeichert, ${data.duplicates} bereits vorhanden`);
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Fehler beim Verarbeiten.");
@@ -136,36 +132,6 @@ export default function NewAbrechnungProcessPage() {
             </Alert>
           )}
 
-          <div className="flex flex-col gap-2 rounded-md border p-3">
-            <p className="text-sm font-medium">Extraktions-Engine</p>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={engine === "llm" ? "default" : "outline"}
-                disabled={loading}
-                onClick={() => setEngine("llm")}
-              >
-                KI (Standard)
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={engine === "deterministic" ? "default" : "outline"}
-                disabled={loading}
-                onClick={() => setEngine("deterministic")}
-              >
-                Deterministisch (Beta, kein KI-Aufruf)
-              </Button>
-            </div>
-            {engine === "deterministic" && (
-              <p className="text-xs text-muted-foreground">
-                Testmodus: extrahiert die Daten per Regelwerk statt per KI. Ergebnisse vor
-                Vertrauen manuell mit dem KI-Ergebnis vergleichen.
-              </p>
-            )}
-          </div>
-
           <div className="flex flex-col gap-3">
             {(Object.keys(MODE_LABELS) as Mode[]).map((mode) => (
               <Button
@@ -186,9 +152,6 @@ export default function NewAbrechnungProcessPage() {
           )}
           {stats && (
             <div className="rounded-md border p-4 text-sm">
-              <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
-                Engine: {stats.engine === "deterministic" ? "Deterministisch (Beta)" : "KI"}
-              </p>
               <p>
                 Erfolgreich: <span className="font-medium">{stats.successful}</span>
               </p>

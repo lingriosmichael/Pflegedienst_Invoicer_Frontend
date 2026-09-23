@@ -20,8 +20,21 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
 
 async function ok<T>(response: Response, context: string): Promise<T> {
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`${context}: ${text || response.statusText}`);
+    // FastAPI errors we raise deliberately (HTTPException) have a plain
+    // string `detail` meant for the user. Anything else — FastAPI's default
+    // 422 validation body (a list of field/type internals), an HTML error
+    // page, etc. — must not be shown verbatim to staff, so it falls back to
+    // a generic message instead of leaking backend internals.
+    let detail: string | undefined;
+    try {
+      const body = await response.json();
+      if (typeof body?.detail === "string") {
+        detail = body.detail;
+      }
+    } catch {
+      // Response body wasn't JSON; use the generic fallback below.
+    }
+    throw new Error(detail ?? `${context} (${response.status})`);
   }
   return response.json() as Promise<T>;
 }
@@ -37,6 +50,9 @@ export async function loginAPI(username: string, password: string): Promise<stri
     body: JSON.stringify({ username, password }),
   });
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error("Zu viele fehlgeschlagene Anmeldeversuche. Bitte später erneut versuchen.");
+    }
     throw new Error("Benutzername oder Passwort ist falsch.");
   }
   const data = await response.json();
@@ -88,17 +104,14 @@ export interface ProcessResult {
   } | null;
 }
 
-export type ImportEngine = "llm" | "deterministic";
-
 export async function retryFailedImportAPI(
   importId: string,
   mode: string,
-  engine: ImportEngine = "llm",
 ): Promise<ProcessResult> {
   const response = await apiFetch(`${API_BASE_URL}/retry_failed`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ import_id: importId, mode, engine }),
+    body: JSON.stringify({ import_id: importId, mode }),
   });
   return ok(response, "Fehler beim Wiederholen des Imports");
 }
@@ -107,7 +120,6 @@ export async function processPdfAPI(params: {
   file_name: string;
   abrechnungsmonat: string;
   mode: "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
-  engine?: ImportEngine;
 }): Promise<ProcessResult> {
   const response = await apiFetch(`${API_BASE_URL}/process_pdf`, {
     method: "POST",
@@ -191,24 +203,6 @@ export async function issueAllSgbxiInvoicesAPI(invoicingMonth: string): Promise<
     body: JSON.stringify({ abrechnungsmonat: invoicingMonth }),
   });
   return ok(response, "Fehler beim Erstellen der SGB-XI-Rechnungen");
-}
-
-export async function generateInvoicesAPI(abrechnungsmonat: string): Promise<GenerateResult> {
-  const response = await apiFetch(`${API_BASE_URL}/generate_invoices`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ abrechnungsmonat }),
-  });
-  return ok(response, "Fehler bei /generate_invoices");
-}
-
-export async function regenerateInvoicesAPI(abrechnungsmonat: string): Promise<GenerateResult> {
-  const response = await apiFetch(`${API_BASE_URL}/regenerate_invoices`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ abrechnungsmonat }),
-  });
-  return ok(response, "Fehler bei /regenerate_invoices");
 }
 
 interface MarkReadyResult {

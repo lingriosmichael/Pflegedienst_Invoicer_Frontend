@@ -60,7 +60,7 @@ export default function GenerateInvoicesPage() {
         setCandidates([]);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Fehler bei /generate_invoices");
+      toast.error(e instanceof Error ? e.message : "Fehler beim Erstellen der SGB-XI-Rechnungen");
     } finally {
       setGenerating(false);
     }
