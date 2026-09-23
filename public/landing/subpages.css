@@ -84,6 +84,30 @@ h1 { max-width: 13ch; margin: 0; font-size: clamp(3rem, 5.5vw, 5.25rem); line-he
 .cta-band p { max-width: 42rem; margin: 0.75rem 0 0; color: color-mix(in oklab, var(--cream) 75%, transparent); }
 .button { flex: 0 0 auto; display: inline-flex; padding: 0.85rem 1.25rem; border-radius: 999px; background: var(--accent); color: var(--cream); font-weight: 700; text-decoration: none; }
 .site-footer { padding: 1.5rem clamp(1.25rem, 6vw, 6rem); display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; color: var(--muted); font-size: 0.8rem; }
+.site-footer nav { display: flex; gap: 1.15rem; flex-wrap: wrap; }
+.site-footer a { text-underline-offset: 0.2em; }
+
+/* Legal information pages */
+.legal-hero { padding-block: clamp(2.6rem, 5vw, 4.25rem); }
+.legal-hero h1 { max-width: none; font-size: clamp(2.8rem, 5vw, 4.7rem); }
+.legal-content { padding-top: clamp(2rem, 4vw, 3.5rem); }
+.legal-layout { width: min(58rem, 100%); display: grid; gap: 1rem; }
+.legal-status {
+  margin-bottom: 0.4rem; padding: 1rem 1.15rem; border: 1px solid color-mix(in oklab, #b06b00 32%, transparent);
+  border-radius: 0.9rem; background: color-mix(in oklab, #f0b44d 14%, var(--cream)); color: var(--ink);
+}
+.legal-status strong { display: block; margin-bottom: 0.25rem; }
+.legal-status p { margin: 0; color: color-mix(in oklab, var(--ink) 78%, transparent); }
+.legal-section { padding: clamp(1.25rem, 2.5vw, 1.8rem); border-radius: 1rem; background: var(--cream); box-shadow: 0 8px 24px color-mix(in oklab, var(--ink) 7%, transparent); }
+.legal-section h2 { margin: 0 0 0.65rem; font-size: clamp(1.45rem, 2.4vw, 2rem); line-height: 1.1; }
+.legal-section h3 { margin: 1.25rem 0 0.35rem; font-size: 1.08rem; }
+.legal-section p { margin: 0.55rem 0 0; }
+.legal-section ul { margin: 0.6rem 0 0; padding-left: 1.25rem; }
+.legal-section li + li { margin-top: 0.35rem; }
+.legal-section a { color: var(--accent); text-underline-offset: 0.18em; overflow-wrap: anywhere; }
+.legal-placeholder { display: inline; padding: 0.08rem 0.32rem; border-radius: 0.25rem; background: #fff0c9; color: #754900; font-weight: 700; }
+.legal-meta { color: var(--muted); font-size: 0.9rem; }
+.legal-address { font-style: normal; }
 
 @media (max-width: 900px) {
   .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

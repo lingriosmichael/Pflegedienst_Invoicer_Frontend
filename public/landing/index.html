@@ -364,6 +364,7 @@
   }
   .foot { position: absolute; left: var(--sc-gutter); right: var(--sc-gutter); bottom: var(--sc-5); display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: clamp(0.6rem, 0.58rem + 0.12vw, 0.66rem); color: var(--sc-ink-soft); }
   .foot a { color: inherit; }
+  .foot nav { display: flex; gap: 1rem; flex-wrap: wrap; }
   @media (max-width: 760px) { .close h2 { white-space: normal; } }
 </style>
 </head>
@@ -576,7 +577,11 @@
       </div>
       <footer class="foot" style="color: color-mix(in oklab, var(--sc-cream-fixed) 70%, transparent);">
         <span>© Pflegedienst Jung · Häusliche Senioren- und Krankenpflege</span>
-        <a href="/login">Für Mitarbeiter</a>
+        <nav aria-label="Rechtliche Informationen">
+          <a href="/impressum">Impressum</a>
+          <a href="/datenschutz">Datenschutz</a>
+          <a href="/login">Für Mitarbeiter</a>
+        </nav>
       </footer>
     </div>
   </section>
