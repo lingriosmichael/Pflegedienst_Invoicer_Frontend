@@ -38,15 +38,23 @@ export function ExpandedRow({
     if (data) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: seed local editable draft state once the async fetch resolves
       setServices(data.services);
-      setSumCovered(billingDetail.sum_covered || 0);
+      // Seed from the fresh fetch, not the parent prop, which may still be stale right after a save.
+      setSumCovered(data.sum_covered || 0);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
   const newTotal = useMemo(
     () => Math.round(services.reduce((sum, s) => sum + (s.line_total || 0), 0) * 100) / 100,
     [services]
   );
+
+  // Mirrors backend update_services: SGBXI adds 6% Investitionskosten, Entleistung is fully covered until RZH.
+  const isSgbXI = billingDetail.event_type === "SGBXI";
+  const isEntleistung = billingDetail.event_type === "Entleistung";
+  const investment = isSgbXI ? Math.round(newTotal * 0.06 * 100) / 100 : 0;
+  const amountOwed = isEntleistung
+    ? 0
+    : Math.round(Math.max(0, newTotal - sumCovered + investment) * 100) / 100;
 
   const sumCoveredError =
     sumCovered < 0
@@ -185,6 +193,10 @@ export function ExpandedRow({
             />
           </div>
           <p className="text-sm font-medium text-foreground">Leistungssumme: €{newTotal.toFixed(2)}</p>
+          {isSgbXI && (
+            <p className="text-sm text-muted-foreground">Investitionskosten (6%): €{investment.toFixed(2)}</p>
+          )}
+          <p className="text-sm font-semibold text-foreground">Privat offen: €{amountOwed.toFixed(2)}</p>
         </div>
         {sumCoveredError && <p className="text-sm text-destructive">{sumCoveredError}</p>}
       </div>
