@@ -84,6 +84,28 @@ export async function preparePdfAPI(params: {
   return ok(response, "Fehler bei /prepare_pdf");
 }
 
+export type ImportFailureReason =
+  | "unsupported_care_account"
+  | "unreadable_section"
+  | "incomplete_patient_identity"
+  | "coverage_exceeds_total"
+  | "reversed_service_period"
+  | "service_total_mismatch"
+  | "missing_source_identity"
+  | "invalid_value"
+  | "unexpected_error";
+
+export interface ImportFailure {
+  chunk_id: string;
+  code: string;
+  reason?: ImportFailureReason;
+  section_number?: number | null;
+  patient_name?: string | null;
+  care_account?: string | null;
+  period_start?: string | null;
+  period_end?: string | null;
+}
+
 export interface ProcessResult {
   status: string;
   mode: string;
@@ -95,7 +117,7 @@ export interface ProcessResult {
   duplicates: number;
   failed: number;
   failed_ids: string[];
-  failures: { chunk_id: string; code: string }[];
+  failures: ImportFailure[];
   reconciliation_rematch?: {
     status: "completed" | "failed";
     newly_matched?: number;
@@ -494,6 +516,7 @@ export interface ReconciliationBatch {
   matched_count: number;
   manual_review_count: number;
   warnings: string[] | null;
+  notes?: string[] | null;
   parser_versions: string[] | null;
   created_at: string | null;
   last_parsed_at: string | null;

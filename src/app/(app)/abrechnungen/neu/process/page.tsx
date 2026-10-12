@@ -9,12 +9,14 @@ import {
   prepareSgbxiInvoicesAPI,
   processPdfAPI,
   retryFailedImportAPI,
+  type ImportFailure,
   type SgbxiInvoiceCandidate,
 } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ProcessingModal } from "@/components/processing-modal";
+import { ImportFailureList } from "@/components/import-failure-list";
 
 type Mode = "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
 
@@ -29,7 +31,7 @@ interface ProcessStats {
   successful: number;
   duplicates: number;
   failed: number;
-  failedIds: string[];
+  failures: ImportFailure[];
   total: number;
 }
 
@@ -72,7 +74,7 @@ export default function NewAbrechnungProcessPage() {
       const successful = data.committed;
       const failed = data.failed;
       setRetryImport(failed ? { id: data.import_id, mode } : null);
-      setStats({ successful, duplicates: data.duplicates, failed, failedIds: data.failed_ids, total: data.attempted });
+      setStats({ successful, duplicates: data.duplicates, failed, failures: data.failures, total: data.attempted });
       if (failed > 0) {
         toast.warning(`${MODE_LABELS[mode]}: ${successful} verarbeitet, ${failed} fehlgeschlagen`);
       } else {
@@ -159,11 +161,7 @@ export default function NewAbrechnungProcessPage() {
               <p className={stats.failed > 0 ? "text-destructive" : undefined}>
                 Fehlgeschlagen: <span className="font-medium">{stats.failed}</span>
               </p>
-              {stats.failed > 0 && (
-                <p className="mt-2 break-all text-xs text-muted-foreground">
-                  Fehlgeschlagene Abschnitte: {stats.failedIds.join(", ")}
-                </p>
-              )}
+              {stats.failed > 0 && <ImportFailureList failures={stats.failures} />}
             </div>
           )}
 

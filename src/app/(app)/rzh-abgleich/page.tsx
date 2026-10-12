@@ -17,6 +17,7 @@ import {
   registerReconciliationSourceAPI,
   retryReconciliationMatchingAPI,
   uploadPdfAPI,
+  type ReconciliationBatch,
   type ReconciliationItem,
 } from "@/lib/api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -50,6 +51,35 @@ const reasonLabels: Record<string, string> = {
   MEMBERSHIP_NOT_ACTIVE: "Nicht versichert",
   OTHER_MANUAL_REVIEW: "Manuelle Prüfung",
 };
+
+const batchWarningLabels: Record<string, string> = {
+  "Incomplete RZH table row requires manual review":
+    "Ein Eintrag konnte nicht vollständig gelesen werden – bitte im PDF prüfen.",
+  "Incomplete patient-level settlement block requires manual review":
+    "Ein Patienteneintrag ist unvollständig – bitte im PDF prüfen.",
+  "Invalid patient-level settlement amount requires manual review":
+    "Ein Betrag konnte nicht gelesen werden – bitte im PDF prüfen.",
+  "Zero-value settlement block requires manual review":
+    "Ein Eintrag über 0,00 € – bitte im PDF prüfen.",
+  "Grouped RZH transaction amount does not reconcile to patient-level lines":
+    "Sammelbuchung: Die Patientenbeträge ergeben nicht den Gesamtbetrag – bitte im PDF prüfen.",
+};
+
+function BatchHints({ batch }: { batch: ReconciliationBatch }) {
+  const warnings = batch.warnings ?? [];
+  const notes = batch.notes ?? [];
+  if (!warnings.length && !notes.length) {
+    return batch.manual_review_count ? <>{batch.manual_review_count} manuelle Prüfungen</> : <>—</>;
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      {warnings.map((warning) => (
+        <p key={warning} className="text-amber-700 dark:text-amber-400">{batchWarningLabels[warning] ?? warning}</p>
+      ))}
+      {notes.map((note) => <p key={note}>Info: {note}</p>)}
+    </div>
+  );
+}
 
 function euroFromCents(cents: number): string {
   return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(Math.abs(cents) / 100);
@@ -242,7 +272,7 @@ export default function RzhAbgleichPage() {
     onSuccess: (result) => {
       const message = `${result.parsed_items} Prüffälle erfasst, ${result.matched_items} automatisch zugeordnet`;
       if (result.manual_review_items) {
-        toast.warning(`${message}; ${result.manual_review_items} unvollständige Blöcke benötigen Prüfung.`);
+        toast.warning(`${message}; ${result.manual_review_items} Eintrag/Einträge bitte im PDF prüfen.`);
       } else {
         toast.success(`${message}. Es wurden keine finanziellen Änderungen vorgenommen.`);
       }
@@ -334,7 +364,7 @@ export default function RzhAbgleichPage() {
         <CardContent>
           {(batchesQuery.data || []).length === 0 ? <p className="text-sm text-muted-foreground">Noch keine RZH-Quelle registriert.</p> : (
             <Table><TableHeader><TableRow><TableHead>Datei</TableHead><TableHead>Auswertung</TableHead><TableHead>Prüffälle</TableHead><TableHead>Zuordnung</TableHead><TableHead>Hinweise</TableHead></TableRow></TableHeader><TableBody>
-              {(batchesQuery.data || []).map((batch) => <TableRow key={batch.batch_id}><TableCell className="max-w-72 truncate" title={batch.source_file_name}>{batch.source_file_name}</TableCell><TableCell><StatusBadge tone={batch.parse_status === "parsed" ? "success" : batch.parse_status === "incomplete" ? "warning" : "neutral"}>{batch.parse_status === "parsed" ? "Ausgewertet" : batch.parse_status === "incomplete" ? "Unvollständig" : "Registriert"}</StatusBadge></TableCell><TableCell>{batch.item_count}</TableCell><TableCell>{batch.matched_count}</TableCell><TableCell className="max-w-80 whitespace-normal text-xs text-muted-foreground">{batch.warnings?.length ? batch.warnings.join(" · ") : batch.manual_review_count ? `${batch.manual_review_count} manuelle Prüfungen` : "—"}</TableCell></TableRow>)}
+              {(batchesQuery.data || []).map((batch) => <TableRow key={batch.batch_id}><TableCell className="max-w-72 truncate" title={batch.source_file_name}>{batch.source_file_name}</TableCell><TableCell><StatusBadge tone={batch.parse_status === "parsed" ? "success" : batch.parse_status === "incomplete" ? "warning" : "neutral"}>{batch.parse_status === "parsed" ? "Ausgewertet" : batch.parse_status === "incomplete" ? "Manuell prüfen" : "Registriert"}</StatusBadge></TableCell><TableCell>{batch.item_count}</TableCell><TableCell>{batch.matched_count}</TableCell><TableCell className="max-w-80 whitespace-normal text-xs text-muted-foreground"><BatchHints batch={batch} /></TableCell></TableRow>)}
             </TableBody></Table>
           )}
         </CardContent>

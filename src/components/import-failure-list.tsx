@@ -1,0 +1,52 @@
+import type { ImportFailure, ImportFailureReason } from "@/lib/api";
+
+const REASON_LABELS: Record<ImportFailureReason, string> = {
+  unsupported_care_account: "Pflegekonto wird nicht unterstützt",
+  unreadable_section: "Abschnitt konnte nicht gelesen werden (unerwartetes PDF-Format)",
+  incomplete_patient_identity: "Name oder Versichertennummer fehlt",
+  coverage_exceeds_total: "Erstattungsbetrag ist höher als die Gesamtsumme",
+  reversed_service_period: "Pflegezeitraum endet vor seinem Beginn",
+  service_total_mismatch: "Leistungspositionen ergeben nicht die Gesamtsumme",
+  missing_source_identity: "Abschnitt hat keine eindeutige Kennung",
+  invalid_value: "Ungültiger Betrag oder Wert im Abschnitt",
+  unexpected_error: "Unerwarteter Fehler beim Speichern",
+};
+
+function describe(failure: ImportFailure) {
+  const reason = failure.reason ? REASON_LABELS[failure.reason] : undefined;
+  return reason ?? `Unbekannter Fehler (${failure.code})`;
+}
+
+function period(failure: ImportFailure) {
+  if (!failure.period_start) return null;
+  return failure.period_end && failure.period_end !== failure.period_start
+    ? `${failure.period_start} – ${failure.period_end}`
+    : failure.period_start;
+}
+
+export function ImportFailureList({ failures }: { failures: ImportFailure[] }) {
+  if (failures.length === 0) return null;
+
+  return (
+    <ul className="mt-3 flex flex-col gap-2" aria-label="Fehlgeschlagene Abschnitte">
+      {failures.map((failure) => {
+        const details = [
+          failure.care_account && `Pflegekonto ${failure.care_account}`,
+          period(failure),
+          failure.section_number && `Abschnitt ${failure.section_number} im PDF`,
+        ].filter(Boolean);
+
+        return (
+          <li key={failure.chunk_id} className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
+            <p className="font-medium">{failure.patient_name ?? "Patient unbekannt"}</p>
+            {details.length > 0 && <p className="text-xs text-muted-foreground">{details.join(" · ")}</p>}
+            <p className="mt-1 text-destructive">{describe(failure)}</p>
+            <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground/70" title={failure.chunk_id}>
+              ID {failure.chunk_id.slice(0, 12)}…
+            </p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

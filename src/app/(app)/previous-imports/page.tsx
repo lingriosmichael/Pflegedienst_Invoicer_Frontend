@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ImportFailureList } from "@/components/import-failure-list";
 
 const IMPORT_MODES = [
   { value: "sgbxi", label: "SGBXI (Pflege)" },
@@ -143,6 +144,15 @@ export default function PreviousImportsPage() {
                   {reimport.error instanceof Error ? reimport.error.message : "Fehler beim Neuimport"}
                 </AlertDescription>
               </Alert>
+            )}
+
+            {reimport.data && reimport.data.failed > 0 && (
+              <div className="rounded-md border p-3 text-sm">
+                <p className="text-destructive">
+                  {reimport.data.committed} verarbeitet, {reimport.data.failed} fehlgeschlagen
+                </p>
+                <ImportFailureList failures={reimport.data.failures} />
+              </div>
             )}
 
             <div className="flex flex-col gap-2">
