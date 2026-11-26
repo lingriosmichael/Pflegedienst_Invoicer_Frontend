@@ -5,6 +5,9 @@
 		},
 		{
 			"path": "../pflegedienst_invoicer"
+		},
+		{
+			"path": "../pflegedienst_landing"
 		}
 	]
 }

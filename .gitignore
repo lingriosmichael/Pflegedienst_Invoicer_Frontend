@@ -35,8 +35,3 @@ next-env.d.ts
 *.njsproj
 *.sln
 *.sw?
-
-# scroll-craft skill: generation workspace (raw kie.ai outputs, verification
-# screenshots). The finished page is committed under public/landing-b/.
-scrollcraft/builds/*/out/
-scrollcraft/builds/*/lab/
