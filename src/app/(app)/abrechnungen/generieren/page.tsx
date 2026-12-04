@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { CheckCircle2, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { issueAllSgbxiInvoicesAPI, prepareSgbxiInvoicesAPI, type SgbxiInvoiceCandidate } from "@/lib/api";
+import {
+  issueAllSgbxiInvoicesAPI,
+  prepareSgbxiInvoicesAPI,
+  type LateBlockConflict,
+  type SgbxiInvoiceCandidate,
+} from "@/lib/api";
+import { LateBlockConflictList } from "@/components/late-block-conflict-list";
 import { isValidBillingMonth } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +24,7 @@ export default function GenerateInvoicesPage() {
   const [lastFailedCount, setLastFailedCount] = useState(0);
   const [lastGeneratedCount, setLastGeneratedCount] = useState<number | null>(null);
   const [candidates, setCandidates] = useState<SgbxiInvoiceCandidate[]>([]);
+  const [lateBlockConflicts, setLateBlockConflicts] = useState<LateBlockConflict[]>([]);
 
   const monthOk = isValidBillingMonth(abrechnungsmonat);
 
@@ -31,6 +38,7 @@ export default function GenerateInvoicesPage() {
     try {
       const data = await prepareSgbxiInvoicesAPI(abrechnungsmonat);
       setCandidates(data.candidates);
+      setLateBlockConflicts(data.late_block_conflicts ?? []);
       setLastReadyCount(data.created);
       toast.success(`${data.candidates.length} SGB-XI-Rechnungen bereit`);
     } catch (e) {
@@ -108,6 +116,8 @@ export default function GenerateInvoicesPage() {
             Alle SGB-XI-Rechnungen erstellen ({candidates.length})
           </Button>
         </div>
+
+        <LateBlockConflictList conflicts={lateBlockConflicts} />
 
         {candidates.length > 0 && (
           <div className="overflow-hidden rounded-md border" aria-live="polite">

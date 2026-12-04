@@ -204,11 +204,25 @@ export interface SgbxiInvoiceCandidate {
   invoice_total: number;
 }
 
+/** A late-submitted SGB XI block held back because its service month already
+ *  has an SGB XI block for the same patient (one Pflegegrad limit per month). */
+export interface LateBlockConflict {
+  care_event_id: string;
+  patient_name: string;
+  period_start_date: string;
+  period_end_date: string;
+  sum_total: number;
+  service_month: string;
+  existing_care_event_ids: string[];
+  existing_invoice_numbers: number[];
+}
+
 export async function prepareSgbxiInvoicesAPI(invoicingMonth: string): Promise<{
   status: string;
   created: number;
   invoicing_month: string;
   candidates: SgbxiInvoiceCandidate[];
+  late_block_conflicts: LateBlockConflict[];
 }> {
   const response = await apiFetch(`${API_BASE_URL}/sgbxi-invoices/prepare`, {
     method: "POST",

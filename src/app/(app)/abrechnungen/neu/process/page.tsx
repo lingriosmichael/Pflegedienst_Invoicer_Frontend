@@ -10,8 +10,10 @@ import {
   processPdfAPI,
   retryFailedImportAPI,
   type ImportFailure,
+  type LateBlockConflict,
   type SgbxiInvoiceCandidate,
 } from "@/lib/api";
+import { LateBlockConflictList } from "@/components/late-block-conflict-list";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -45,6 +47,7 @@ export default function NewAbrechnungProcessPage() {
   const [retryImport, setRetryImport] = useState<{ id: string; mode: Mode } | null>(null);
   const [stats, setStats] = useState<ProcessStats | null>(null);
   const [candidates, setCandidates] = useState<SgbxiInvoiceCandidate[] | null>(null);
+  const [lateBlockConflicts, setLateBlockConflicts] = useState<LateBlockConflict[]>([]);
   const [preparingInvoices, setPreparingInvoices] = useState(false);
   const [issuing, setIssuing] = useState(false);
 
@@ -94,6 +97,7 @@ export default function NewAbrechnungProcessPage() {
     try {
       const prepared = await prepareSgbxiInvoicesAPI(currentMonth);
       setCandidates(prepared.candidates);
+      setLateBlockConflicts(prepared.late_block_conflicts ?? []);
       toast.success(`${prepared.candidates.length} SGB-XI-Fälle für die Rechnung markiert`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Fehler beim Markieren der SGB-XI-Fälle.");
@@ -189,6 +193,7 @@ export default function NewAbrechnungProcessPage() {
                     : `${candidates.length} SGB-XI-Rechnungen sind markiert und können jetzt generiert werden.`}
                 </p>
               )}
+              <LateBlockConflictList conflicts={lateBlockConflicts} />
             </section>
         </CardContent>
       </Card>
