@@ -72,7 +72,7 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
       >
-        <TableCell className="w-8 pr-0 pl-5">
+        <TableCell className="w-8 pr-0 pl-4">
           <motion.span
             className="inline-flex"
             animate={{ rotate: open ? 180 : 0 }}
@@ -81,14 +81,14 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
             <ChevronDown className="size-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
           </motion.span>
         </TableCell>
-        <TableCell className="px-3 font-medium text-text-primary tabular-nums">{formatPeriod(billingDetail.period_start_date, billingDetail.period_end_date, "-")}</TableCell>
-        <TableCell className="px-3">
+        <TableCell className="px-2 font-medium text-text-primary tabular-nums">{formatPeriod(billingDetail.period_start_date, billingDetail.period_end_date, "-")}</TableCell>
+        <TableCell className="px-2">
           <Badge variant="outline">{eventTypeLabel(billingDetail.event_type)}</Badge>
         </TableCell>
-        <TableCell className="px-3 tabular-nums">{billingDetail.invoice_number || "-"}</TableCell>
-        <TableCell className="px-3 text-right tabular-nums">{formatEuro(billingDetail.sum_total)}</TableCell>
-        <TableCell className="px-3 text-right tabular-nums">{formatEuro(billingDetail.sum_covered)}</TableCell>
-        <TableCell className="px-3" onClick={(e) => e.stopPropagation()}>
+        <TableCell className="px-2 tabular-nums">{billingDetail.invoice_number || "-"}</TableCell>
+        <TableCell className="px-2 text-right tabular-nums">{formatEuro(billingDetail.sum_total)}</TableCell>
+        <TableCell className="px-2 text-right tabular-nums">{formatEuro(billingDetail.sum_covered)}</TableCell>
+        <TableCell className="px-2" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center gap-1.5">
             <Tooltip>
               {isFinal ? (
@@ -102,12 +102,18 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
                   render={
                     <button
                       type="button"
-                      className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      className="group/status cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                       onClick={() => nextStatus && setPendingStatus(nextStatus)}
                     />
                   }
                 >
-                  <StatusBadge tone={current.tone}>{current.label}</StatusBadge>
+                  {/* Hover: a ring in the badge's own colour, so it reads as clickable. */}
+                  <StatusBadge
+                    tone={current.tone}
+                    className="ring-current/0 transition-shadow duration-150 group-hover/status:ring-1 group-hover/status:ring-current/40 motion-reduce:transition-none"
+                  >
+                    {current.label}
+                  </StatusBadge>
                   <span className="sr-only"> – Status ändern</span>
                 </TooltipTrigger>
               )}
@@ -127,8 +133,8 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
             )}
           </div>
         </TableCell>
-        <TableCell className="px-3 text-right tabular-nums">{formatDate(billingDetail.date_invoice_created, "-")}</TableCell>
-        <TableCell className="pr-5 pl-3 text-right tabular-nums">{formatDate(billingDetail.date_invoice_sent, "-")}</TableCell>
+        <TableCell className="px-2 text-right tabular-nums">{formatDate(billingDetail.date_invoice_created, "-")}</TableCell>
+        <TableCell className="pr-4 pl-2 text-right tabular-nums">{formatDate(billingDetail.date_invoice_sent, "-")}</TableCell>
       </TableRow>
 
       <TableRow className="border-0">

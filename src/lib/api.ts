@@ -780,3 +780,78 @@ export async function getSgbxiLeistungscodesAPI(): Promise<{ status: string; dat
   const response = await apiFetch(`${API_BASE_URL}/analytics/sgbxi-leistungscodes`);
   return ok(response, "Fehler bei /analytics/sgbxi-leistungscodes");
 }
+
+// ==============================
+// Dashboard (GET /dashboard/summary, dashboard.md §6)
+// ==============================
+
+export type ImportMode = "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
+
+export interface DashboardImportModeSummary {
+  imported: boolean;
+  committed: number;
+  duplicates: number;
+  failed_open: number;
+}
+
+export interface DashboardRzhCounts {
+  decision_needed: number;
+  unmatched: number;
+  overdue: number;
+}
+
+/**
+ * Counts, cents, timestamps and the statement file name only: the endpoint
+ * returns no personal data. A section the backend could not compute is
+ * `null` and named in `errors`; the dashboard shows "Nicht verfügbar" for it.
+ */
+export interface DashboardSummary {
+  /** `MMYYYY` */
+  month: string;
+  generated_at: string;
+  /** `null` when that section failed (named in `errors`). */
+  months_with_import: string[] | null;
+  /**
+   * Older months (newest first, last 12) that still have drafts, held-back
+   * late blocks or failed issues (billing-rules-proposal §4). Optional.
+   */
+  unfinished_months?: string[] | null;
+  import: {
+    last_import_at: string | null;
+    file_name: string | null;
+    modes: Record<ImportMode, DashboardImportModeSummary>;
+  } | null;
+  rzh: {
+    month: DashboardRzhCounts & {
+      /** `null` when the import file cannot be compared with the RZH batches. */
+      statement_registered: boolean | null;
+      files_needing_review: number;
+    };
+    all: DashboardRzhCounts & { open: number };
+  } | null;
+  corrections: {
+    sgbxi_unprepared: number;
+    late_blocks_held_back: number;
+    drafts: number;
+  } | null;
+  invoices: {
+    issued: number;
+    issued_total_cents: number;
+    last_issued_at: string | null;
+    issue_failed: number;
+    entlastung_confirmed_ready: number;
+  } | null;
+  receivables: {
+    issued_not_sent: number;
+    sent_unpaid: number;
+    sent_unpaid_total_cents: number;
+    overdue: number;
+    overdue_after_days: number;
+  } | null;
+  errors?: string[];
+}
+
+export async function getDashboardSummaryAPI(month: string): Promise<DashboardSummary> {
+  const response = await apiFetch(`${API_BASE_URL}/dashboard/summary?month=${encodeURIComponent(month)}`);
+  return ok(response, "Der Stand konnte nicht geladen werden");
+}

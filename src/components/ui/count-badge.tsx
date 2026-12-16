@@ -20,7 +20,7 @@ function CountBadge({
       data-slot="count-badge"
       aria-hidden="true"
       className={cn(
-        "inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 text-caption font-semibold tabular-nums",
+        "inline-flex h-5 min-w-7 shrink-0 items-center justify-center rounded-full px-2 text-caption font-semibold tabular-nums",
         overdue ? "bg-amber-soft text-warning-foreground" : "bg-primary-soft text-primary",
         className
       )}

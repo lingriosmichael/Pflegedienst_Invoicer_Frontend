@@ -2,19 +2,19 @@ import { NavList } from "./nav-list";
 import { SidebarLogo } from "./sidebar-logo";
 import { SidebarProfile } from "./sidebar-profile";
 
+// 248 px, as in Michael's mockup at 1440 px.
 export function Sidebar() {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
-      <div className="flex h-24 shrink-0 items-center px-4">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-62 flex-col border-r border-border-default bg-sidebar lg:flex">
+      <div className="flex shrink-0 items-center px-[22px] pt-6 pb-7">
         <SidebarLogo />
       </div>
 
-      {/* 256 px, not 232: the glossary labels ("Rechnungen ausstellen") need it at text-table. */}
-      <div className="flex-1 overflow-y-auto px-2 pb-4">
+      <div className="flex-1 overflow-y-auto px-3.5 pb-4">
         <NavList />
       </div>
 
-      <div className="px-3 pb-4">
+      <div className="px-3.5 pb-5">
         <SidebarProfile />
       </div>
     </aside>

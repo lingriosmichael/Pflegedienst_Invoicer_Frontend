@@ -14,7 +14,7 @@ export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Count badge source (components.md §6). */
+  /** Count pill source, from GET /dashboard/summary for the default month. */
   badge?: "rzhOpen";
 }
 
@@ -23,9 +23,15 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-// Labels and groups: glossary-de.md §3.
+// Labels: glossary-de.md §3. Grouping as in Michael's mockup (16 Dec 2026):
+// Übersicht and Auswertungen on top, then "Abrechnung" and "Daten".
 export const NAV_GROUPS: NavGroup[] = [
-  { items: [{ href: "/dashboard", label: "Übersicht", icon: House }] },
+  {
+    items: [
+      { href: "/dashboard", label: "Übersicht", icon: House },
+      { href: "/analytics", label: "Auswertungen", icon: ChartNoAxesColumnIncreasing },
+    ],
+  },
   {
     label: "Abrechnung",
     items: [
@@ -40,7 +46,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/patients", label: "Patienten", icon: Users },
       { href: "/previous-imports", label: "Importierte Dateien", icon: History },
-      { href: "/analytics", label: "Auswertungen", icon: ChartNoAxesColumnIncreasing },
     ],
   },
 ];

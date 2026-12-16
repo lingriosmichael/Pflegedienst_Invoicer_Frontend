@@ -9,7 +9,7 @@
   --color-sidebar-background: var(--sidebar-background);
   --color-header-background: var(--header-background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -52,6 +52,7 @@
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
+  --color-text-nav: var(--text-nav);
   --color-text-disabled: var(--text-disabled);
   --color-text-inverse: var(--text-inverse);
 
@@ -95,51 +96,59 @@
   --radius-3xl: 12px;
   --radius-4xl: 12px;
 
-  /* Type scale (brand-to-code §2.1): text-display … text-caption. */
-  --text-display: 2rem;
-  --text-display--line-height: 2.5rem;
+  /* Type scale, measured from Michael's mockup at 1440 px (16 Dec 2026).
+     display = key figures, page = h1, section = h2, title = list and card
+     titles, body = running text and subtitles, table = cells and nav,
+     label = small labels and hints, caption = badges, eyebrow = group labels. */
+  --text-display: 1.875rem;
+  --text-display--line-height: 2.25rem;
+  --text-display--letter-spacing: -0.02em;
   --text-page: 1.75rem;
-  --text-page--line-height: 2.25rem;
-  --text-section: 1.25rem;
-  --text-section--line-height: 1.75rem;
-  --text-title: 1rem;
-  --text-title--line-height: 1.5rem;
-  --text-body: 0.9375rem;
-  --text-body--line-height: 1.5rem;
+  --text-page--line-height: 2.125rem;
+  --text-page--letter-spacing: -0.022em;
+  --text-section: 1rem;
+  --text-section--line-height: 1.5rem;
+  --text-section--letter-spacing: -0.006em;
+  --text-title: 0.875rem;
+  --text-title--line-height: 1.25rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
   --text-table: 0.875rem;
   --text-table--line-height: 1.25rem;
   --text-label: 0.8125rem;
   --text-label--line-height: 1.125rem;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
+  --text-eyebrow: 0.6875rem;
+  --text-eyebrow--line-height: 1rem;
 }
 
 :root {
   color-scheme: light;
 
   /* Main backgrounds — Cloud */
-  --background: #f7faf8;
-  --background-secondary: #f2f7f4;
+  --background: #f6f7f7;
+  --background-secondary: #f1f4f4;
   --sidebar-background: #ffffff;
   --header-background: #ffffff;
   --foreground: var(--text-primary);
 
   /* Surfaces */
   --surface: #ffffff;
-  --surface-subtle: #f2f7f4;
-  --surface-hover: #eaf3ef;
-  --surface-selected: #eaf3ef;
+  --surface-subtle: #f3f6f6;
+  --surface-hover: #eef4f3;
+  --surface-selected: #e8f2f1;
 
   --card: var(--surface);
   --card-foreground: var(--text-primary);
   --popover: var(--surface);
   --popover-foreground: var(--text-primary);
 
-  /* Main brand color — Forest Teal */
-  --primary: #235c58;
-  --primary-hover: #1a4744;
-  --primary-soft: #eaf3ef;
-  --primary-border: #bcd6cd;
+  /* Main brand color — Teal (Michael's mockup, 16 Dec 2026): 5.9:1 on white */
+  --primary: #0f6e6a;
+  --primary-hover: #0b5a56;
+  --primary-soft: #e8f2f1;
+  --primary-border: #b9d8d5;
   --primary-foreground: var(--text-inverse);
 
   --secondary: var(--surface);
@@ -151,31 +160,31 @@
   --destructive: var(--red);
 
   /* Borders — Line */
-  --border-subtle: #e7efec;
-  --border-default: #d9e4df;
-  --border-strong: #c1d2cb;
+  --border-subtle: #edf1f0;
+  --border-default: #e3e8e7;
+  --border-strong: #c9d3d2;
   --border: var(--border-default);
   --input: var(--border-default);
   --ring: var(--primary);
 
   /* Teal is the only accent. Sage is decorative only (2.45:1 on white): never text. */
-  --teal: #235c58;
-  --teal-soft: #eaf3ef;
+  --teal: #0f6e6a;
+  --teal-soft: #e8f2f1;
   --sage: #8eaca0;
 
   /* Status colours: fills, icons, dots, borders. */
   --green: #2e7d5a;
   --green-soft: #e5f2ea;
 
-  --amber: #b8893c;
-  --amber-soft: #f7efe0;
+  --amber: #c2690a;
+  --amber-soft: #fbf0e3;
 
   --red: #b74c43;
   --red-soft: #f8eae8;
 
   /* Status text: AA on white and on the matching soft tint. */
   --success-foreground: #276b4d; /* 5.5:1 on --green-soft, 6.4:1 on white */
-  --warning-foreground: #7d5a1e; /* 5.5:1 on --amber-soft, 6.3:1 on white */
+  --warning-foreground: #8a4a0a; /* 6.2:1 on --amber-soft, 6.9:1 on white */
   --danger-foreground: #a0423a; /* 5.4:1 on --red-soft, 6.3:1 on white */
 
   /* Charts (brand-to-code §1.5), ordered by importance. */
@@ -197,8 +206,9 @@
   --sidebar-ring: var(--primary);
 
   /* Text — Ink / Stone */
-  --text-primary: #1f2a29;
-  --text-secondary: #5e6d6a; /* Stone, darkened from #667572: 5.0:1 on surface-subtle, 4.8:1 on Soft Mint (WCAG AA) */
+  --text-primary: #12201f;
+  --text-secondary: #5b6967; /* Stone (mockup): 5.4:1 on white, 5.0:1 on Soft Mint (WCAG AA) */
+  --text-nav: #3d4b4a; /* inactive sidebar items (mockup) */
   --text-muted: #8a9793;
   --text-disabled: #b3bdb9;
   --text-inverse: #ffffff;
