@@ -20,7 +20,7 @@ export function PdfUploader({ abrechnungsmonat, onUploaded }: Props) {
       if (!accepted.length) return;
 
       if (!isValidBillingMonth(abrechnungsmonat)) {
-        toast.error("Bitte Abrechnungsmonat im Format MMYYYY eingeben (z.B. 092025).");
+        toast.error("Bitte geben Sie den Abrechnungsmonat im Format MMJJJJ ein (z. B. 092025).");
         return;
       }
 
@@ -30,7 +30,7 @@ export function PdfUploader({ abrechnungsmonat, onUploaded }: Props) {
         const data = await uploadPdfAPI(file, abrechnungsmonat);
         onUploaded(data.filename ?? file.name);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Netzwerk-/Serverfehler beim Upload.");
+        toast.error(e instanceof Error ? e.message : "Die Datei konnte nicht hochgeladen werden. Bitte versuchen Sie es erneut.");
       } finally {
         setUploading(false);
       }
@@ -48,15 +48,15 @@ export function PdfUploader({ abrechnungsmonat, onUploaded }: Props) {
     <div
       {...getRootProps()}
       className={cn(
-        "flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-10 text-center transition-colors",
-        isDragActive ? "border-primary bg-primary/5" : "border-muted-foreground/25",
+        "flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-10 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-reduce:transition-none",
+        isDragActive ? "border-primary bg-primary-soft" : "border-border-strong hover:bg-surface-hover",
         uploading && "cursor-progress opacity-70"
       )}
     >
       <input {...getInputProps()} />
-      <UploadCloud className="h-8 w-8 text-muted-foreground" />
-      <p className="text-sm text-muted-foreground">Ziehen Sie eine PDF hierher oder klicken Sie zum Hochladen</p>
-      {uploading && <div className="text-xs text-muted-foreground">Datei wird hochgeladen …</div>}
+      <UploadCloud className="size-5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+      <p className="text-body text-text-secondary">Ziehen Sie die Abrechnungsdatei (PDF) hierher oder klicken Sie, um sie auszuwählen.</p>
+      {uploading && <div className="text-table text-text-secondary" role="status">Datei wird hochgeladen…</div>}
     </div>
   );
 }

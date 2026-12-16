@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, RefreshCw, CloudUpload } from "lucide-react";
+import { History, Loader2, RefreshCw, CloudUpload } from "lucide-react";
 import { toast } from "sonner";
 import { listPreviousImportsAPI, reimportPdfAPI, ImportedFile } from "@/lib/api";
 import { isValidBillingMonth } from "@/lib/utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,21 +19,26 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ImportFailureList } from "@/components/import-failure-list";
 
+// Labels: glossary-de.md §4 ("SGB\u00a0XI" with a non-breaking space; never "Entleistung").
 const IMPORT_MODES = [
-  { value: "sgbxi", label: "SGBXI (Pflege)" },
-  { value: "sgbv", label: "SGBV (Pflegekasse)" },
-  { value: "verhinderungspflege", label: "Verhinderungspflege" },
-  { value: "entleistung", label: "Entleistung" },
+  { value: "sgbxi", label: "SGB\u00a0XI" },
+  { value: "sgbv", label: "SGB\u00a0V (Pflegekonto 4092)" },
+  { value: "verhinderungspflege", label: "Verhinderungspflege (Pflegekonto 4050)" },
+  { value: "entleistung", label: "Entlastungsleistung (Pflegekonto 4064)" },
 ];
 
 function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  const size = (value: number) => value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  if (bytes < 1024) return `${bytes}\u00a0B`;
+  if (bytes < 1024 * 1024) return `${size(bytes / 1024)}\u00a0KB`;
+  return `${size(bytes / (1024 * 1024))}\u00a0MB`;
 }
 
 function formatDate(modified: number) {
-  return new Date(modified * 1000).toLocaleString();
+  const date = new Date(modified * 1000);
+  const day = date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const time = date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return `${day}, ${time}\u00a0Uhr`;
 }
 
 export default function PreviousImportsPage() {
@@ -55,16 +63,16 @@ export default function PreviousImportsPage() {
       const filename = selectedFile?.filename ?? "Datei";
       if (result.failed > 0) {
         toast.warning(
-          `${filename}: ${result.committed} verarbeitet, ${result.failed} fehlgeschlagen`
+          `${filename}: ${result.committed} übernommen, ${result.failed} nicht übernommen.`
         );
       } else {
-        toast.success(`${filename}: ${result.committed} Rechnungen verarbeitet`);
+        toast.success(`${filename}: ${result.committed} übernommen.`);
       }
       queryClient.invalidateQueries({ queryKey: ["previous-imports"] });
       if (!result.failed) closeDialog();
     },
     onError: (e) => {
-      toast.error(e instanceof Error ? e.message : "Fehler beim Neuimport");
+      toast.error(e instanceof Error ? e.message : "Die Datei konnte nicht erneut importiert werden.");
     },
   });
 
@@ -76,51 +84,64 @@ export default function PreviousImportsPage() {
   };
 
   return (
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Importierte Dateien"
+        description="Bereits hochgeladene Abrechnungsdateien ansehen und erneut importieren."
+        actions={
+          <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw
+              className={isFetching ? "animate-spin motion-reduce:animate-none" : undefined}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            Aktualisieren
+          </Button>
+        }
+      />
+
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Zuvor importierte Dateien</CardTitle>
-        <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
-          <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
-          Aktualisieren
-        </Button>
-      </CardHeader>
       <CardContent>
         {error && (
           <Alert variant="destructive" className="mb-4">
-            <AlertDescription>Vorherige Importe konnten nicht geladen werden</AlertDescription>
+            <AlertDescription>Die importierten Dateien konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</AlertDescription>
           </Alert>
         )}
 
         {isLoading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <div className="flex flex-col gap-2" role="status" aria-label="Dateien werden geladen">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 w-full" />
+            ))}
           </div>
         ) : data && data.length === 0 ? (
-          <Alert>
-            <AlertDescription>
-              Keine zuvor importierten Dateien gefunden. Verwenden Sie &quot;Neue Abrechnung&quot;, um neue PDFs
-              hochzuladen.
-            </AlertDescription>
-          </Alert>
+          <EmptyState
+            variant="inline"
+            icon={History}
+            title="Noch keine Abrechnungsdateien importiert."
+            description="Neue Dateien laden Sie unter „Import“ hoch."
+          />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Dateiname</TableHead>
-                <TableHead>Größe</TableHead>
-                <TableHead>Zuletzt geändert</TableHead>
+                <TableHead className="text-right">Größe</TableHead>
+                <TableHead className="text-right">Zuletzt geändert</TableHead>
                 <TableHead className="text-right">Aktionen</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data?.map((file) => (
                 <TableRow key={file.filename}>
-                  <TableCell>{file.filename}</TableCell>
-                  <TableCell>{formatFileSize(file.size)}</TableCell>
-                  <TableCell>{formatDate(file.modified)}</TableCell>
+                  <TableCell className="max-w-96 truncate font-medium text-text-primary" title={file.filename}>
+                    {file.filename}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{formatFileSize(file.size)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatDate(file.modified)}</TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" onClick={() => setSelectedFile(file)}>
-                      <CloudUpload className="mr-2 h-4 w-4" />
+                    <Button size="sm" variant="outline" onClick={() => setSelectedFile(file)}>
+                      <CloudUpload strokeWidth={1.75} aria-hidden="true" />
                       Erneut importieren
                     </Button>
                   </TableCell>
@@ -130,26 +151,27 @@ export default function PreviousImportsPage() {
           </Table>
         )}
       </CardContent>
+    </Card>
 
       <Dialog open={!!selectedFile} onOpenChange={(open) => !open && closeDialog()}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>PDF erneut importieren: {selectedFile?.filename}</DialogTitle>
+            <DialogTitle className="break-all">Datei erneut importieren: {selectedFile?.filename}</DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-4">
             {reimport.error && (
-              <Alert variant="destructive">
+              <Alert variant="destructive" role="alert">
                 <AlertDescription>
-                  {reimport.error instanceof Error ? reimport.error.message : "Fehler beim Neuimport"}
+                  {reimport.error instanceof Error ? reimport.error.message : "Die Datei konnte nicht erneut importiert werden."}
                 </AlertDescription>
               </Alert>
             )}
 
             {reimport.data && reimport.data.failed > 0 && (
-              <div className="rounded-md border p-3 text-sm">
-                <p className="text-destructive">
-                  {reimport.data.committed} verarbeitet, {reimport.data.failed} fehlgeschlagen
+              <div className="rounded-lg border border-border-default p-3 text-table" aria-live="polite">
+                <p className="text-danger-foreground">
+                  {reimport.data.committed} übernommen, {reimport.data.failed} nicht übernommen.
                 </p>
                 <ImportFailureList failures={reimport.data.failures} />
               </div>
@@ -159,19 +181,19 @@ export default function PreviousImportsPage() {
               <Label htmlFor="reimport-month">Abrechnungsmonat</Label>
               <Input
                 id="reimport-month"
-                placeholder="MMYYYY (z.B. 102025)"
+                placeholder="MMJJJJ (z. B. 102025)"
                 value={abrechnungsmonat}
                 onChange={(e) => setAbrechnungsmonat(e.target.value.replace(/\s+/g, ""))}
               />
               {abrechnungsmonat.length > 0 && !isValidBillingMonth(abrechnungsmonat) && (
-                <p className="text-xs text-destructive">Format: MMYYYY (z.B. 102025)</p>
+                <p className="text-label text-danger-foreground">Format: MMJJJJ (z. B. 102025)</p>
               )}
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label>Importmodus</Label>
+              <Label id="reimport-mode-label">Pflegekonto</Label>
               <Select value={importMode} onValueChange={(value) => value && setImportMode(value)}>
-                <SelectTrigger>
+                <SelectTrigger aria-labelledby="reimport-mode-label" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -193,12 +215,12 @@ export default function PreviousImportsPage() {
               onClick={() => reimport.mutate()}
               disabled={!isValidBillingMonth(abrechnungsmonat) || reimport.isPending}
             >
-              {reimport.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {reimport.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               Erneut importieren
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </div>
   );
 }

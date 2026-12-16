@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { ReceiptText, Search } from "lucide-react";
 import { getBillingPatientsAPI, getPatientPendingBillingAPI, BillingPatient } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { YearFilter } from "@/components/ui/year-filter";
 import { PatientSelector } from "@/components/invoices/patient-selector";
 import { BillingRow } from "./billing-row";
@@ -61,12 +63,15 @@ export default function RechnungsverwaltungPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <PageHeader title="Rechnungsverwaltung" />
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Rechnungsverwaltung"
+        description="Rechnungen eines Patienten prüfen, Leistungen korrigieren und PDFs erstellen."
+      />
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Patient auswählen</CardTitle>
+          <CardTitle>Patient auswählen</CardTitle>
         </CardHeader>
         <CardContent>
           <PatientSelector
@@ -78,54 +83,52 @@ export default function RechnungsverwaltungPage() {
             }}
             onClear={() => setSelectedPatient(null)}
             disabled={loadingPatients}
-            placeholder="Patient suchen..."
+            placeholder="Patient suchen …"
           />
         </CardContent>
       </Card>
 
       {!selectedPatient && !loadingPatients && patients && patients.length === 0 && (
-        <Card>
-          <CardContent className="py-8 text-center text-text-secondary">
-            Keine Patienten mit ausstehenden Rechnungen gefunden
-          </CardContent>
-        </Card>
+        <EmptyState icon={ReceiptText} title="Keine Patienten mit offenen Rechnungen." />
       )}
 
       {!selectedPatient && !loadingPatients && patients && patients.length > 0 && (
-        <Card>
-          <CardContent className="py-8 text-center text-text-secondary">
-            Wählen Sie einen Patienten aus, um die ausstehenden Rechnungen zu sehen
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Search}
+          title="Noch kein Patient ausgewählt."
+          description="Wählen Sie oben einen Patienten, um seine offenen Rechnungen zu sehen."
+        />
       )}
 
       {selectedPatient && (
         <Card>
           <CardHeader className="flex flex-col gap-3">
-            <CardTitle className="text-base">Rechnungen für {selectedPatient.name}</CardTitle>
-            <YearFilter years={availableYears} selected={effectiveYear} onSelect={setSelectedYear} accent="orange" />
+            <CardTitle>Rechnungen für {selectedPatient.name}</CardTitle>
+            <YearFilter years={availableYears} selected={effectiveYear} onSelect={setSelectedYear} />
           </CardHeader>
           <CardContent className="overflow-x-auto">
             {loadingDetails ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <div className="flex flex-col gap-2 py-2" role="status" aria-label="Rechnungen werden geladen">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className="h-10 w-full" />
+                ))}
               </div>
             ) : filtered.length === 0 ? (
-              <p className="py-8 text-center text-muted-foreground">Keine Rechnungen gefunden</p>
+              <EmptyState variant="inline" icon={ReceiptText} title="Keine Rechnungen gefunden." />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-8" />
-                    <TableHead>Pflegezeitraum</TableHead>
+                    <TableHead>Leistungszeitraum</TableHead>
                     <TableHead>Typ</TableHead>
                     <TableHead>Rechnungsnummer</TableHead>
-                    <TableHead>Gesamtbetrag</TableHead>
-                    <TableHead>Abgedeckt</TableHead>
+                    <TableHead className="text-right">Gesamtbetrag</TableHead>
+                    <TableHead className="text-right">Abgedeckt</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Erstellt</TableHead>
-                    <TableHead>Versendet</TableHead>
-                    <TableHead>Tage Offen</TableHead>
+                    <TableHead className="text-right">Erstellt</TableHead>
+                    <TableHead className="text-right">Versendet</TableHead>
+                    <TableHead className="text-right">Tage offen</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

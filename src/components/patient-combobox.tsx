@@ -31,7 +31,7 @@ export function PatientCombobox({
   onSelect,
   excludeIds = [],
   disabled,
-  placeholder = "Patientennamen durchsuchen...",
+  placeholder = "Patientennamen durchsuchen …",
 }: PatientComboboxProps) {
   const [open, setOpen] = useState(false);
   const available = patients.filter((p) => !excludeIds.includes(p.id));
@@ -45,7 +45,7 @@ export function PatientCombobox({
             role="combobox"
             aria-expanded={open}
             disabled={disabled}
-            className="w-full justify-between font-normal text-muted-foreground"
+            className="w-full justify-between font-normal text-text-secondary"
           />
         }
       >
@@ -54,9 +54,9 @@ export function PatientCombobox({
       </PopoverTrigger>
       <PopoverContent className="w-80 max-w-[90vw] p-0" align="start">
         <Command>
-          <CommandInput placeholder="Suchen..." />
+          <CommandInput placeholder="Suchen …" />
           <CommandList>
-            <CommandEmpty>Keine Patienten gefunden</CommandEmpty>
+            <CommandEmpty>Keine Patienten gefunden.</CommandEmpty>
             <CommandGroup>
               {available.map((patient) => (
                 <CommandItem

@@ -24,5 +24,5 @@ export function filterDataByYear<T extends { month: string }>(data: T[], year: s
 }
 
 export function YearChips({ years, selected, onSelect }: YearChipsProps) {
-  return <YearFilter years={years} selected={selected} onSelect={onSelect} accent="magenta" />;
+  return <YearFilter years={years} selected={selected} onSelect={onSelect} />;
 }

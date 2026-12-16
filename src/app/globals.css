@@ -10,8 +10,8 @@
   --color-sidebar-background: var(--sidebar-background);
   --color-header-background: var(--header-background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -62,29 +62,57 @@
 
   --color-teal: var(--teal);
   --color-teal-soft: var(--teal-soft);
+  --color-sage: var(--sage);
   --color-green: var(--green);
   --color-green-soft: var(--green-soft);
-  --color-blue: var(--blue);
-  --color-blue-soft: var(--blue-soft);
   --color-amber: var(--amber);
   --color-amber-soft: var(--amber-soft);
-  --color-coral: var(--coral);
-  --color-coral-soft: var(--coral-soft);
   --color-red: var(--red);
   --color-red-soft: var(--red-soft);
+
+  /* Status text on white or on its own soft tint (brand-to-code §1.3). */
+  --color-success-foreground: var(--success-foreground);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger-foreground: var(--danger-foreground);
 
   --shadow-xs: 0 1px 2px rgba(28, 33, 38, 0.04);
   --shadow-sm:
     0 1px 2px rgba(28, 33, 38, 0.04),
     0 5px 16px rgba(28, 33, 38, 0.04);
+  --shadow-md:
+    0 2px 4px rgba(28, 33, 38, 0.05),
+    0 8px 24px rgba(28, 33, 38, 0.08);
+  --shadow-lg:
+    0 4px 8px rgba(28, 33, 38, 0.06),
+    0 16px 40px rgba(28, 33, 38, 0.12);
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Radius scale (brand-to-code §3): fixed values, no multipliers. */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  /* Temporary aliases until every usage is rounded-lg. */
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+  --radius-3xl: 12px;
+  --radius-4xl: 12px;
+
+  /* Type scale (brand-to-code §2.1): text-display … text-caption. */
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --text-page: 1.75rem;
+  --text-page--line-height: 2.25rem;
+  --text-section: 1.25rem;
+  --text-section--line-height: 1.75rem;
+  --text-title: 1rem;
+  --text-title--line-height: 1.5rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-table: 0.875rem;
+  --text-table--line-height: 1.25rem;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
 }
 
 :root {
@@ -131,30 +159,32 @@
   --input: var(--border-default);
   --ring: var(--primary);
 
-  /* Supporting healthcare colors — muted, cohesive with the Forest/Sage family */
+  /* Teal is the only accent. Sage is decorative only (2.45:1 on white): never text. */
   --teal: #235c58;
   --teal-soft: #eaf3ef;
+  --sage: #8eaca0;
 
+  /* Status colours: fills, icons, dots, borders. */
   --green: #2e7d5a;
   --green-soft: #e5f2ea;
-
-  --blue: #46727d;
-  --blue-soft: #e8f1f2;
 
   --amber: #b8893c;
   --amber-soft: #f7efe0;
 
-  --coral: #a86a4f;
-  --coral-soft: #f4ebe4;
-
   --red: #b74c43;
   --red-soft: #f8eae8;
 
-  --chart-1: var(--teal);
-  --chart-2: var(--green);
-  --chart-3: var(--amber);
-  --chart-4: var(--blue);
-  --chart-5: var(--coral);
+  /* Status text: AA on white and on the matching soft tint. */
+  --success-foreground: #276b4d; /* 5.5:1 on --green-soft, 6.4:1 on white */
+  --warning-foreground: #7d5a1e; /* 5.5:1 on --amber-soft, 6.3:1 on white */
+  --danger-foreground: #a0423a; /* 5.4:1 on --red-soft, 6.3:1 on white */
+
+  /* Charts (brand-to-code §1.5), ordered by importance. */
+  --chart-1: var(--primary); /* SGB XI */
+  --chart-2: var(--sage); /* SGB V */
+  --chart-3: var(--text-secondary); /* Entlastungsleistung */
+  --chart-4: var(--primary-border); /* Verhinderungspflege */
+  --chart-5: var(--amber); /* Beratungsbesuche */
 
   --radius: 0.75rem;
 
@@ -177,7 +207,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -200,6 +230,7 @@
 @utility panel {
   background: var(--surface);
   border: 1px solid var(--border-default);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
 }
+

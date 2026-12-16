@@ -1,27 +1,23 @@
 "use client";
 
-import { useAuth } from "@/lib/auth-context";
 import { DashboardGrid } from "@/components/dashboard/dashboard-grid";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
+import { PageHeader } from "@/components/ui/page-header";
 
+// Phase 2 keeps today's content; the month-based dashboard (dashboard.md) replaces it in phase 3.
 export default function HomePage() {
-  const { username } = useAuth();
-
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="font-heading text-2xl leading-tight font-bold text-foreground sm:text-[28px]">
-          Willkommen zurück{username ? `, ${username}` : ""}
-        </h1>
-        <p className="text-sm text-text-secondary">Hier ist dein Überblick über die wichtigsten Kennzahlen.</p>
-      </div>
+      <PageHeader title="Übersicht" description="Kennzahlen und Arbeitsbereiche auf einen Blick." />
 
       <KpiCards />
 
-      <div className="flex flex-col gap-3.5">
-        <h2 className="text-[15px] font-semibold text-foreground">Arbeitsbereiche</h2>
+      <section className="flex flex-col gap-3" aria-labelledby="arbeitsbereiche">
+        <h2 id="arbeitsbereiche" className="text-section font-semibold text-text-primary">
+          Arbeitsbereiche
+        </h2>
         <DashboardGrid />
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,58 +1,40 @@
-"use client";
-
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, type LucideIcon } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-
-export type DashboardAccent = "coral" | "primary" | "blue" | "green" | "amber";
-
-const ACCENT_STYLES: Record<DashboardAccent, { icon: string; iconBg: string }> = {
-  coral: { icon: "text-coral", iconBg: "bg-coral-soft" },
-  primary: { icon: "text-primary", iconBg: "bg-primary-soft" },
-  blue: { icon: "text-blue", iconBg: "bg-blue-soft" },
-  green: { icon: "text-green", iconBg: "bg-green-soft" },
-  amber: { icon: "text-amber", iconBg: "bg-amber-soft" },
-};
 
 interface DashboardCardProps {
   href: string;
   icon: LucideIcon;
   title: string;
   description: string;
-  accent: DashboardAccent;
   stat?: string;
   className?: string;
 }
 
-export function DashboardCard({ href, icon: Icon, title, description, accent, stat, className }: DashboardCardProps) {
-  const styles = ACCENT_STYLES[accent];
-  const reduceMotion = useReducedMotion();
-
+// No icon tiles and no hover lift (brand-to-code §5, §7): hover is a tint only.
+export function DashboardCard({ href, icon: Icon, title, description, stat, className }: DashboardCardProps) {
   return (
-    <motion.div
-      whileHover={{ y: reduceMotion ? 0 : -2 }}
-      whileTap={{ scale: 0.99 }}
-      transition={{ duration: 0.15 }}
-      className={className}
+    <Link
+      href={href}
+      className={cn(
+        "group panel flex h-full items-start gap-3 p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
+        className
+      )}
     >
-      <Link
-        href={href}
-        className="group flex h-full items-center gap-4 rounded-2xl border border-border-default bg-surface p-4.5 shadow-xs transition-all hover:border-border-strong hover:shadow-sm"
-      >
-        <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", styles.iconBg)}>
-          <Icon className={cn("size-5", styles.icon)} strokeWidth={1.75} />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="truncate text-[15px] font-semibold text-foreground">{title}</h2>
-            {stat && <span className="shrink-0 text-sm font-semibold text-foreground">{stat}</span>}
-          </div>
-          <p className="truncate text-[13px] text-text-secondary">{description}</p>
+      <Icon className="mt-0.5 size-5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-title font-semibold text-text-primary">{title}</h3>
+          {stat && <span className="shrink-0 text-label font-medium text-text-secondary tabular-nums">{stat}</span>}
         </div>
-        <ArrowRight className="size-4 shrink-0 text-text-muted transition-colors group-hover:text-primary" aria-hidden="true" />
-      </Link>
-    </motion.div>
+        <p className="text-table text-text-secondary">{description}</p>
+      </div>
+      <ChevronRight
+        className="mt-0.5 size-4 shrink-0 text-text-secondary transition-colors group-hover:text-primary"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+    </Link>
   );
 }

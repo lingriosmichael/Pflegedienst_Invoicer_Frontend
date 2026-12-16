@@ -112,7 +112,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, onSubmit, isSub
                   aria-invalid={!!errors[key]}
                   {...register(key)}
                 />
-                {errors[key] && <p className="text-xs text-red">{errors[key]?.message}</p>}
+                {errors[key] && <p className="text-label text-danger-foreground">{errors[key]?.message}</p>}
               </div>
             ))}
           </div>
@@ -129,15 +129,15 @@ export function PatientFormDialog({ open, onOpenChange, patient, onSubmit, isSub
                 />
               )}
             />
-            <Label htmlFor="patient-include-service-packet">Servicepaket inkludieren</Label>
+            <Label htmlFor="patient-include-service-packet">Leistungspaket (40,00 €) berechnen</Label>
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Abbrechen
             </Button>
-            <Button type="submit" variant="gradient-purple" disabled={isSubmitting}>
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               Speichern
             </Button>
           </DialogFooter>
