@@ -27,6 +27,15 @@ test("A: new month points at the import", () => {
   assert.equal(o.rows[0].tone, "next")
 })
 
+test("A: no import and statement_registered null still waits for the import", () => {
+  const s = DASHBOARD_FIXTURES.A()
+  s.rzh!.month.statement_registered = null
+  const o = deriveMonthOverview(s)
+  assert.equal(o.steps[1].state, "open")
+  assert.equal(o.steps[1].details[0].text, "Nach dem Import")
+  assert.equal(o.next?.step, "import")
+})
+
 test("B: failed sections block step 1", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.B())
   assert.equal(o.steps[0].state, "needs_attention")

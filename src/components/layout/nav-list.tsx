@@ -34,13 +34,6 @@ export function NavList({
         label: `${item.label}, ${plural(counts.rzhOpen.count, "Absetzung wartet", "Absetzungen warten")} auf Entscheidung`,
       };
     }
-    if (item.badge === "drafts" && counts.drafts && counts.drafts.count > 0) {
-      return {
-        count: counts.drafts.count,
-        overdue: false,
-        label: `${item.label}, ${plural(counts.drafts.count, "Rechnungsentwurf", "Rechnungsentwürfe")} bereit`,
-      };
-    }
     return null;
   };
 

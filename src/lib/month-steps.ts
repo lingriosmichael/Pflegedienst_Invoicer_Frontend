@@ -185,6 +185,11 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
   if (!rzh) {
     return { ...base, state: "unavailable", title: "Stand des RZH-Abgleichs nicht verfügbar", details: UNAVAILABLE_DETAIL, href: href.rzhReview, linkLabel: "Öffnen" }
   }
+  // Nothing imported yet: the RZH check comes after the import (state A),
+  // whatever the backend says about statement_registered.
+  if (!importStarted) {
+    return { ...base, state: "open", title: "RZH-Datei erfassen", details: [{ text: "Nach dem Import" }], href: href.rzhRegister, linkLabel: "Öffnen" }
+  }
   // Not derivable for this month: fall back to all months (dashboard.md §3.3).
   const allMonths = rzh.month.statement_registered === null
   const counts = allMonths ? rzh.all : rzh.month
@@ -215,16 +220,14 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
     }
   }
   if (rzh.month.statement_registered === false) {
-    return importStarted
-      ? {
-          ...base,
-          state: "open",
-          title: `RZH-Datei für ${billingMonthLabel(summary.month)} erfassen`,
-          details: [{ text: "Noch nicht erfasst" }],
-          href: href.rzhRegister,
-          linkLabel: "Erfassen",
-        }
-      : { ...base, state: "open", title: "RZH-Datei erfassen", details: [{ text: "Nach dem Import" }], href: href.rzhRegister, linkLabel: "Öffnen" }
+    return {
+      ...base,
+      state: "open",
+      title: `RZH-Datei für ${billingMonthLabel(summary.month)} erfassen`,
+      details: [{ text: "Noch nicht erfasst" }],
+      href: href.rzhRegister,
+      linkLabel: "Erfassen",
+    }
   }
   if (counts.unmatched > 0) {
     return {

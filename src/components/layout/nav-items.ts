@@ -15,7 +15,7 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   /** Count pill source, from GET /dashboard/summary for the default month. */
-  badge?: "rzhOpen" | "drafts";
+  badge?: "rzhOpen";
 }
 
 export interface NavGroup {
@@ -37,7 +37,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/abrechnungen", label: "Import", icon: Upload },
       { href: "/rzh-abgleich", label: "RZH-Abgleich", icon: ShieldCheck, badge: "rzhOpen" },
-      { href: "/abrechnungen/generieren", label: "Rechnungen ausstellen", icon: FileText, badge: "drafts" },
+      { href: "/abrechnungen/generieren", label: "Rechnungen ausstellen", icon: FileText },
       { href: "/rechnungsverwaltung", label: "Rechnungsverwaltung", icon: ReceiptText },
     ],
   },
