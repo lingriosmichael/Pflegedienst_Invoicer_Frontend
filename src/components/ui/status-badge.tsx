@@ -60,6 +60,16 @@ const RZH_STATUS = {
   },
 } satisfies Record<string, Record<string, StatusDefinition>>
 
+/**
+ * Abgleichsstatus of a billing row (`billing_details.reconciliation_status`),
+ * Entlastungsleistung only. Not in glossary-de.md yet: wording proposed here.
+ */
+const RECONCILIATION_STATUS = {
+  assumed_covered_until_rzh: { label: "Gedeckt bis zum RZH-Abgleich", tone: "neutral" },
+  confirmed_limit_partial: { label: "Privatanteil bestätigt, teilweise gedeckt", tone: "accent" },
+  confirmed_limit_full: { label: "Privatanteil bestätigt, nicht gedeckt", tone: "accent" },
+} satisfies Record<string, StatusDefinition>
+
 /** Step states on the dashboard, glossary-de.md §5.4. */
 const STEP_STATE = {
   open: { label: "Offen", tone: "neutral" },
@@ -114,5 +124,5 @@ function StatusBadge({
   )
 }
 
-export { StatusBadge, BILLING_STATUS, RZH_STATUS, STEP_STATE, billingStatus, statusFor }
+export { StatusBadge, BILLING_STATUS, RZH_STATUS, RECONCILIATION_STATUS, STEP_STATE, billingStatus, statusFor }
 export type { StatusTone, StatusDefinition }

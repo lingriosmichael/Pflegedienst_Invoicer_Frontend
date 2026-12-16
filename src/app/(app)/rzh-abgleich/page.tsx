@@ -36,7 +36,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { RZH_STATUS, StatusBadge, statusFor } from "@/components/ui/status-badge";
+import { RECONCILIATION_STATUS, RZH_STATUS, StatusBadge, billingStatus, statusFor } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBillingMonth, formatPeriod } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -185,8 +185,14 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                     label="Privatanteil (aktuell)"
                     value={detailQuery.data.claim.amount_owed != null ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(detailQuery.data.claim.amount_owed) : null}
                   />
-                  <DetailField label="Rechnungsstatus" value={detailQuery.data.claim.billing_status} />
-                  <DetailField label="Abgleichsstatus" value={detailQuery.data.claim.reconciliation_status} />
+                  <DetailField
+                    label="Rechnungsstatus"
+                    value={detailQuery.data.claim.billing_status != null ? <StatusBadge status={billingStatus(detailQuery.data.claim.billing_status)} /> : null}
+                  />
+                  <DetailField
+                    label="Abgleichsstatus"
+                    value={detailQuery.data.claim.reconciliation_status ? <StatusBadge status={statusFor(RECONCILIATION_STATUS, detailQuery.data.claim.reconciliation_status)} /> : null}
+                  />
                 </dl>
               ) : (
                 <p className="text-table text-text-secondary">Noch keiner Leistung zugeordnet.</p>

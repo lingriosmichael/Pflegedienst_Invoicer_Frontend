@@ -122,15 +122,15 @@ export default function RechnungsverwaltungPage() {
               <Table containerClassName="@container -mx-5 w-auto">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-8 pr-0 pl-5"><span className="sr-only">Details</span></TableHead>
-                    <TableHead className="px-3">Leistungszeitraum</TableHead>
-                    <TableHead className="px-3">Typ</TableHead>
-                    <TableHead className="px-3" title="Rechnungsnummer">Rechnungsnr.</TableHead>
-                    <TableHead className="px-3 text-right">Gesamtbetrag</TableHead>
-                    <TableHead className="px-3 text-right">Abgedeckt</TableHead>
-                    <TableHead className="px-3">Status</TableHead>
-                    <TableHead className="px-3 text-right">Erstellt</TableHead>
-                    <TableHead className="pr-5 pl-3 text-right">Versendet</TableHead>
+                    <TableHead className="w-8 pr-0 pl-4"><span className="sr-only">Details</span></TableHead>
+                    <TableHead className="px-2">Leistungszeitraum</TableHead>
+                    <TableHead className="px-2">Typ</TableHead>
+                    <TableHead className="px-2" title="Rechnungsnummer" aria-label="Rechnungsnummer">Nr.</TableHead>
+                    <TableHead className="px-2 text-right" title="Gesamtbetrag">Gesamt</TableHead>
+                    <TableHead className="px-2 text-right">Abgedeckt</TableHead>
+                    <TableHead className="px-2">Status</TableHead>
+                    <TableHead className="px-2 text-right">Erstellt</TableHead>
+                    <TableHead className="pr-4 pl-2 text-right">Versendet</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
