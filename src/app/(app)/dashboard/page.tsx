@@ -3,14 +3,13 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CircleAlert, FileText, Plus, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
+import { CircleAlert, FileText, History, Plus, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
 
 import type { DashboardSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { billingMonthLabel, resolveBillingMonth } from "@/lib/billing-month";
 import { deriveMonthOverview, euroFromCents, type StepKey } from "@/lib/month-steps";
 import { previewFor, useDashboardSummary } from "@/lib/use-dashboard-summary";
-import { formatBillingMonth } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -39,6 +38,12 @@ const timestampFormat = new Intl.DateTimeFormat("de-DE", {
 });
 const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
 
+function shortDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? null : dateFormat.format(parsed);
+}
+
 function stand(iso: string): string | null {
   const parsed = new Date(iso);
   return Number.isNaN(parsed.getTime()) ? null : `${timestampFormat.format(parsed)} Uhr`;
@@ -55,7 +60,7 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
   const committed = s?.import
     ? Object.values(s.import.modes).reduce((sum, m) => sum + (m.committed || 0), 0)
     : null;
-  const lastImport = s?.import?.last_import_at ? dateFormat.format(new Date(s.import.last_import_at)) : null;
+  const lastImport = shortDate(s?.import?.last_import_at);
   const late = s?.corrections?.late_blocks_held_back ?? 0;
   const overdueReceivables = s?.receivables?.overdue ?? 0;
   const overdueRzh = s?.rzh?.all.overdue ?? 0;
@@ -67,7 +72,7 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
       hint:
         late > 0 ? (
           <>
-            {formatBillingMonth(month)} · <Warn>{countFormat.format(late)} zurückgehalten</Warn>
+            {monthLabel} · <Warn>{countFormat.format(late)} zurückgehalten</Warn>
           </>
         ) : (
           `für ${monthLabel}`
@@ -99,6 +104,8 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
     {
       label: "Absetzungen offen",
       value: s ? (s.rzh?.all.open ?? null) : 0,
+      href: "/rzh-abgleich#pruefen",
+      hintText: overdueRzh > 0 ? `davon ${countFormat.format(overdueRzh)} seit mehr als 7 Tagen` : "keine älter als 7 Tage",
       hint: s?.rzh ? (
         overdueRzh > 0 ? <Warn>davon {countFormat.format(overdueRzh)} seit mehr als 7 Tagen</Warn> : "keine älter als 7 Tage"
       ) : null,
@@ -148,9 +155,16 @@ function Dashboard() {
         }
         actions={
           <>
-            <MonthSwitcher month={month} monthsWithImport={data?.months_with_import} onChange={changeMonth} />
-            {next?.step !== "import" && (
-              <Link href={`/abrechnungen/neu/upload?monat=${month}`} className={buttonVariants({ variant: "outline", size: "lg" })}>
+            <MonthSwitcher month={month} monthsWithImport={data?.months_with_import ?? undefined} onChange={changeMonth} />
+            {/* Fixed width, and a second import path when the import is the next step, so
+                nothing in the header moves when the summary arrives. */}
+            {next?.step === "import" ? (
+              <Link href="/previous-imports" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "min-w-48")}>
+                <History aria-hidden="true" strokeWidth={1.75} />
+                Importierte Dateien
+              </Link>
+            ) : (
+              <Link href={`/abrechnungen/neu/upload?monat=${month}`} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "min-w-48")}>
                 <Upload aria-hidden="true" strokeWidth={1.75} />
                 Datei importieren
               </Link>

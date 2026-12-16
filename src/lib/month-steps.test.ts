@@ -142,6 +142,14 @@ test("G: nothing to do, next month link only when imported", () => {
   assert.equal(plain.rows[0].href, undefined)
 })
 
+test("G: months_with_import null does not throw", () => {
+  const s = DASHBOARD_FIXTURES.G()
+  s.months_with_import = null
+  const o = deriveMonthOverview(s)
+  assert.equal(o.rows[0].key, "all-done")
+  assert.equal(o.rows[0].href, undefined)
+})
+
 test("G variant: no private share means no invoices needed", () => {
   const s = baseSummary()
   s.invoices = { issued: 0, issued_total_cents: 0, last_issued_at: null, issue_failed: 0, entlastung_confirmed_ready: 0 }

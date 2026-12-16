@@ -13,7 +13,11 @@ export function Providers({ children }: { children: ReactNode }) {
         // Any change (import, prepare, issue, RZH decision, status) can move the
         // month overview and the sidebar pills: refresh them (dashboard.md §6.5).
         mutationCache: new MutationCache({
-          onSettled: () => client.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+          // Fire and forget: returning the promise would make every mutation
+          // wait for the summary refetch (TanStack v5 awaits onSettled).
+          onSettled: () => {
+            void client.invalidateQueries({ queryKey: ["dashboard-summary"] });
+          },
         }),
         defaultOptions: {
           queries: {

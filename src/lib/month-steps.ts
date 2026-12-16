@@ -414,7 +414,7 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
 
   if (allDone) {
     const following = shiftBillingMonth(summary.month, 1)
-    const followingImported = summary.months_with_import.includes(following)
+    const followingImported = (summary.months_with_import ?? []).includes(following)
     rows.push({
       key: "all-done",
       tone: "success",

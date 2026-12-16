@@ -809,7 +809,8 @@ export interface DashboardSummary {
   /** `MMYYYY` */
   month: string;
   generated_at: string;
-  months_with_import: string[];
+  /** `null` when that section failed (named in `errors`). */
+  months_with_import: string[] | null;
   /**
    * Older months (newest first, last 12) that still have drafts, held-back
    * late blocks or failed issues (billing-rules-proposal §4). Optional.
