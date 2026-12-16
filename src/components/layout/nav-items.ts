@@ -17,7 +17,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: House },
-  { href: "/abrechnungen", label: "Privatrechnungen (KI)", icon: FileText },
+  { href: "/abrechnungen", label: "Privatrechnungen", icon: FileText },
   { href: "/patients", label: "Patienten", icon: Users },
   { href: "/analytics", label: "Analytics", icon: ChartNoAxesColumnIncreasing },
   { href: "/previous-imports", label: "Zuvor importierte Dateien", icon: History },
