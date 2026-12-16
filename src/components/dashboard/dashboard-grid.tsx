@@ -36,8 +36,8 @@ export function DashboardGrid() {
     {
       href: "/abrechnungen",
       icon: FileText,
-      title: "Privatrechnungen (KI)",
-      description: "Automatische Generierung von Privatrechnungen",
+      title: "Privatrechnungen",
+      description: "PDF-Abrechnung hochladen und Privatrechnungen erstellen",
       accent: "coral",
       span: "lg:col-span-2",
       stat: openPending !== undefined ? `${openPending} offen` : undefined,
