@@ -41,9 +41,9 @@ function Cell({ item }: { item: NumberPanelItem }) {
           {formatValue(item.value)}
         </span>
       )}
-      <span className="mt-1 min-h-5 text-table text-text-secondary">
+      <div className="mt-1 min-h-5 text-table text-text-secondary">
         {item.isLoading ? <Skeleton className="h-4 w-32" /> : hint}
-      </span>
+      </div>
     </>
   )
 

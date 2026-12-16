@@ -39,7 +39,6 @@ export function DashboardGrid() {
       title: "Import",
       description: "Abrechnungsdatei hochladen und Leistungen übernehmen",
       span: "lg:col-span-2",
-      stat: openPending !== undefined ? `${countFormat.format(openPending)} offen` : undefined,
     },
     {
       href: "/patients",
@@ -72,6 +71,8 @@ export function DashboardGrid() {
       title: "Rechnungsverwaltung",
       description: "Rechnungsdetails bearbeiten und PDFs erstellen",
       span: "lg:col-span-3",
+      // Pending private invoices belong here, not on "Import" (they are invoices, not files).
+      stat: openPending !== undefined ? `${countFormat.format(openPending)} offen` : undefined,
     },
   ];
 

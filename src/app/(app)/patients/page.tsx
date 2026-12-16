@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Plus, Search, TriangleAlert, Users } from "lucide-react";
 import { listPatientsAPI, createPatientAPI, updatePatientAPI, deletePatientAPI, Patient } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";

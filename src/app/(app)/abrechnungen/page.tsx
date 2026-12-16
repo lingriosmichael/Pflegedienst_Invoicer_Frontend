@@ -22,8 +22,8 @@ export default function AbrechnungenPage() {
 
       <EmptyState
         icon={Upload}
-        title="Starten Sie mit der Abrechnungsdatei des Monats."
-        description="Wählen Sie den Abrechnungsmonat und laden Sie die PDF-Datei hoch."
+        title="Hier beginnt die Monatsabrechnung."
+        description="Mit „Neue Abrechnung“ wählen Sie den Abrechnungsmonat und laden die Abrechnungsdatei hoch."
       />
     </div>
   );

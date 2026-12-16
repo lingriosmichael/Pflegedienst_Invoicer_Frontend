@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useDropzone } from "react-dropzone";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { UploadCloud } from "lucide-react";
 import { uploadPdfAPI } from "@/lib/api";
 import { cn, isValidBillingMonth } from "@/lib/utils";

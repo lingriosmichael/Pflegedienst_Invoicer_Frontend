@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CircleCheck, FileUp, Loader2, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   confirmReconciliationPrivateAmountAPI,
   dismissReconciliationItemAPI,
@@ -31,13 +31,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RZH_STATUS, StatusBadge, statusFor } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatBillingMonth, formatPeriod } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 // Keys must match the backend's reason_code values (app/rzh_reconciliation.py)
 // exactly, including case -- they are uppercase constants, not slugs.
@@ -145,7 +147,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                   label="Pflegezeitraum lt. RZH"
                   value={
                     detailQuery.data.correction.service_period_start || detailQuery.data.correction.service_period_end
-                      ? `${detailQuery.data.correction.service_period_start || "—"} – ${detailQuery.data.correction.service_period_end || "—"}`
+                      ? formatPeriod(detailQuery.data.correction.service_period_start, detailQuery.data.correction.service_period_end, "—")
                       : null
                   }
                 />
@@ -166,10 +168,10 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                 <dl>
                   <DetailField label="Patient" value={detailQuery.data.claim.patient_name} />
                   <DetailField label="Versichertennummer" value={detailQuery.data.claim.insurance_number} />
-                  <DetailField label="Abrechnungsmonat" value={detailQuery.data.claim.invoicing_month} />
+                  <DetailField label="Abrechnungsmonat" value={detailQuery.data.claim.invoicing_month ? formatBillingMonth(detailQuery.data.claim.invoicing_month, "long") : null} />
                   <DetailField
                     label="Leistungszeitraum"
-                    value={`${detailQuery.data.claim.period_start_date || "—"} – ${detailQuery.data.claim.period_end_date || "—"}`}
+                    value={formatPeriod(detailQuery.data.claim.period_start_date, detailQuery.data.claim.period_end_date, "—")}
                   />
                   <DetailField
                     label="Ursprünglich abgerechnet"
@@ -344,7 +346,7 @@ export default function RzhAbgleichPage() {
       <Alert variant="warning">
         <ShieldAlert strokeWidth={1.75} aria-hidden="true" />
         <AlertTitle>Kontrollierter Ablauf</AlertTitle>
-        <AlertDescription>Bestätigungen setzen nur den Privatanteil dieses einzelnen Prüffalls fest -- sie erstellen keine Rechnung.</AlertDescription>
+        <AlertDescription>Bestätigungen setzen nur den Privatanteil dieses einzelnen Prüffalls fest – sie erstellen keine Rechnung.</AlertDescription>
       </Alert>
 
       <Card>
@@ -352,7 +354,19 @@ export default function RzhAbgleichPage() {
         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex flex-1 flex-col gap-2">
             <label htmlFor="rzh-statement" className="text-label font-medium text-text-primary">Abrechnungsdatei (PDF)</label>
-            <Input id="rzh-statement" type="file" accept="application/pdf,.pdf" onChange={(event) => setStatementFile(event.target.files?.[0] || null)} />
+            {/* The native file input renders "Choose file / No file chosen" in the browser language,
+                so it is visually hidden and a German button-styled label opens it. */}
+            <div className="flex min-w-0 items-center gap-3">
+              <input id="rzh-statement" type="file" accept="application/pdf,.pdf" className="peer sr-only" onChange={(event) => setStatementFile(event.target.files?.[0] || null)} />
+              <label
+                htmlFor="rzh-statement"
+                aria-hidden="true"
+                className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background")}
+              >
+                Datei auswählen
+              </label>
+              <span className="min-w-0 truncate text-table text-text-secondary">{statementFile ? statementFile.name : "Keine Datei ausgewählt"}</span>
+            </div>
             <p className="text-label text-text-secondary">Die Datei wird registriert und nur als RZH-Nachweis ausgewertet. Sie erzeugt keine Pflegeereignisse oder Rechnungen.</p>
           </div>
           <Button disabled={!statementFile || statementMutation.isPending} onClick={() => statementFile && statementMutation.mutate(statementFile)}>
@@ -365,7 +379,7 @@ export default function RzhAbgleichPage() {
       <Card>
         <CardHeader><CardTitle>Erfasste RZH-Quellen ({(batchesQuery.data || []).length})</CardTitle></CardHeader>
         <CardContent>
-          {(batchesQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Quelle erfasst." description="Laden Sie oben die RZH-Abrechnung des Monats hoch." /> : (
+          {batchesQuery.error && (batchesQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die RZH-Quellen konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (batchesQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Quelle erfasst." description="Laden Sie oben die RZH-Abrechnung des Monats hoch." /> : (
             <Table><TableHeader><TableRow><TableHead>Datei</TableHead><TableHead>Auswertung</TableHead><TableHead className="text-right">Prüffälle</TableHead><TableHead className="text-right">Zugeordnet</TableHead><TableHead>Hinweise</TableHead></TableRow></TableHeader><TableBody>
               {(batchesQuery.data || []).map((batch) => <TableRow key={batch.batch_id}><TableCell className="max-w-72 truncate" title={batch.source_file_name}>{batch.source_file_name}</TableCell><TableCell><StatusBadge status={statusFor(RZH_STATUS.parse_status, batch.parse_status === "parsed" || batch.parse_status === "incomplete" ? batch.parse_status : "registered")} /></TableCell><TableCell className="text-right tabular-nums">{batch.item_count}</TableCell><TableCell className="text-right tabular-nums">{batch.matched_count}</TableCell><TableCell className="max-w-80 whitespace-normal text-label text-text-secondary"><BatchHints batch={batch} /></TableCell></TableRow>)}
             </TableBody></Table>
@@ -392,7 +406,10 @@ export default function RzhAbgleichPage() {
           )}
         </CardHeader>
         <CardContent>
-          {!itemsQuery.isLoading && sortedReviewItems.length === 0 ? (
+          {itemsQuery.error && sortedReviewItems.length === 0 ? (
+            // Never an all-clear when the list could not be loaded (the error alert above explains).
+            <p className="py-2 text-table text-text-secondary">Die Absetzungen konnten nicht geladen werden.</p>
+          ) : !itemsQuery.isLoading && sortedReviewItems.length === 0 ? (
             <EmptyState variant="inline" icon={CircleCheck} title="Keine Absetzungen zu prüfen." />
           ) : (
             <Table>
@@ -427,7 +444,7 @@ export default function RzhAbgleichPage() {
                           </button>
                         </TableCell>
                         <TableCell className="font-medium text-text-primary">{item.patient_name || item.patient_name_raw || "—"}</TableCell>
-                        <TableCell className="tabular-nums">{item.service_period_start || "—"} – {item.service_period_end || "—"}</TableCell>
+                        <TableCell className="tabular-nums">{formatPeriod(item.service_period_start, item.service_period_end, "—")}</TableCell>
                         <TableCell className="max-w-52 whitespace-normal">{reasonLabels[item.reason_code] || item.reason_code}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">{euroFromCents(item.amount_cents)}</TableCell>
                         <TableCell className="text-right whitespace-nowrap tabular-nums">
@@ -480,9 +497,9 @@ export default function RzhAbgleichPage() {
       <Card>
         <CardHeader><CardTitle>Für Privatrechnung freigegeben ({(eligibleQuery.data || []).length})</CardTitle></CardHeader>
         <CardContent>
-          {(eligibleQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={CircleCheck} title="Keine bestätigten Privatanteile offen." /> : (
-            <Table><TableHeader><TableRow><TableHead>Patient</TableHead><TableHead>Leistungszeitraum</TableHead><TableHead>Monat</TableHead><TableHead className="text-right">Privatanteil</TableHead><TableHead>Status</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader><TableBody>
-              {(eligibleQuery.data || []).map((invoice) => <TableRow key={invoice.billing_detail_id}><TableCell className="font-medium">{invoice.patient_name || "—"}</TableCell><TableCell className="tabular-nums">{invoice.period_start_date} – {invoice.period_end_date}</TableCell><TableCell className="tabular-nums">{invoice.service_month}</TableCell><TableCell className="text-right tabular-nums">{new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(invoice.confirmed_amount_owed)}</TableCell><TableCell><StatusBadge status={RZH_STATUS.apply_status.reviewed} /></TableCell><TableCell><Button size="sm" disabled={issueMutation.isPending} onClick={() => issueMutation.mutate(invoice.billing_detail_id)}>{issueMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Rechnung erstellen</Button></TableCell></TableRow>)}
+          {eligibleQuery.error && (eligibleQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die freigegebenen Privatanteile konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (eligibleQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={CircleCheck} title="Keine bestätigten Privatanteile offen." /> : (
+            <Table><TableHeader><TableRow><TableHead>Patient</TableHead><TableHead>Leistungszeitraum</TableHead><TableHead className="text-right">Leistungsmonat</TableHead><TableHead className="text-right">Privatanteil</TableHead><TableHead>Status</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader><TableBody>
+              {(eligibleQuery.data || []).map((invoice) => <TableRow key={invoice.billing_detail_id}><TableCell className="font-medium">{invoice.patient_name || "—"}</TableCell><TableCell className="tabular-nums">{formatPeriod(invoice.period_start_date, invoice.period_end_date, "—")}</TableCell><TableCell className="text-right tabular-nums">{formatBillingMonth(invoice.service_month, "short", "—")}</TableCell><TableCell className="text-right tabular-nums">{new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(invoice.confirmed_amount_owed)}</TableCell><TableCell><StatusBadge status={RZH_STATUS.apply_status.reviewed} /></TableCell><TableCell><Button size="sm" disabled={issueMutation.isPending} onClick={() => issueMutation.mutate(invoice.billing_detail_id)}>{issueMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Rechnung erstellen</Button></TableCell></TableRow>)}
             </TableBody></Table>
           )}
         </CardContent>

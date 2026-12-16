@@ -63,8 +63,10 @@ export function getDisplayNameFromToken(): string | null {
   const claims = readTokenClaims();
   if (!claims) return null;
   if (claims.name?.trim()) return claims.name.trim();
+  // For e-mail logins only the part before "@" can be a name.
   const parts = (claims.sub ?? "")
-    .split(/[._\-\s@]+/)
+    .split("@")[0]
+    .split(/[._\-\s]+/)
     .filter((part) => part && /^\p{L}+$/u.test(part) && !ROLE_WORDS.has(part.toLowerCase()));
   if (parts.length === 0) return null;
   return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(" ");

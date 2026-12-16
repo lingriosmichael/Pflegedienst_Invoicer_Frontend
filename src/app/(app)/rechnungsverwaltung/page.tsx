@@ -116,21 +116,21 @@ export default function RechnungsverwaltungPage() {
             ) : filtered.length === 0 ? (
               <EmptyState variant="inline" icon={ReceiptText} title="Keine Rechnungen gefunden." />
             ) : (
-              // @container: the expanded row sizes itself to the visible width (100cqw),
-              // so its buttons stay in view when the table scrolls sideways.
-              <Table containerClassName="@container">
+              // Dense table: it spans the full card width (brand-to-code: panel padding 0 for
+              // dense tables). @container lets the expanded row size itself to the visible
+              // width (100cqw), so its buttons stay in view if the table scrolls sideways.
+              <Table containerClassName="@container -mx-5 w-auto">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-8" />
-                    <TableHead>Leistungszeitraum</TableHead>
-                    <TableHead>Typ</TableHead>
-                    <TableHead>Rechnungsnummer</TableHead>
-                    <TableHead className="text-right">Gesamtbetrag</TableHead>
-                    <TableHead className="text-right">Abgedeckt</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Erstellt</TableHead>
-                    <TableHead className="text-right">Versendet</TableHead>
-                    <TableHead className="text-right">Tage offen</TableHead>
+                    <TableHead className="w-8 pr-0 pl-5"><span className="sr-only">Details</span></TableHead>
+                    <TableHead className="px-3">Leistungszeitraum</TableHead>
+                    <TableHead className="px-3">Typ</TableHead>
+                    <TableHead className="px-3" title="Rechnungsnummer">Rechnungsnr.</TableHead>
+                    <TableHead className="px-3 text-right">Gesamtbetrag</TableHead>
+                    <TableHead className="px-3 text-right">Abgedeckt</TableHead>
+                    <TableHead className="px-3">Status</TableHead>
+                    <TableHead className="px-3 text-right">Erstellt</TableHead>
+                    <TableHead className="pr-5 pl-3 text-right">Versendet</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

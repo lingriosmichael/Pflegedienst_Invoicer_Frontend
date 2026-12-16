@@ -2,7 +2,6 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -199,7 +198,7 @@
 
   /* Text — Ink / Stone */
   --text-primary: #1f2a29;
-  --text-secondary: #667572;
+  --text-secondary: #5e6d6a; /* Stone, darkened from #667572: 5.0:1 on surface-subtle, 4.8:1 on Soft Mint (WCAG AA) */
   --text-muted: #8a9793;
   --text-disabled: #b3bdb9;
   --text-inverse: #ffffff;
@@ -234,3 +233,23 @@
   box-shadow: var(--shadow-xs);
 }
 
+
+/*
+ * Reduced motion for overlays. `motion-reduce:animate-none` next to
+ * `data-open:animate-in` loses in the built CSS (the data-open rule comes
+ * later with the same specificity), so the open/close zoom of dialogs,
+ * popovers, menus, selects and tooltips is switched off here instead.
+ */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-overlay"],
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"],
+  [data-slot="tooltip-content"] {
+    animation: none !important;
+  }
+}

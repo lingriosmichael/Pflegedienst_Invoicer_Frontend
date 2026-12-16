@@ -26,7 +26,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius-lg)",
         } as React.CSSProperties
       }
+      containerAriaLabel="Benachrichtigungen"
       toastOptions={{
+        closeButtonAriaLabel: "Meldung schließen",
         classNames: {
           toast: "cn-toast font-sans text-table shadow-md",
           description: "text-text-secondary",

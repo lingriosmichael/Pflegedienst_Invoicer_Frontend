@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CheckCircle2 } from "lucide-react";
 import { useNewAbrechnung } from "../new-abrechnung-context";
 import { preparePdfAPI } from "@/lib/api";
@@ -50,36 +50,36 @@ export default function NewAbrechnungUploadPage() {
         description="Schritt 1 von 2: Abrechnungsmonat wählen und Abrechnungsdatei hochladen."
         back={{ href: "/abrechnungen", label: "Zurück zum Import" }}
       />
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="month">Abrechnungsmonat</Label>
-          <Input
-            id="month"
-            placeholder="z.B. 092025"
-            value={abrechnungsmonat}
-            onChange={(e) => setAbrechnungsmonat(e.target.value.replace(/\s+/g, ""))}
-            className="text-center"
-          />
-          {!monthOk && abrechnungsmonat.length > 0 && (
-            <p className="text-label text-danger-foreground">Format: MMJJJJ (z. B. 092025)</p>
-          )}
-        </div>
-
-        <PdfUploader abrechnungsmonat={abrechnungsmonat} onUploaded={setActiveFile} />
-
-        {activeFile && (
-          <div className="flex items-center gap-2 text-table text-primary">
-            <CheckCircle2 className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            Datei: <span className="font-medium">{activeFile}</span>
+      <Card>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="month">Abrechnungsmonat</Label>
+            <Input
+              id="month"
+              placeholder="z.B. 092025"
+              value={abrechnungsmonat}
+              onChange={(e) => setAbrechnungsmonat(e.target.value.replace(/\s+/g, ""))}
+              className="text-center"
+            />
+            {!monthOk && abrechnungsmonat.length > 0 && (
+              <p className="text-label text-danger-foreground">Format: MMJJJJ (z. B. 092025)</p>
+            )}
           </div>
-        )}
 
-        <Button disabled={!canContinue || submitting} onClick={handleWeiter} className="w-full">
-          Datei vorbereiten
-        </Button>
-      </CardContent>
-    </Card>
+          <PdfUploader abrechnungsmonat={abrechnungsmonat} onUploaded={setActiveFile} />
+
+          {activeFile && (
+            <div className="flex items-center gap-2 text-table text-primary">
+              <CheckCircle2 className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              Datei: <span className="font-medium">{activeFile}</span>
+            </div>
+          )}
+
+          <Button disabled={!canContinue || submitting} onClick={handleWeiter} className="w-full">
+            Datei vorbereiten
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }

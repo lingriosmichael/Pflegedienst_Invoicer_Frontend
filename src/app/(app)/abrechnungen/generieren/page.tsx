@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, CircleCheck, FileText, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   issueAllSgbxiInvoicesAPI,
   prepareSgbxiInvoicesAPI,
@@ -82,99 +82,99 @@ export default function GenerateInvoicesPage() {
         title="Rechnungen ausstellen"
         description="SGB-XI-Rechnungen eines Abrechnungsmonats gemeinsam vorbereiten und erstellen."
       />
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="month">Abrechnungsmonat</Label>
-          <Input
-            id="month"
-            placeholder="z.B. 092025"
-            value={abrechnungsmonat}
-            onChange={(e) => setAbrechnungsmonat(e.target.value.replace(/\s+/g, ""))}
-            className="text-center"
-          />
-          {!monthOk && abrechnungsmonat.length > 0 && (
-            <p className="text-label text-danger-foreground">Format: MMJJJJ (z. B. 092025)</p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <Button
-            type="button"
-            onClick={handleMarkReady}
-            disabled={!monthOk || markingReady || generating}
-            className="w-full"
-          >
-            {markingReady ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CheckCircle2 strokeWidth={1.75} aria-hidden="true" />}
-            SGB-XI-Rechnungen laden
-          </Button>
-
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleGenerateInvoices}
-            disabled={!monthOk || generating || markingReady || candidates.length === 0}
-            className="w-full"
-          >
-            {generating ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileText strokeWidth={1.75} aria-hidden="true" />}
-            Alle SGB-XI-Rechnungen erstellen ({candidates.length})
-          </Button>
-        </div>
-
-        {lastReadyCount !== null && candidates.length === 0 && (
-          <EmptyState
-            variant="inline"
-            icon={CircleCheck}
-            title={
-              lastGeneratedCount !== null && lastFailedCount === 0
-                ? "Alle SGB-XI-Rechnungen dieses Monats sind erstellt."
-                : "Für diesen Abrechnungsmonat liegen keine offenen SGB-XI-Rechnungen vor."
-            }
-          />
-        )}
-
-        <LateBlockConflictList conflicts={lateBlockConflicts} />
-
-        {candidates.length > 0 && (
-          <div className="overflow-hidden rounded-lg border border-border-default" aria-live="polite">
-            <div className="border-b bg-surface-subtle px-4 py-3 text-table text-text-secondary">
-              Alle aufgeführten SGB-XI-Rechnungen werden zusammen erstellt. Entlastungsleistungen werden ausschließlich nach bestätigter RZH-Korrektur im RZH-Abgleich einzeln erstellt.
-            </div>
-            <ul className="divide-y">
-              {candidates.map((candidate) => (
-                  <li key={candidate.billing_detail_id}>
-                    <div className="flex items-start gap-3 p-4">
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium text-text-primary">{candidate.patient_name}</span>
-                        <span className="block text-table text-text-secondary">{candidate.service_period}</span>
-                        {candidate.service_packet_amount > 0 && (
-                          <span className="block text-caption text-text-secondary">inkl. 40,00 € Leistungspaket</span>
-                        )}
-                      </span>
-                      <span className="whitespace-nowrap font-medium tabular-nums">
-                        {candidate.invoice_total.toLocaleString("de-DE", { style: "currency", currency: "EUR" })}
-                      </span>
-                    </div>
-                  </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {(lastReadyCount !== null || lastGeneratedCount !== null) && (
-          <div className="rounded-lg border border-border-default p-4 text-table">
-            {lastReadyCount !== null && <p>Vorbereitet: <span className="font-medium tabular-nums">{lastReadyCount}</span></p>}
-            {lastGeneratedCount !== null && <p>Erstellt: <span className="font-medium tabular-nums">{lastGeneratedCount}</span></p>}
-            {lastFailedCount > 0 && (
-              <p role="alert" className="text-danger-foreground">
-                Nicht erstellt: <span className="font-medium tabular-nums">{lastFailedCount}</span>. Beim erneuten
-                Erstellen bleiben die vorhandenen Rechnungsnummern erhalten.
-              </p>
+      <Card>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="month">Abrechnungsmonat</Label>
+            <Input
+              id="month"
+              placeholder="z.B. 092025"
+              value={abrechnungsmonat}
+              onChange={(e) => setAbrechnungsmonat(e.target.value.replace(/\s+/g, ""))}
+              className="text-center"
+            />
+            {!monthOk && abrechnungsmonat.length > 0 && (
+              <p className="text-label text-danger-foreground">Format: MMJJJJ (z. B. 092025)</p>
             )}
           </div>
-        )}
-      </CardContent>
-    </Card>
+
+          <div className="flex flex-col gap-3">
+            <Button
+              type="button"
+              onClick={handleMarkReady}
+              disabled={!monthOk || markingReady || generating}
+              className="w-full"
+            >
+              {markingReady ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CheckCircle2 strokeWidth={1.75} aria-hidden="true" />}
+              SGB-XI-Rechnungen laden
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleGenerateInvoices}
+              disabled={!monthOk || generating || markingReady || candidates.length === 0}
+              className="w-full"
+            >
+              {generating ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileText strokeWidth={1.75} aria-hidden="true" />}
+              Alle SGB-XI-Rechnungen erstellen ({candidates.length})
+            </Button>
+          </div>
+
+          {lastReadyCount !== null && candidates.length === 0 && (
+            <EmptyState
+              variant="inline"
+              icon={CircleCheck}
+              title={
+                lastGeneratedCount !== null && lastFailedCount === 0
+                  ? "Alle SGB-XI-Rechnungen dieses Monats sind erstellt."
+                  : "Für diesen Abrechnungsmonat liegen keine offenen SGB-XI-Rechnungen vor."
+              }
+            />
+          )}
+
+          <LateBlockConflictList conflicts={lateBlockConflicts} />
+
+          {candidates.length > 0 && (
+            <div className="overflow-hidden rounded-lg border border-border-default" aria-live="polite">
+              <div className="border-b bg-surface-subtle px-4 py-3 text-table text-text-secondary">
+                Alle aufgeführten SGB-XI-Rechnungen werden zusammen erstellt. Entlastungsleistungen werden ausschließlich nach bestätigter RZH-Korrektur im RZH-Abgleich einzeln erstellt.
+              </div>
+              <ul className="divide-y">
+                {candidates.map((candidate) => (
+                    <li key={candidate.billing_detail_id}>
+                      <div className="flex items-start gap-3 p-4">
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium text-text-primary">{candidate.patient_name}</span>
+                          <span className="block text-table text-text-secondary">{candidate.service_period}</span>
+                          {candidate.service_packet_amount > 0 && (
+                            <span className="block text-caption text-text-secondary">inkl. 40,00 € Leistungspaket</span>
+                          )}
+                        </span>
+                        <span className="whitespace-nowrap font-medium tabular-nums">
+                          {candidate.invoice_total.toLocaleString("de-DE", { style: "currency", currency: "EUR" })}
+                        </span>
+                      </div>
+                    </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {(lastReadyCount !== null || lastGeneratedCount !== null) && (
+            <div className="rounded-lg border border-border-default p-4 text-table">
+              {lastReadyCount !== null && <p>Vorbereitet: <span className="font-medium tabular-nums">{lastReadyCount}</span></p>}
+              {lastGeneratedCount !== null && <p>Erstellt: <span className="font-medium tabular-nums">{lastGeneratedCount}</span></p>}
+              {lastFailedCount > 0 && (
+                <p role="alert" className="text-danger-foreground">
+                  Nicht erstellt: <span className="font-medium tabular-nums">{lastFailedCount}</span>. Beim erneuten
+                  Erstellen bleiben die vorhandenen Rechnungsnummern erhalten.
+                </p>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

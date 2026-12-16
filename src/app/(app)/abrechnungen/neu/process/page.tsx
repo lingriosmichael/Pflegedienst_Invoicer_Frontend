@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useNewAbrechnung } from "../new-abrechnung-context";
 import {
   issueAllSgbxiInvoicesAPI,
