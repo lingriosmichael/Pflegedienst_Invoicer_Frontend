@@ -18,7 +18,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MonthSwitcher } from "@/components/dashboard/month-switcher";
 import { TodoList, TodoListSkeleton } from "@/components/dashboard/todo-list";
-import { WorkAreas } from "@/components/dashboard/work-areas";
 
 const NEXT_ICONS: Record<StepKey, LucideIcon> = {
   import: Upload,
@@ -212,13 +211,6 @@ function Dashboard() {
           </section>
         </div>
       )}
-
-      <section className="flex flex-col gap-3" aria-labelledby="arbeitsbereiche">
-        <h2 id="arbeitsbereiche" className="text-section font-semibold text-text-primary">
-          Arbeitsbereiche
-        </h2>
-        <WorkAreas />
-      </section>
     </div>
   );
 }
