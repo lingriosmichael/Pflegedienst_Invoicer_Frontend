@@ -14,8 +14,8 @@ export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Count badge source (components.md §6). */
-  badge?: "rzhOpen";
+  /** Count pill source, from GET /dashboard/summary for the default month. */
+  badge?: "rzhOpen" | "drafts";
 }
 
 export interface NavGroup {
@@ -23,15 +23,21 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-// Labels and groups: glossary-de.md §3.
+// Labels: glossary-de.md §3. Grouping as in Michael's mockup (16 Dec 2026):
+// Übersicht and Auswertungen on top, then "Abrechnung" and "Daten".
 export const NAV_GROUPS: NavGroup[] = [
-  { items: [{ href: "/dashboard", label: "Übersicht", icon: House }] },
+  {
+    items: [
+      { href: "/dashboard", label: "Übersicht", icon: House },
+      { href: "/analytics", label: "Auswertungen", icon: ChartNoAxesColumnIncreasing },
+    ],
+  },
   {
     label: "Abrechnung",
     items: [
       { href: "/abrechnungen", label: "Import", icon: Upload },
       { href: "/rzh-abgleich", label: "RZH-Abgleich", icon: ShieldCheck, badge: "rzhOpen" },
-      { href: "/abrechnungen/generieren", label: "Rechnungen ausstellen", icon: FileText },
+      { href: "/abrechnungen/generieren", label: "Rechnungen ausstellen", icon: FileText, badge: "drafts" },
       { href: "/rechnungsverwaltung", label: "Rechnungsverwaltung", icon: ReceiptText },
     ],
   },
@@ -40,7 +46,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/patients", label: "Patienten", icon: Users },
       { href: "/previous-imports", label: "Importierte Dateien", icon: History },
-      { href: "/analytics", label: "Auswertungen", icon: ChartNoAxesColumnIncreasing },
     ],
   },
 ];

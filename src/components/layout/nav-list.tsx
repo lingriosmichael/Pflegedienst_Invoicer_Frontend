@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { CountBadge } from "@/components/ui/count-badge";
 import { NAV_GROUPS, isNavItemActive, type NavItem } from "./nav-items";
-import { useRzhOpenCount } from "./use-rzh-open-count";
+import { useNavCounts } from "./use-nav-counts";
 
 function plural(n: number, one: string, other: string) {
   return `${n} ${n === 1 ? one : other}`;
@@ -24,15 +24,24 @@ export function NavList({
 }) {
   const pathname = usePathname();
   const idPrefix = useId();
-  const rzhOpen = useRzhOpenCount();
+  const counts = useNavCounts();
 
   const badgeFor = (item: NavItem) => {
-    if (item.badge !== "rzhOpen" || !rzhOpen || rzhOpen.count === 0) return null;
-    return {
-      count: rzhOpen.count,
-      overdue: rzhOpen.overdue,
-      label: `${item.label}, ${plural(rzhOpen.count, "Absetzung wartet", "Absetzungen warten")} auf Entscheidung`,
-    };
+    if (item.badge === "rzhOpen" && counts.rzhOpen && counts.rzhOpen.count > 0) {
+      return {
+        count: counts.rzhOpen.count,
+        overdue: counts.rzhOpen.overdue,
+        label: `${item.label}, ${plural(counts.rzhOpen.count, "Absetzung wartet", "Absetzungen warten")} auf Entscheidung`,
+      };
+    }
+    if (item.badge === "drafts" && counts.drafts && counts.drafts.count > 0) {
+      return {
+        count: counts.drafts.count,
+        overdue: false,
+        label: `${item.label}, ${plural(counts.drafts.count, "Rechnungsentwurf", "Rechnungsentwürfe")} bereit`,
+      };
+    }
+    return null;
   };
 
   return (
@@ -40,16 +49,16 @@ export function NavList({
       {NAV_GROUPS.map((group, groupIndex) => {
         const headingId = `${idPrefix}-group-${groupIndex}`;
         return (
-          <div key={group.label ?? groupIndex} className={cn(group.label && "mt-6")}>
+          <div key={group.label ?? groupIndex} className={cn(group.label && "mt-5")}>
             {group.label && (
               <h2
                 id={headingId}
-                className="mb-2 px-3 text-caption font-semibold tracking-[0.06em] text-text-secondary uppercase"
+                className="mb-2 px-2.5 text-eyebrow font-semibold tracking-[0.08em] text-text-secondary uppercase"
               >
                 {group.label}
               </h2>
             )}
-            <ul className="flex flex-col gap-1" aria-labelledby={group.label ? headingId : undefined}>
+            <ul className="flex flex-col gap-0.5" aria-labelledby={group.label ? headingId : undefined}>
               {group.items.map((item, itemIndex) => {
                 const { href, label, icon: Icon } = item;
                 const active = isNavItemActive(pathname, href);
@@ -64,22 +73,24 @@ export function NavList({
                       aria-current={active ? "page" : undefined}
                       aria-label={badge?.label}
                       className={cn(
-                        "group flex h-10 items-center gap-3 rounded-md px-3 text-table whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar motion-reduce:transition-none max-lg:h-11",
+                        "group flex h-10 items-center gap-2.5 rounded-lg px-3 text-table whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar motion-reduce:transition-none max-lg:h-11",
                         active
-                          ? "bg-primary-soft font-semibold text-primary"
-                          : "font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                          ? "bg-primary-soft font-semibold text-primary-hover"
+                          : "text-text-nav hover:bg-surface-hover hover:text-text-primary"
                       )}
                     >
                       <Icon
                         className={cn(
-                          "size-[18px] shrink-0",
-                          active ? "text-primary" : "text-text-secondary group-hover:text-text-primary"
+                          "size-4 shrink-0",
+                          active ? "text-primary-hover" : "text-text-secondary group-hover:text-text-primary"
                         )}
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
                       <span className="truncate">{label}</span>
-                      {badge && <CountBadge count={badge.count} overdue={badge.overdue} className="ml-auto" />}
+                      {badge && (
+                        <CountBadge count={badge.count} overdue={badge.overdue} className={cn("ml-auto", active && !badge.overdue && "bg-surface")} />
+                      )}
                     </Link>
                   </li>
                 );

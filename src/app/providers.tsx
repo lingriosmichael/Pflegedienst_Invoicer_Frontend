@@ -1,15 +1,20 @@
 "use client";
 
 import { useState, ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/lib/auth-context";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
-    () =>
-      new QueryClient({
+    () => {
+      const client: QueryClient = new QueryClient({
+        // Any change (import, prepare, issue, RZH decision, status) can move the
+        // month overview and the sidebar pills: refresh them (dashboard.md §6.5).
+        mutationCache: new MutationCache({
+          onSettled: () => client.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        }),
         defaultOptions: {
           queries: {
             retry: 1,
@@ -17,7 +22,9 @@ export function Providers({ children }: { children: ReactNode }) {
             staleTime: 30_000,
           },
         },
-      })
+      });
+      return client;
+    }
   );
 
   return (

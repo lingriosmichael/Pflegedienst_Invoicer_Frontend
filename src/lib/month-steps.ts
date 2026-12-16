@@ -1,0 +1,469 @@
+// The four steps of a billing month (billing-month-flow.md §3) derived from
+// GET /dashboard/summary. Pure and side-effect free; covered by
+// month-steps.test.ts (`npm test`) for states A–H.
+//
+// Rules: dashboard.md §3.3, with Michael's decisions from project_context §5.6:
+// step 1 needs SGB XI and Entlastungsleistung; step 2 is a hint, not a gate
+// (the dashboard still points at it first); unfinished older months get a row.
+
+import type { DashboardSummary, ImportMode } from "./api"
+import { billingMonthLabel, compareBillingMonths, shiftBillingMonth } from "./billing-month.ts"
+
+export type StepKey = "import" | "rzh" | "corrections" | "issue"
+export type StepState = "open" | "in_progress" | "needs_attention" | "done" | "unavailable"
+/** Dot colour of a "Zu erledigen" row. */
+export type RowTone = "next" | "warning" | "danger" | "neutral" | "done" | "success"
+
+export interface DetailPart {
+  text: string
+  tone?: "warning"
+}
+
+export interface MonthStep {
+  key: StepKey
+  number: 1 | 2 | 3 | 4
+  name: string
+  state: StepState
+  /** Row title: what is the case, with the count. */
+  title: string
+  /** Counts and blockers after "Schritt n · Name". */
+  details: DetailPart[]
+  href: string
+  linkLabel: string
+  isNext: boolean
+}
+
+export interface NextAction {
+  step: StepKey
+  /** Label of the page's one primary button. */
+  label: string
+  href: string
+}
+
+export interface TodoRow {
+  key: string
+  tone: RowTone
+  title: string
+  details: DetailPart[]
+  href?: string
+  linkLabel?: string
+  /** Set for the four step rows. */
+  step?: MonthStep
+}
+
+export interface MonthOverview {
+  steps: MonthStep[]
+  next: NextAction | null
+  allDone: boolean
+  rows: TodoRow[]
+}
+
+// ---------- formatting (de-DE, glossary-de.md §7) ----------
+
+const countFormat = new Intl.NumberFormat("de-DE")
+const euroFormat = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })
+const dateFormat = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "Europe/Berlin",
+})
+const listFormat = new Intl.ListFormat("de", { type: "conjunction" })
+
+function n(value: number): string {
+  return countFormat.format(value)
+}
+
+function count(value: number, one: string, other: string): string {
+  return `${n(value)} ${value === 1 ? one : other}`
+}
+
+function date(iso: string | null | undefined): string | null {
+  if (!iso) return null
+  const parsed = new Date(iso)
+  return Number.isNaN(parsed.getTime()) ? null : dateFormat.format(parsed)
+}
+
+export function euroFromCents(cents: number): string {
+  return euroFormat.format(cents / 100)
+}
+
+const MODE_LABELS: Record<ImportMode, string> = {
+  sgbxi: "SGB\u00a0XI",
+  sgbv: "SGB\u00a0V",
+  verhinderungspflege: "Verhinderungspflege",
+  entleistung: "Entlastungsleistung",
+}
+const MODE_ORDER: ImportMode[] = ["sgbxi", "sgbv", "verhinderungspflege", "entleistung"]
+/** Required for "Import erledigt" (project_context §5.6). */
+const REQUIRED_MODES: ImportMode[] = ["sgbxi", "entleistung"]
+
+// ---------- links ----------
+
+function links(summary: DashboardSummary) {
+  const m = encodeURIComponent(summary.month)
+  const file = summary.import?.file_name
+  // The process page reads `month` and `file` today; `monat` is the name every
+  // step page will read after the phase 4 rework (billing-month-flow.md §5).
+  const process = `/abrechnungen/neu/process?monat=${m}&month=${m}${file ? `&file=${encodeURIComponent(file)}` : ""}`
+  return {
+    upload: `/abrechnungen/neu/upload?monat=${m}`,
+    process,
+    rzhRegister: `/rzh-abgleich?monat=${m}#erfassen`,
+    rzhReview: `/rzh-abgleich?monat=${m}#pruefen`,
+    rzhReleased: `/rzh-abgleich#freigegeben`,
+    drafts: `/abrechnungen/generieren?monat=${m}`,
+    lateBlocks: `/abrechnungen/generieren?monat=${m}#nachgereicht`,
+    issue: `/abrechnungen/generieren?monat=${m}#ausstellen`,
+    billing: `/rechnungsverwaltung`,
+  }
+}
+
+const UNAVAILABLE_DETAIL: DetailPart[] = [{ text: "Nicht verfügbar" }]
+
+// ---------- steps ----------
+
+function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): Omit<MonthStep, "isNext"> {
+  const base = { key: "import" as const, number: 1 as const, name: "Import" }
+  const imp = summary.import
+  if (!imp) {
+    return { ...base, state: "unavailable", title: "Stand des Imports nicht verfügbar", details: UNAVAILABLE_DETAIL, href: href.upload, linkLabel: "Öffnen" }
+  }
+  const month = billingMonthLabel(summary.month)
+  if (!imp.last_import_at) {
+    return {
+      ...base,
+      state: "open",
+      title: `Abrechnungsdatei für ${month} importieren`,
+      details: [{ text: "Noch keine Datei für diesen Monat" }],
+      href: href.upload,
+      linkLabel: "Importieren",
+    }
+  }
+
+  const modes = MODE_ORDER.map((mode) => ({ mode, ...imp.modes[mode] }))
+  const committed = modes.reduce((sum, m) => sum + (m.committed || 0), 0)
+  const failed = modes.filter((m) => m.failed_open > 0)
+  const failedTotal = failed.reduce((sum, m) => sum + m.failed_open, 0)
+  const missingRequired = modes.filter((m) => REQUIRED_MODES.includes(m.mode) && !m.imported)
+  const missingOptional = modes.filter((m) => !REQUIRED_MODES.includes(m.mode) && !m.imported)
+  const when = date(imp.last_import_at)
+  const committedPart: DetailPart = { text: `${count(committed, "Abschnitt", "Abschnitte")} übernommen${when ? ` am ${when}` : ""}` }
+  const missingText = (list: typeof modes) =>
+    `${listFormat.format(list.map((m) => MODE_LABELS[m.mode]))} noch nicht importiert`
+
+  if (failedTotal > 0) {
+    const details: DetailPart[] = [{ text: listFormat.format(failed.map((m) => MODE_LABELS[m.mode])) }]
+    if (missingRequired.length) details.push({ text: missingText(missingRequired) })
+    return {
+      ...base,
+      state: "needs_attention",
+      title: `${count(failedTotal, "Abschnitt", "Abschnitte")} nicht übernommen`,
+      details,
+      href: href.process,
+      linkLabel: "Prüfen",
+    }
+  }
+  if (missingRequired.length) {
+    return {
+      ...base,
+      state: "in_progress",
+      title: missingText(missingRequired),
+      details: [committedPart],
+      href: href.process,
+      linkLabel: "Fortsetzen",
+    }
+  }
+  const details = [committedPart]
+  if (missingOptional.length) details.push({ text: missingText(missingOptional) })
+  return { ...base, state: "done", title: "Abrechnungsdatei importiert", details, href: href.process, linkLabel: "Ansehen" }
+}
+
+function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, importStarted: boolean): Omit<MonthStep, "isNext"> {
+  const base = { key: "rzh" as const, number: 2 as const, name: "RZH prüfen" }
+  const rzh = summary.rzh
+  if (!rzh) {
+    return { ...base, state: "unavailable", title: "Stand des RZH-Abgleichs nicht verfügbar", details: UNAVAILABLE_DETAIL, href: href.rzhReview, linkLabel: "Öffnen" }
+  }
+  // Not derivable for this month: fall back to all months (dashboard.md §3.3).
+  const allMonths = rzh.month.statement_registered === null
+  const counts = allMonths ? rzh.all : rzh.month
+  const filesNeedingReview = allMonths ? 0 : rzh.month.files_needing_review
+  const scope: DetailPart[] = allMonths ? [{ text: "alle Monate" }] : []
+
+  if (counts.decision_needed > 0 || counts.overdue > 0 || filesNeedingReview > 0) {
+    const details: DetailPart[] = []
+    let title: string
+    if (counts.decision_needed > 0) {
+      title = `${count(counts.decision_needed, "Absetzung wartet", "Absetzungen warten")} auf Ihre Entscheidung`
+      if (counts.overdue > 0) details.push({ text: `davon ${n(counts.overdue)} seit mehr als 7 Tagen`, tone: "warning" })
+    } else if (counts.overdue > 0) {
+      title = `${count(counts.overdue, "Absetzung", "Absetzungen")} seit mehr als 7 Tagen offen`
+    } else {
+      title = "RZH-Datei manuell prüfen"
+    }
+    if (filesNeedingReview > 0 && counts.decision_needed + counts.overdue > 0) {
+      details.push({ text: "RZH-Datei manuell prüfen", tone: "warning" })
+    }
+    return {
+      ...base,
+      state: "needs_attention",
+      title,
+      details: [...details, ...scope],
+      href: counts.decision_needed + counts.overdue > 0 ? href.rzhReview : href.rzhRegister,
+      linkLabel: "Prüfen",
+    }
+  }
+  if (rzh.month.statement_registered === false) {
+    return importStarted
+      ? {
+          ...base,
+          state: "open",
+          title: `RZH-Datei für ${billingMonthLabel(summary.month)} erfassen`,
+          details: [{ text: "Noch nicht erfasst" }],
+          href: href.rzhRegister,
+          linkLabel: "Erfassen",
+        }
+      : { ...base, state: "open", title: "RZH-Datei erfassen", details: [{ text: "Nach dem Import" }], href: href.rzhRegister, linkLabel: "Öffnen" }
+  }
+  if (counts.unmatched > 0) {
+    return {
+      ...base,
+      state: "done",
+      title: "Keine Absetzung wartet auf Ihre Entscheidung",
+      details: [{ text: `${count(counts.unmatched, "Absetzung wartet", "Absetzungen warten")} auf einen späteren Import` }, ...scope],
+      href: href.rzhReview,
+      linkLabel: "Ansehen",
+    }
+  }
+  return { ...base, state: "done", title: "RZH-Datei geprüft", details: [{ text: "Keine offenen Absetzungen" }, ...scope], href: href.rzhReview, linkLabel: "Ansehen" }
+}
+
+function correctionsStep(summary: DashboardSummary, href: ReturnType<typeof links>, importDone: boolean): Omit<MonthStep, "isNext"> {
+  const base = { key: "corrections" as const, number: 3 as const, name: "Leistungen korrigieren" }
+  const c = summary.corrections
+  if (!c) {
+    return { ...base, state: "unavailable", title: "Stand der Rechnungsentwürfe nicht verfügbar", details: UNAVAILABLE_DETAIL, href: href.drafts, linkLabel: "Öffnen" }
+  }
+  const issued = summary.invoices?.issued ?? 0
+  const draftsPart: DetailPart[] = c.drafts > 0 ? [{ text: `${count(c.drafts, "Rechnungsentwurf", "Rechnungsentwürfe")} angelegt` }] : []
+
+  if (!importDone && c.drafts + issued === 0) {
+    return { ...base, state: "open", title: "Leistungen prüfen und korrigieren", details: [{ text: "Nach dem Import" }], href: href.drafts, linkLabel: "Öffnen" }
+  }
+  if (c.late_blocks_held_back > 0) {
+    const details = [...draftsPart]
+    if (c.sgbxi_unprepared > 0) details.push({ text: `${count(c.sgbxi_unprepared, "SGB-XI-Leistung", "SGB-XI-Leistungen")} ohne Rechnungsentwurf` })
+    return {
+      ...base,
+      state: "needs_attention",
+      title: `${count(c.late_blocks_held_back, "nachgereichte Leistung", "nachgereichte Leistungen")} zurückgehalten`,
+      details,
+      href: href.lateBlocks,
+      linkLabel: "Prüfen",
+    }
+  }
+  if (c.sgbxi_unprepared > 0) {
+    return {
+      ...base,
+      state: "in_progress",
+      title: `${count(c.sgbxi_unprepared, "SGB-XI-Leistung", "SGB-XI-Leistungen")} ohne Rechnungsentwurf`,
+      details: draftsPart,
+      href: href.drafts,
+      linkLabel: "Anlegen",
+    }
+  }
+  if (c.drafts > 0) {
+    return {
+      ...base,
+      state: "done",
+      title: `${count(c.drafts, "Rechnungsentwurf", "Rechnungsentwürfe")} angelegt`,
+      details: [{ text: "Vor dem Ausstellen prüfen" }],
+      href: href.drafts,
+      linkLabel: "Ansehen",
+    }
+  }
+  return {
+    ...base,
+    state: "done",
+    title: issued > 0 ? "Alle Leistungen abgerechnet" : "Keine Rechnungsentwürfe nötig",
+    details: [],
+    href: href.drafts,
+    linkLabel: "Ansehen",
+  }
+}
+
+function issueStep(
+  summary: DashboardSummary,
+  href: ReturnType<typeof links>,
+  importDone: boolean,
+  correctionsDone: boolean
+): Omit<MonthStep, "isNext"> {
+  const base = { key: "issue" as const, number: 4 as const, name: "Rechnungen ausstellen" }
+  const inv = summary.invoices
+  const c = summary.corrections
+  if (!inv || !c) {
+    return { ...base, state: "unavailable", title: "Stand der Rechnungen nicht verfügbar", details: UNAVAILABLE_DETAIL, href: href.issue, linkLabel: "Öffnen" }
+  }
+  if (inv.issue_failed > 0) {
+    return {
+      ...base,
+      state: "needs_attention",
+      title: `${count(inv.issue_failed, "Rechnung konnte", "Rechnungen konnten")} nicht erstellt werden`,
+      details: [{ text: "Die Rechnungsnummern bleiben erhalten." }],
+      href: href.issue,
+      linkLabel: "Ausstellen",
+    }
+  }
+  if (inv.issued === 0 && c.drafts === 0 && !correctionsDone) {
+    return {
+      ...base,
+      state: "open",
+      title: "Rechnungen ausstellen",
+      details: [{ text: importDone ? "Nach den Rechnungsentwürfen" : "Nach dem Import" }],
+      href: href.issue,
+      linkLabel: "Öffnen",
+    }
+  }
+  if (c.drafts > 0) {
+    return {
+      ...base,
+      state: "in_progress",
+      title: `${count(c.drafts, "Rechnungsentwurf", "Rechnungsentwürfe")} bereit zum Ausstellen`,
+      details: inv.issued > 0 ? [{ text: `${count(inv.issued, "Rechnung", "Rechnungen")} bereits ausgestellt` }] : [],
+      href: href.issue,
+      linkLabel: "Ausstellen",
+    }
+  }
+  if (inv.issued > 0) {
+    const when = date(inv.last_issued_at)
+    return {
+      ...base,
+      state: "done",
+      title: `${count(inv.issued, "Rechnung", "Rechnungen")} ausgestellt · ${euroFromCents(inv.issued_total_cents)}`,
+      details: when ? [{ text: `am ${when}` }] : [],
+      href: href.billing,
+      linkLabel: "Ansehen",
+    }
+  }
+  return { ...base, state: "done", title: "Keine Rechnungen nötig", details: [], href: href.issue, linkLabel: "Ansehen" }
+}
+
+// ---------- next action (dashboard.md §3.3) ----------
+
+const NEXT_LABELS: Record<StepKey, Partial<Record<StepState, string>>> = {
+  import: { open: "Abrechnungsdatei importieren", in_progress: "Import fortsetzen", needs_attention: "Abschnitte prüfen" },
+  rzh: { open: "RZH-Datei erfassen", needs_attention: "Absetzungen prüfen" },
+  corrections: { open: "Leistungen prüfen", in_progress: "Rechnungsentwürfe anlegen", needs_attention: "Nachgereichte Leistungen prüfen" },
+  issue: { open: "Rechnungen ausstellen", in_progress: "Rechnungen ausstellen", needs_attention: "Fehlende Rechnungen ausstellen" },
+}
+
+// ---------- overview ----------
+
+export function deriveMonthOverview(summary: DashboardSummary): MonthOverview {
+  const href = links(summary)
+  const s1 = importStep(summary, href)
+  const importStarted = !!summary.import?.last_import_at
+  const s2 = rzhStep(summary, href, importStarted)
+  const s3 = correctionsStep(summary, href, s1.state === "done")
+  const s4 = issueStep(summary, href, s1.state === "done", s3.state === "done")
+  const raw = [s1, s2, s3, s4]
+
+  // First step (1 → 4) that is not done, strictly in order. Unavailable steps
+  // are skipped: the dashboard cannot say what to do there.
+  const nextIndex = raw.findIndex((step) => step.state !== "done" && step.state !== "unavailable")
+  const steps: MonthStep[] = raw.map((step, i) => ({ ...step, isNext: i === nextIndex }))
+  const nextStep = nextIndex >= 0 ? steps[nextIndex] : null
+  const next: NextAction | null = nextStep
+    ? { step: nextStep.key, label: NEXT_LABELS[nextStep.key][nextStep.state] ?? nextStep.name, href: nextStep.href }
+    : null
+  const allDone = steps.every((step) => step.state === "done")
+
+  return { steps, next, allDone, rows: buildRows(summary, steps, allDone) }
+}
+
+function stepTone(step: MonthStep): RowTone {
+  if (step.state === "done") return "done"
+  if (step.state === "needs_attention") return step.key === "issue" ? "danger" : "warning"
+  if (step.isNext) return "next"
+  return "neutral"
+}
+
+function stepRow(step: MonthStep): TodoRow {
+  return {
+    key: `step-${step.key}`,
+    tone: stepTone(step),
+    title: step.title,
+    details: [{ text: `Schritt ${step.number} · ${step.name}` }, ...step.details],
+    href: step.href,
+    linkLabel: step.linkLabel,
+    step,
+  }
+}
+
+/**
+ * "Zu erledigen": open steps in billing order (the next step first), then
+ * items across months, then the steps that are done (grey).
+ */
+function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boolean): TodoRow[] {
+  const rows: TodoRow[] = []
+  const href = links(summary)
+
+  if (allDone) {
+    const following = shiftBillingMonth(summary.month, 1)
+    const followingImported = summary.months_with_import.includes(following)
+    rows.push({
+      key: "all-done",
+      tone: "success",
+      title: `Für ${billingMonthLabel(summary.month)} ist nichts mehr zu tun.`,
+      details: [{ text: "Alle vier Schritte sind erledigt." }],
+      ...(followingImported
+        ? { href: `/dashboard?monat=${following}`, linkLabel: "Nächsten Monat öffnen" }
+        : {}),
+    })
+  }
+
+  rows.push(...steps.filter((step) => step.state !== "done").map(stepRow))
+
+  const unfinished = (summary.unfinished_months ?? []).filter((m) => compareBillingMonths(m, summary.month) < 0)
+  if (unfinished.length > 0) {
+    const [newest, ...older] = unfinished
+    rows.push({
+      key: "unfinished-months",
+      tone: "warning",
+      title: `${billingMonthLabel(newest)} ist noch nicht abgeschlossen`,
+      details: older.length
+        ? [{ text: `Auch offen: ${listFormat.format(older.map(billingMonthLabel))}` }]
+        : [{ text: "Rechnungsentwürfe, zurückgehaltene Leistungen oder fehlende Rechnungen" }],
+      href: `/dashboard?monat=${newest}`,
+      linkLabel: "Öffnen",
+    })
+  }
+
+  const released = summary.invoices?.entlastung_confirmed_ready ?? 0
+  if (released > 0) {
+    rows.push({
+      key: "entlastung-released",
+      tone: "neutral",
+      title: `${count(released, "Entlastungsrechnung", "Entlastungsrechnungen")} freigegeben, noch nicht ausgestellt`,
+      details: [{ text: "Einzeln im RZH-Abgleich ausstellen" }],
+      href: href.rzhReleased,
+      linkLabel: "Öffnen",
+    })
+  }
+
+  const notSent = summary.receivables?.issued_not_sent ?? 0
+  if (notSent > 0) {
+    rows.push({
+      key: "issued-not-sent",
+      tone: "neutral",
+      title: `${count(notSent, "Rechnung", "Rechnungen")} ausgestellt, noch nicht versendet`,
+      details: [{ text: "Nach dem Versand den Status in der Rechnungsverwaltung setzen" }],
+      href: href.billing,
+      linkLabel: "Öffnen",
+    })
+  }
+
+  rows.push(...steps.filter((step) => step.state === "done").map(stepRow))
+  return rows
+}

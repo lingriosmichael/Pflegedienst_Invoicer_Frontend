@@ -1,40 +1,22 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { defaultBillingMonth } from "@/lib/billing-month";
+import { useDashboardSummary } from "@/lib/use-dashboard-summary";
 
-import { listReconciliationItemsAPI, type ReconciliationItem } from "@/lib/api";
-
-const CLOSED_APPLY_STATUSES = ["reviewed", "applied", "dismissed"];
-const OVERDUE_AFTER_DAYS = 7;
-
-function isOpen(item: ReconciliationItem) {
-  return !CLOSED_APPLY_STATUSES.includes(item.apply_status);
-}
-
-function isOverdue(item: ReconciliationItem, now: number) {
-  if (!item.created_at) return false;
-  const created = new Date(item.created_at).getTime();
-  return !Number.isNaN(created) && now - created >= OVERDUE_AFTER_DAYS * 86_400_000;
+export interface NavCounts {
+  rzhOpen: { count: number; overdue: boolean } | null;
+  drafts: { count: number } | null;
 }
 
 /**
- * Absetzungen waiting for a decision, for the "RZH-Abgleich" nav badge.
- * Shares the query key with the RZH-Abgleich page, so the badge updates when
- * that page refreshes. Counts the same items as its "Absetzungen zur Prüfung"
- * list. Returns null while loading or on error (no badge then).
- *
- * TODO(phase 3): read `rzh.all.decision_needed` from GET /dashboard/summary
- * once that endpoint exists (components.md §6).
+ * Sidebar count pills from GET /dashboard/summary for the default month, the
+ * same query as the dashboard (dashboard.md §6.5), so the pill and the
+ * dashboard never disagree. Null while loading or on error (no pill then).
  */
-export function useRzhOpenCount(): { count: number; overdue: boolean } | null {
-  const { data, dataUpdatedAt } = useQuery({
-    queryKey: ["rzh-reconciliation-items"],
-    queryFn: () => listReconciliationItemsAPI().then((result) => result.items || []),
-  });
-  if (!data) return null;
-  const open = data.filter(isOpen);
+export function useNavCounts(): NavCounts {
+  const { data } = useDashboardSummary(defaultBillingMonth());
   return {
-    count: open.length,
-    overdue: open.some((item) => isOverdue(item, dataUpdatedAt)),
+    rzhOpen: data?.rzh ? { count: data.rzh.all.decision_needed, overdue: data.rzh.all.overdue > 0 } : null,
+    drafts: data?.corrections ? { count: data.corrections.drafts } : null,
   };
 }

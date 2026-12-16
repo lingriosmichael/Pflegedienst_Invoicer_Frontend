@@ -1,0 +1,62 @@
+// Abrechnungsmonat helpers (`MMYYYY`, e.g. "112026"). Pure functions without
+// imports so `node --test` can load them directly.
+
+const MONTH_PATTERN = /^(0[1-9]|1[0-2])(\d{4})$/
+
+export function isBillingMonth(value: string | null | undefined): value is string {
+  return !!value && MONTH_PATTERN.test(value)
+}
+
+function toIndex(month: string): number {
+  return Number(month.slice(2)) * 12 + Number(month.slice(0, 2)) - 1
+}
+
+function fromIndex(index: number): string {
+  const year = Math.floor(index / 12)
+  const month = (index % 12) + 1
+  return `${String(month).padStart(2, "0")}${year}`
+}
+
+/** The calendar month of `now`. */
+export function currentBillingMonth(now: Date = new Date()): string {
+  return fromIndex(now.getFullYear() * 12 + now.getMonth())
+}
+
+/** Default Abrechnungsmonat: the previous calendar month (project_context §5.6). */
+export function defaultBillingMonth(now: Date = new Date()): string {
+  return shiftBillingMonth(currentBillingMonth(now), -1)
+}
+
+export function shiftBillingMonth(month: string, delta: number): string {
+  return fromIndex(toIndex(month) + delta)
+}
+
+/** Negative when `a` is before `b`. */
+export function compareBillingMonths(a: string, b: string): number {
+  return toIndex(a) - toIndex(b)
+}
+
+/**
+ * Months offered in the switcher: the last `count` months up to the current
+ * calendar month, newest first. Future months are never offered.
+ */
+export function billingMonthOptions(now: Date = new Date(), count = 24): string[] {
+  const current = currentBillingMonth(now)
+  return Array.from({ length: count }, (_, i) => shiftBillingMonth(current, -i))
+}
+
+/**
+ * The month to show for a `?monat=` value: the value itself if it is a valid
+ * month that is not in the future, else the default month.
+ */
+export function resolveBillingMonth(param: string | null | undefined, now: Date = new Date()): string {
+  if (isBillingMonth(param) && compareBillingMonths(param, currentBillingMonth(now)) <= 0) return param
+  return defaultBillingMonth(now)
+}
+
+const longMonth = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" })
+
+/** "November 2026" */
+export function billingMonthLabel(month: string): string {
+  return longMonth.format(new Date(Number(month.slice(2)), Number(month.slice(0, 2)) - 1, 1))
+}
