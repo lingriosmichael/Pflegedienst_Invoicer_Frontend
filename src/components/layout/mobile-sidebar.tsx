@@ -89,7 +89,7 @@ export function MobileSidebar({
             exit={{ x: reduceMotion ? 0 : "-100%" }}
             transition={{ duration: reduceMotion ? 0 : 0.22, ease: "easeOut" }}
           >
-            <div className="flex h-24 shrink-0 items-center gap-2 px-4">
+            <div className="flex shrink-0 items-center gap-2 py-4 pr-3 pl-[22px]">
               <SidebarLogo onNavigate={onClose} />
               <button
                 type="button"
@@ -100,10 +100,10 @@ export function MobileSidebar({
                 <X className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-2 pb-4">
+            <div className="flex-1 overflow-y-auto px-3.5 pb-4">
               <NavList onNavigate={onClose} firstLinkRef={firstLinkRef} />
             </div>
-            <div className="px-3 pb-4">
+            <div className="px-3.5 pb-5">
               <SidebarProfile />
             </div>
           </motion.div>

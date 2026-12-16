@@ -35,19 +35,19 @@ function Cell({ item }: { item: NumberPanelItem }) {
         {item.label}
       </span>
       {item.isLoading ? (
-        <Skeleton className="mt-2 h-10 w-16" />
+        <Skeleton className="mt-2 h-9 w-16" />
       ) : (
         <span className="mt-2 font-heading text-display font-semibold text-text-primary tabular-nums">
           {formatValue(item.value)}
         </span>
       )}
-      <div className="mt-1 min-h-5 text-table text-text-secondary">
+      <div className="mt-1.5 min-h-[1.125rem] text-label text-text-secondary">
         {item.isLoading ? <Skeleton className="h-4 w-32" /> : hint}
       </div>
     </>
   )
 
-  const cellClass = "relative flex min-h-36 flex-col p-5"
+  const cellClass = "relative flex flex-col px-6 py-6"
 
   if (item.href) {
     const hintLabel = unavailable ? "Nicht verfügbar" : (item.hintText ?? (typeof item.hint === "string" ? item.hint : ""))

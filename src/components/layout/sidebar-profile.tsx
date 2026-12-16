@@ -17,20 +17,20 @@ export function SidebarProfile() {
   const primary = displayName ?? "Verwaltung";
 
   return (
-    <div className="border-t border-sidebar-border pt-3">
+    <div>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
             <button
               type="button"
               aria-label={`${primary}, Benutzermenü`}
-              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar motion-reduce:transition-none"
+              className="flex w-full items-center gap-2.5 rounded-[10px] border border-border-default bg-surface px-2.5 py-2.5 text-left transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar motion-reduce:transition-none"
             />
           }
         >
-          <Avatar name={primary} />
+          <Avatar name={primary} className="size-8" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-table font-medium text-text-primary">{primary}</span>
+            <span className="truncate text-table font-semibold text-text-primary">{primary}</span>
             {displayName && <span className="truncate text-caption text-text-secondary">Verwaltung</span>}
           </span>
           <ChevronDown className="size-4 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
