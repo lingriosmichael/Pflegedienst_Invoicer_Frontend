@@ -14,6 +14,8 @@ import {
   type SgbxiInvoiceCandidate,
 } from "@/lib/api";
 import { LateBlockConflictList } from "@/components/late-block-conflict-list";
+import { ServicePacketBlockAlert } from "@/components/invoices/service-packet-block-alert";
+import { parsePacketBlock, type PacketBlock } from "@/lib/service-packet";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,7 @@ export default function NewAbrechnungProcessPage() {
   const [stats, setStats] = useState<ProcessStats | null>(null);
   const [candidates, setCandidates] = useState<SgbxiInvoiceCandidate[] | null>(null);
   const [lateBlockConflicts, setLateBlockConflicts] = useState<LateBlockConflict[]>([]);
+  const [packetBlock, setPacketBlock] = useState<{ block: PacketBlock; month: string } | null>(null);
   const [preparingInvoices, setPreparingInvoices] = useState(false);
   const [issuing, setIssuing] = useState(false);
 
@@ -93,6 +96,13 @@ export default function NewAbrechnungProcessPage() {
     }
   };
 
+  /** True when the error was the Leistungspaket block (shown inline, not as a toast). */
+  const showPacketBlock = (e: unknown): boolean => {
+    const block = parsePacketBlock(e instanceof Error ? e.message : null);
+    setPacketBlock(block ? { block, month: currentMonth } : null);
+    return !!block;
+  };
+
   const prepareAllSgbxiInvoices = async () => {
     if (!ensureReady()) return;
     setPreparingInvoices(true);
@@ -100,8 +110,10 @@ export default function NewAbrechnungProcessPage() {
       const prepared = await prepareSgbxiInvoicesAPI(currentMonth);
       setCandidates(prepared.candidates);
       setLateBlockConflicts(prepared.late_block_conflicts ?? []);
+      setPacketBlock(null);
       toast.success(`${prepared.candidates.length} SGB-XI-Fälle für die Rechnung markiert.`);
     } catch (e) {
+      if (showPacketBlock(e)) return;
       toast.error(e instanceof Error ? e.message : "Die SGB-XI-Fälle konnten nicht markiert werden.");
     } finally {
       setPreparingInvoices(false);
@@ -112,6 +124,7 @@ export default function NewAbrechnungProcessPage() {
     setIssuing(true);
     try {
       const result = await issueAllSgbxiInvoicesAPI(currentMonth);
+      setPacketBlock(null);
       if (result.failed) {
         toast.warning(`${result.generated} Rechnungen erstellt, ${result.failed} nicht.`);
       } else {
@@ -119,6 +132,7 @@ export default function NewAbrechnungProcessPage() {
         setCandidates([]);
       }
     } catch (e) {
+      if (showPacketBlock(e)) return;
       toast.error(e instanceof Error ? e.message : "Die SGB-XI-Rechnungen konnten nicht erstellt werden.");
     } finally {
       setIssuing(false);
@@ -197,6 +211,7 @@ export default function NewAbrechnungProcessPage() {
                     : `${candidates.length} SGB-XI-Rechnungen sind markiert und können jetzt erstellt werden.`}
                 </p>
               )}
+              {packetBlock && <ServicePacketBlockAlert block={packetBlock.block} month={packetBlock.month} />}
               <LateBlockConflictList conflicts={lateBlockConflicts} />
             </section>
         </CardContent>

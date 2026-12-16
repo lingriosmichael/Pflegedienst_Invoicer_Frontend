@@ -10,6 +10,9 @@ import {
 } from "@tanstack/react-table";
 
 import type { Patient } from "@/lib/api";
+import { formatBillingMonth } from "@/lib/format";
+import { formatBirthdate, packetDisplay } from "@/lib/service-packet";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PatientActions } from "./patient-actions";
 import { PatientsPagination } from "./patients-pagination";
@@ -21,11 +24,33 @@ interface PatientsTableProps {
   onDelete: (patient: Patient) => void;
 }
 
+export function PacketCell({ patient }: { patient: Patient }) {
+  const packet = packetDisplay(patient);
+  if (packet.kind === "start_missing") {
+    return (
+      <StatusBadge tone="warning" icon>
+        Startmonat fehlt
+      </StatusBadge>
+    );
+  }
+  if (packet.kind === "stop_missing") {
+    return (
+      <StatusBadge tone="warning" icon>
+        Endmonat fehlt
+      </StatusBadge>
+    );
+  }
+  if (packet.kind === "since") {
+    return <span className="whitespace-nowrap tabular-nums">ab {formatBillingMonth(packet.month)}</span>;
+  }
+  return <span className="text-text-secondary">Nein</span>;
+}
+
 function formatAddress(patient: Patient): string {
   const streetLine = [patient.street_name, patient.street_number].filter(Boolean).join(" ");
   const cityLine = [patient.postal_code, patient.city].filter(Boolean).join(" ");
   const combined = [streetLine, cityLine].filter(Boolean).join(", ");
-  return combined || patient.address || "-";
+  return combined || patient.address || "–";
 }
 
 export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTableProps) {
@@ -34,12 +59,27 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
       {
         accessorKey: "name",
         header: "Name",
-        cell: ({ row }) => <span className="font-medium text-foreground">{row.original.name}</span>,
+        cell: ({ row }) => (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium text-foreground">{row.original.name}</span>
+            {row.original.needs_review && <StatusBadge tone="warning">Angaben prüfen</StatusBadge>}
+          </span>
+        ),
       },
       {
         accessorKey: "birthdate",
         header: "Geburtsdatum",
-        cell: ({ row }) => <span className="whitespace-nowrap">{row.original.birthdate || "-"}</span>,
+        cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{formatBirthdate(row.original.birthdate)}</span>,
+      },
+      {
+        accessorKey: "care_level",
+        header: "Pflegegrad",
+        cell: ({ row }) => <span className="whitespace-nowrap">{row.original.care_level || "–"}</span>,
+      },
+      {
+        id: "service_packet",
+        header: "Leistungspaket",
+        cell: ({ row }) => <PacketCell patient={row.original} />,
       },
       {
         id: "address",

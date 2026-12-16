@@ -1,22 +1,40 @@
 "use client";
 
-import { useEffect } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useEffect, useMemo, useRef } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2 } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 
-import type { Patient } from "@/lib/api";
+import type { Patient, PatientWrite } from "@/lib/api";
+import { billingMonthLabel, shiftBillingMonth } from "@/lib/billing-month";
+import {
+  birthdateFromInput,
+  birthdateToInput,
+  defaultLastChargedMonth,
+  defaultStartMonth,
+  lastChargedMonthOptions,
+  packetAction,
+  reasonRequired,
+  startOptionsFor,
+  wasOn,
+  type PacketAction,
+} from "@/lib/service-packet";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const REASON_MAX_LENGTH = 500;
 
 const patientSchema = z.object({
-  name: z.string().min(1, "Name ist erforderlich"),
+  name: z.string().min(1, "Bitte geben Sie den Namen ein."),
   birthdate: z.string(),
-  insurance_number: z.string().min(1, "Versicherungsnummer ist erforderlich"),
+  insurance_number: z.string().min(1, "Bitte geben Sie die Versicherungsnummer ein."),
   care_level: z.string(),
   street_name: z.string(),
   street_number: z.string(),
@@ -24,28 +42,20 @@ const patientSchema = z.object({
   city: z.string(),
   debtor_number: z.string(),
   include_service_packet: z.boolean(),
+  /** Start month (box ticked) or last charged month (box unticked), `MMYYYY`. */
+  packet_month: z.string(),
+  packet_reason: z.string().max(REASON_MAX_LENGTH, `Höchstens ${REASON_MAX_LENGTH} Zeichen.`),
 });
 
-export type PatientFormValues = z.infer<typeof patientSchema>;
+type FormValues = z.infer<typeof patientSchema>;
 
-const EMPTY_VALUES: PatientFormValues = {
-  name: "",
-  birthdate: "",
-  insurance_number: "",
-  care_level: "",
-  street_name: "",
-  street_number: "",
-  postal_code: "",
-  city: "",
-  debtor_number: "",
-  include_service_packet: false,
-};
+type TextField = Exclude<keyof FormValues, "include_service_packet" | "packet_month" | "packet_reason">;
 
-const FIELD_LABELS: { key: keyof PatientFormValues; label: string; type?: string }[] = [
+const FIELD_LABELS: { key: TextField; label: string; type?: string }[] = [
   { key: "name", label: "Name" },
   { key: "birthdate", label: "Geburtsdatum", type: "date" },
   { key: "insurance_number", label: "Versicherungsnummer" },
-  { key: "care_level", label: "Pflegestufe" },
+  { key: "care_level", label: "Pflegegrad" },
   { key: "street_name", label: "Straße" },
   { key: "street_number", label: "Hausnummer" },
   { key: "postal_code", label: "Postleitzahl" },
@@ -53,84 +63,274 @@ const FIELD_LABELS: { key: keyof PatientFormValues; label: string; type?: string
   { key: "debtor_number", label: "Schuldnernummer" },
 ];
 
+function initialValues(patient: Patient | null | undefined): FormValues {
+  const on = wasOn(patient);
+  return {
+    name: patient?.name ?? "",
+    birthdate: birthdateToInput(patient?.birthdate),
+    insurance_number: patient?.insurance_number ?? "",
+    care_level: patient?.care_level ?? "",
+    street_name: patient?.street_name ?? "",
+    street_number: patient?.street_number ?? "",
+    postal_code: patient?.postal_code ?? "",
+    city: patient?.city ?? "",
+    debtor_number: patient?.debtor_number ?? "",
+    // A profile whose toggle is off but whose history is still on shows the
+    // box unticked with the "bis" month: saving writes the stop.
+    include_service_packet: patient?.include_service_packet ?? false,
+    packet_month:
+      on && !patient?.service_packet_start_needed && patient?.service_packet_since
+        ? patient.service_packet_since
+        : patient?.include_service_packet || !on
+          ? defaultStartMonth()
+          : defaultLastChargedMonth(),
+    packet_reason: "",
+  };
+}
+
 interface PatientFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   patient?: Patient | null;
-  onSubmit: (values: PatientFormValues) => void;
+  onSubmit: (values: PatientWrite, packet: PacketAction) => void;
   isSubmitting?: boolean;
+  /** Error from the last save, shown in the dialog. */
+  submitError?: string | null;
+  /** Opened from "Patient öffnen": focus the Leistungspaket month. */
+  focusPacket?: boolean;
 }
 
-export function PatientFormDialog({ open, onOpenChange, patient, onSubmit, isSubmitting }: PatientFormDialogProps) {
+export function PatientFormDialog({
+  open,
+  onOpenChange,
+  patient,
+  onSubmit,
+  isSubmitting,
+  submitError,
+  focusPacket,
+}: PatientFormDialogProps) {
   const isEdit = !!patient;
+  const packetMonthRef = useRef<HTMLButtonElement>(null);
   const {
     register,
     handleSubmit,
     reset,
     control,
+    setError,
+    setValue,
     formState: { errors },
-  } = useForm<PatientFormValues>({
+  } = useForm<FormValues>({
     resolver: zodResolver(patientSchema),
-    defaultValues: EMPTY_VALUES,
+    defaultValues: initialValues(null),
   });
 
   useEffect(() => {
-    if (open) {
-      reset(
-        patient
-          ? {
-              name: patient.name ?? "",
-              birthdate: patient.birthdate ?? "",
-              insurance_number: patient.insurance_number ?? "",
-              care_level: patient.care_level ?? "",
-              street_name: patient.street_name ?? "",
-              street_number: patient.street_number ?? "",
-              postal_code: patient.postal_code ?? "",
-              city: patient.city ?? "",
-              debtor_number: patient.debtor_number ?? "",
-              include_service_packet: patient.include_service_packet ?? false,
-            }
-          : EMPTY_VALUES
-      );
-    }
+    if (open) reset(initialValues(patient));
   }, [open, patient, reset]);
+
+  const enabled = useWatch({ control, name: "include_service_packet" });
+  const month = useWatch({ control, name: "packet_month" });
+  const reason = useWatch({ control, name: "packet_reason" });
+  const before = wasOn(patient);
+  const since = patient?.service_packet_since ?? null;
+  const undecided = !!patient?.service_packet_start_needed;
+
+  // Ticking or unticking the box moves the month to the default of the new state.
+  const onToggle = (checked: boolean) => {
+    const initial = initialValues(patient);
+    if (checked === initial.include_service_packet) {
+      setValue("packet_month", initial.packet_month);
+    } else {
+      setValue("packet_month", checked ? defaultStartMonth() : defaultLastChargedMonth());
+    }
+    setValue("packet_reason", "");
+  };
+
+  const showMonth = enabled || before;
+  const options = useMemo(
+    () => (enabled ? startOptionsFor(patient) : lastChargedMonthOptions(since)),
+    [enabled, patient, since]
+  );
+  // A stored month outside the list (older than three years) stays selectable.
+  const monthOptions = month && !options.includes(month) ? [...options, month] : options;
+  const items = Object.fromEntries(monthOptions.map((m) => [m, billingMonthLabel(m)]));
+  const input = { enabled, month, reason };
+  const needsReason = showMonth && reasonRequired(patient, input);
+
+  const submit = (values: FormValues) => {
+    const action = packetAction(patient, { enabled: values.include_service_packet, month: values.packet_month, reason: values.packet_reason });
+    if (reasonRequired(patient, { enabled: values.include_service_packet, month: values.packet_month, reason: values.packet_reason }) && !values.packet_reason.trim()) {
+      setError("packet_reason", { message: "Bitte geben Sie einen Grund an." }, { shouldFocus: true });
+      return;
+    }
+    const original = patient?.birthdate ?? "";
+    const body: PatientWrite = {
+      name: values.name,
+      // Unchanged dates go back as stored; a changed one in the import's format.
+      birthdate: values.birthdate === birthdateToInput(original) ? original : birthdateFromInput(values.birthdate),
+      insurance_number: values.insurance_number,
+      care_level: values.care_level,
+      street_name: values.street_name,
+      street_number: values.street_number,
+      postal_code: values.postal_code,
+      city: values.city,
+      debtor_number: values.debtor_number,
+      include_service_packet: values.include_service_packet,
+    };
+    if (action.kind === "switch_on" || action.kind === "switch_off") {
+      body.service_packet_month = action.month;
+      if (action.reason) body.service_packet_reason = action.reason;
+    }
+    onSubmit(body, action);
+  };
+
+  const monthLabel = enabled ? "ab" : "bis einschließlich";
+  let hint: string | null = null;
+  if (enabled && undecided) {
+    hint = "Für diesen Patienten ist noch kein Startmonat festgelegt. Ohne Startmonat können die Rechnungen nicht erstellt werden.";
+  } else if (enabled && before && since) {
+    hint = `Berechnet ab ${billingMonthLabel(since)}. Der Startmonat lässt sich nur vorverlegen.`;
+  } else if (enabled && !before) {
+    hint = "Vorgeschlagen ist der Monat, der gerade abgerechnet wird.";
+  } else if (!enabled && before && month) {
+    hint = `Ab ${billingMonthLabel(shiftBillingMonth(month, 1))} wird kein Leistungspaket mehr berechnet.`;
+  }
+  const reasonLabel = !enabled
+    ? "Grund für das frühere Ende"
+    : undecided
+      ? "Grund für den Startmonat"
+      : "Grund für den früheren Startmonat";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" showCloseButton>
+      <DialogContent className="sm:max-w-lg" showCloseButton initialFocus={focusPacket ? packetMonthRef : undefined}>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Patient bearbeiten" : "Neuer Patient"}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
-          <div className="grid max-h-[55vh] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
-            {FIELD_LABELS.map(({ key, label, type }) => (
-              <div key={key} className="flex flex-col gap-1.5">
-                <Label htmlFor={`patient-${key}`}>{label}</Label>
-                <Input
-                  id={`patient-${key}`}
-                  type={type ?? "text"}
-                  aria-invalid={!!errors[key]}
-                  {...register(key)}
-                />
-                {errors[key] && <p className="text-label text-danger-foreground">{errors[key]?.message}</p>}
+        <form onSubmit={handleSubmit(submit)} className="flex flex-col gap-4" noValidate>
+          <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {FIELD_LABELS.map(({ key, label, type }) => (
+                <div key={key} className="flex flex-col gap-1.5">
+                  <Label htmlFor={`patient-${key}`}>{label}</Label>
+                  <Input
+                    id={`patient-${key}`}
+                    type={type ?? "text"}
+                    lang={type === "date" ? "de-DE" : undefined}
+                    aria-invalid={!!errors[key]}
+                    {...register(key)}
+                  />
+                  {errors[key] && <p className="text-label text-danger-foreground">{errors[key]?.message}</p>}
+                </div>
+              ))}
+            </div>
+
+            <fieldset
+              className="flex flex-col gap-3 rounded-lg border border-border-default p-3"
+              aria-describedby={hint ? "patient-packet-hint" : undefined}
+            >
+              <legend className="sr-only">Leistungspaket</legend>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex items-center gap-2">
+                  <Controller
+                    control={control}
+                    name="include_service_packet"
+                    render={({ field }) => (
+                      <Checkbox
+                        id="patient-include-service-packet"
+                        checked={field.value}
+                        onCheckedChange={(checked) => {
+                          field.onChange(!!checked);
+                          onToggle(!!checked);
+                        }}
+                      />
+                    )}
+                  />
+                  <Label htmlFor="patient-include-service-packet">Leistungspaket (40,00 €) berechnen</Label>
+                </div>
+                {showMonth && (
+                  <div className="flex items-center gap-2">
+                    <span id="patient-packet-month-label" className="text-body text-text-secondary">
+                      {monthLabel}
+                    </span>
+                    <Controller
+                      control={control}
+                      name="packet_month"
+                      render={({ field }) => (
+                        <Select
+                          items={items}
+                          value={field.value}
+                          onValueChange={(value) => {
+                            if (!value) return;
+                            field.onChange(value);
+                          }}
+                        >
+                          <SelectTrigger
+                            ref={packetMonthRef}
+                            id="patient-packet-month"
+                            aria-labelledby="patient-include-service-packet patient-packet-month-label patient-packet-month"
+                            className="h-9 min-w-40 tabular-nums"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent alignItemWithTrigger={false} align="start" className="max-h-72">
+                            {monthOptions.map((m) => (
+                              <SelectItem key={m} value={m} className="py-1.5 text-table">
+                                {items[m]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </div>
+                )}
               </div>
-            ))}
+
+              {showMonth && hint && (
+                <p
+                  id="patient-packet-hint"
+                  className={
+                    enabled && undecided
+                      ? "flex items-start gap-1.5 text-label text-warning-foreground"
+                      : "text-label text-text-secondary"
+                  }
+                >
+                  {enabled && undecided && (
+                    <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-amber" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  {hint}
+                </p>
+              )}
+
+              {needsReason && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="patient-packet-reason">{reasonLabel}</Label>
+                  <Textarea
+                    id="patient-packet-reason"
+                    rows={2}
+                    maxLength={REASON_MAX_LENGTH}
+                    aria-invalid={!!errors.packet_reason}
+                    aria-describedby="patient-packet-reason-hint"
+                    {...register("packet_reason")}
+                  />
+                  <p id="patient-packet-reason-hint" className="text-label text-text-secondary">
+                    Der Grund wird mit der Änderung gespeichert.
+                  </p>
+                  {errors.packet_reason && (
+                    <p className="text-label text-danger-foreground">{errors.packet_reason.message}</p>
+                  )}
+                </div>
+              )}
+            </fieldset>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Controller
-              control={control}
-              name="include_service_packet"
-              render={({ field }) => (
-                <Checkbox
-                  id="patient-include-service-packet"
-                  checked={field.value}
-                  onCheckedChange={(checked) => field.onChange(!!checked)}
-                />
-              )}
-            />
-            <Label htmlFor="patient-include-service-packet">Leistungspaket (40,00 €) berechnen</Label>
-          </div>
+          {submitError && (
+            <Alert variant="destructive" role="alert">
+              <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -1,10 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { Plus, Search, TriangleAlert, Users } from "lucide-react";
-import { listPatientsAPI, createPatientAPI, updatePatientAPI, deletePatientAPI, Patient } from "@/lib/api";
+import {
+  listPatientsAPI,
+  createPatientAPI,
+  updatePatientAPI,
+  deletePatientAPI,
+  setServicePacketStartAPI,
+  type Patient,
+  type PatientWrite,
+} from "@/lib/api";
+import { FIELD_PARAM, PACKET_FIELD, PATIENT_PARAM, type PacketAction } from "@/lib/service-packet";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,7 +33,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PatientFilters } from "@/components/patients/patient-filters";
 import { PatientsTable } from "@/components/patients/patients-table";
-import { PatientFormDialog, type PatientFormValues } from "@/components/patients/patient-form-dialog";
+import { PatientFormDialog } from "@/components/patients/patient-form-dialog";
 import { PatientDetailDialog } from "@/components/patients/patient-detail-dialog";
 
 function matchesSearch(patient: Patient, query: string): boolean {
@@ -42,8 +52,11 @@ function matchesSearch(patient: Patient, query: string): boolean {
   return haystack.includes(query.trim().toLowerCase());
 }
 
-export default function PatientsPage() {
+function PatientsPageContent() {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const [search, setSearch] = useState("");
 
@@ -51,34 +64,69 @@ export default function PatientsPage() {
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
   const [viewingPatient, setViewingPatient] = useState<Patient | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [focusPacket, setFocusPacket] = useState(false);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["patients"],
     queryFn: () => listPatientsAPI().then((d) => d.patients || []),
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["patients"] });
 
+  // Deep link from the issuing page: open the patient's form at the Leistungspaket.
+  // Handled once per link while rendering (no effect needed), then removed from the URL.
+  const linkedId = searchParams.get(PATIENT_PARAM);
+  const linkedField = searchParams.get(FIELD_PARAM);
+  const [handledLink, setHandledLink] = useState<string | null>(null);
+  const [linkNotFound, setLinkNotFound] = useState(false);
+  if (linkedId && data && handledLink !== linkedId) {
+    const linked = data.find((p) => String(p.id) === linkedId) ?? null;
+    setHandledLink(linkedId);
+    setLinkNotFound(!linked);
+    if (linked) {
+      setEditingPatient(linked);
+      setFocusPacket(linkedField === PACKET_FIELD);
+      setSubmitError(null);
+      setFormOpen(true);
+    }
+  }
+  useEffect(() => {
+    if (handledLink && linkedId === handledLink) router.replace(pathname, { scroll: false });
+  }, [handledLink, linkedId, router, pathname]);
+
   const createMutation = useMutation({
-    mutationFn: (patient: Partial<Patient>) => createPatientAPI(patient),
+    mutationFn: (patient: PatientWrite) => createPatientAPI(patient),
     onSuccess: () => {
       toast.success("Patient angelegt.");
       setFormOpen(false);
       invalidate();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Der Patient konnte nicht angelegt werden."),
+    onError: (e) => setSubmitError(e instanceof Error ? e.message : "Der Patient konnte nicht angelegt werden."),
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, patient }: { id: string | number; patient: Partial<Patient> }) =>
-      updatePatientAPI(id, patient),
+    mutationFn: async ({ id, patient, packet }: { id: string | number; patient: PatientWrite; packet: PacketAction }) => {
+      await updatePatientAPI(id, patient);
+      if (packet.kind !== "set_start") return;
+      try {
+        await setServicePacketStartAPI(id, packet.month, packet.reason);
+      } catch (e) {
+        // The other fields are saved; the list must show them even though the dialog stays open.
+        invalidate();
+        const detail = e instanceof Error ? e.message : "";
+        throw new Error(
+          `Die übrigen Angaben wurden gespeichert, der Startmonat des Leistungspakets nicht. ${detail}`.trim()
+        );
+      }
+    },
     onSuccess: () => {
       toast.success("Patient gespeichert.");
       setFormOpen(false);
       setEditingPatient(null);
       invalidate();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden."),
+    onError: (e) => setSubmitError(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden."),
   });
 
   const deleteMutation = useMutation({
@@ -96,16 +144,20 @@ export default function PatientsPage() {
     return data.filter((p) => matchesSearch(p, search));
   }, [data, search]);
 
-  const handleSubmit = (values: PatientFormValues) => {
+  const handleSubmit = (values: PatientWrite, packet: PacketAction) => {
+    setSubmitError(null);
     if (editingPatient) {
-      updateMutation.mutate({ id: editingPatient.id, patient: values });
+      updateMutation.mutate({ id: editingPatient.id, patient: values, packet });
     } else {
-      if (!values.name || !values.insurance_number) {
-        toast.error("Bitte geben Sie Name und Versicherungsnummer ein.");
-        return;
-      }
       createMutation.mutate(values);
     }
+  };
+
+  const openForm = (patient: Patient | null) => {
+    setEditingPatient(patient);
+    setFocusPacket(false);
+    setSubmitError(null);
+    setFormOpen(true);
   };
 
   return (
@@ -114,12 +166,7 @@ export default function PatientsPage() {
         title="Patienten"
         description="Stammdaten der Patienten anlegen, ansehen und bearbeiten."
         actions={
-          <Button
-            onClick={() => {
-              setEditingPatient(null);
-              setFormOpen(true);
-            }}
-          >
+          <Button onClick={() => openForm(null)}>
             <Plus strokeWidth={1.75} aria-hidden="true" />
             Neuer Patient
           </Button>
@@ -129,15 +176,25 @@ export default function PatientsPage() {
       <div className="flex flex-col gap-4">
       <PatientFilters search={search} onSearchChange={setSearch} />
 
-      {error && (
-        <Alert variant="destructive">
+      {linkNotFound && (
+        <Alert variant="warning">
           <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
-          <AlertTitle>Patienten konnten nicht geladen werden.</AlertTitle>
-          <AlertDescription>Die Patientenliste konnte nicht geladen werden. Bitte versuchen Sie es erneut.</AlertDescription>
+          <AlertDescription>Der verlinkte Patient wurde nicht gefunden. Er wurde vielleicht gelöscht.</AlertDescription>
         </Alert>
       )}
 
-      {isLoading ? (
+      {error ? (
+        <Alert variant="destructive">
+          <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+          <AlertTitle>Patienten konnten nicht geladen werden.</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <p>Die Patientenliste konnte nicht geladen werden. Bitte versuchen Sie es erneut.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+              Erneut versuchen
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : isLoading ? (
         <Card>
           <CardContent className="flex flex-col gap-2" role="status" aria-label="Patienten werden geladen">
             {Array.from({ length: 5 }).map((_, i) => (
@@ -167,10 +224,7 @@ export default function PatientsPage() {
           <CardContent>
             <PatientsTable
               patients={filtered}
-              onEdit={(p) => {
-                setEditingPatient(p);
-                setFormOpen(true);
-              }}
+              onEdit={openForm}
               onView={setViewingPatient}
               onDelete={setDeleteTarget}
             />
@@ -183,11 +237,16 @@ export default function PatientsPage() {
         open={formOpen}
         onOpenChange={(open) => {
           setFormOpen(open);
-          if (!open) setEditingPatient(null);
+          if (!open) {
+            setEditingPatient(null);
+            setSubmitError(null);
+          }
         }}
         patient={editingPatient}
         onSubmit={handleSubmit}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
+        submitError={submitError}
+        focusPacket={focusPacket}
       />
 
       <PatientDetailDialog
@@ -217,5 +276,14 @@ export default function PatientsPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+export default function PatientsPage() {
+  // useSearchParams needs a Suspense boundary for the static build.
+  return (
+    <Suspense fallback={null}>
+      <PatientsPageContent />
+    </Suspense>
   );
 }
