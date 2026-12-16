@@ -28,7 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
       <MobileSidebar open={mobileNavOpen} onClose={closeMobileNav} returnFocusRef={menuButtonRef} />
 
-      <div className="flex min-h-screen flex-col lg:pl-[232px]">
+      <div className="flex min-h-screen flex-col lg:pl-64">
         <div className="flex h-14 items-center gap-3 border-b border-border bg-header-background px-4 lg:hidden">
           <button
             ref={menuButtonRef}

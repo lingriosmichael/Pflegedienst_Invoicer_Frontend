@@ -83,7 +83,7 @@ export function MobileSidebar({
             aria-modal="true"
             aria-label="Hauptnavigation"
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 flex w-[260px] max-w-[80vw] flex-col border-r border-sidebar-border bg-sidebar shadow-lg outline-none"
+            className="absolute inset-y-0 left-0 flex w-[272px] max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar shadow-lg outline-none"
             initial={{ x: reduceMotion ? 0 : "-100%" }}
             animate={{ x: 0 }}
             exit={{ x: reduceMotion ? 0 : "-100%" }}
@@ -100,7 +100,7 @@ export function MobileSidebar({
                 <X className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-3 pb-4">
+            <div className="flex-1 overflow-y-auto px-2 pb-4">
               <NavList onNavigate={onClose} firstLinkRef={firstLinkRef} />
             </div>
             <div className="px-3 pb-4">
