@@ -28,16 +28,16 @@ export function PatientDetailDialog({ patient, open, onOpenChange }: PatientDeta
           <DialogTitle>{patient?.name ?? "Patient"}</DialogTitle>
         </DialogHeader>
         {patient && (
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-table">
             {FIELD_LABELS.map(({ key, label }) => (
               <div key={key} className="flex flex-col gap-0.5">
-                <dt className="text-xs text-text-muted">{label}</dt>
-                <dd className="text-foreground">{(patient[key] as string) || "-"}</dd>
+                <dt className="text-label text-text-secondary">{label}</dt>
+                <dd className="text-text-primary">{(patient[key] as string) || "–"}</dd>
               </div>
             ))}
             <div className="flex flex-col gap-0.5">
-              <dt className="text-xs text-text-muted">Servicepaket</dt>
-              <dd className="text-foreground">{patient.include_service_packet ? "Ja" : "Nein"}</dd>
+              <dt className="text-label text-text-secondary">Leistungspaket</dt>
+              <dd className="text-text-primary">{patient.include_service_packet ? "Ja" : "Nein"}</dd>
             </div>
           </dl>
         )}

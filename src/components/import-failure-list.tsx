@@ -37,12 +37,12 @@ export function ImportFailureList({ failures }: { failures: ImportFailure[] }) {
         ].filter(Boolean);
 
         return (
-          <li key={failure.chunk_id} className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
-            <p className="font-medium">{failure.patient_name ?? "Patient unbekannt"}</p>
-            {details.length > 0 && <p className="text-xs text-muted-foreground">{details.join(" · ")}</p>}
-            <p className="mt-1 text-destructive">{describe(failure)}</p>
-            <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground/70" title={failure.chunk_id}>
-              ID {failure.chunk_id.slice(0, 12)}…
+          <li key={failure.chunk_id} className="rounded-lg border border-red/25 bg-red-soft p-3">
+            <p className="font-medium text-text-primary">{failure.patient_name ?? "Patient unbekannt"}</p>
+            {details.length > 0 && <p className="text-label text-text-secondary">{details.join(" · ")}</p>}
+            <p className="mt-1 text-danger-foreground">{describe(failure)}</p>
+            <p className="mt-1 break-all font-mono text-caption text-text-secondary" title={failure.chunk_id}>
+              Kennung {failure.chunk_id.slice(0, 12)}…
             </p>
           </li>
         );

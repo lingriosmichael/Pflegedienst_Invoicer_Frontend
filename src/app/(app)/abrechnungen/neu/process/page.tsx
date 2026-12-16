@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useNewAbrechnung } from "../new-abrechnung-context";
 import {
   issueAllSgbxiInvoicesAPI,
@@ -14,7 +14,8 @@ import {
   type SgbxiInvoiceCandidate,
 } from "@/lib/api";
 import { LateBlockConflictList } from "@/components/late-block-conflict-list";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ProcessingModal } from "@/components/processing-modal";
@@ -22,11 +23,12 @@ import { ImportFailureList } from "@/components/import-failure-list";
 
 type Mode = "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
 
+// glossary-de.md §4: always "SGB\u00a0XI" with a non-breaking space.
 const MODE_LABELS: Record<Mode, string> = {
-  sgbxi: "SGBXI",
-  sgbv: "SGBV (Pflegekonto 4092)",
+  sgbxi: "SGB\u00a0XI",
+  sgbv: "SGB\u00a0V (Pflegekonto 4092)",
   verhinderungspflege: "Verhinderungspflege (Pflegekonto 4050)",
-  entleistung: "Entlastungsleistung",
+  entleistung: "Entlastungsleistung (Pflegekonto 4064)",
 };
 
 interface ProcessStats {
@@ -53,11 +55,11 @@ export default function NewAbrechnungProcessPage() {
 
   const ensureReady = () => {
     if (!currentFile) {
-      toast.error("Bitte zuerst eine PDF hochladen!");
+      toast.error("Bitte laden Sie zuerst die Abrechnungsdatei hoch.");
       return false;
     }
     if (!currentMonth) {
-      toast.error("Bitte Abrechnungsmonat eingeben!");
+      toast.error("Bitte wählen Sie den Abrechnungsmonat.");
       return false;
     }
     return true;
@@ -79,12 +81,12 @@ export default function NewAbrechnungProcessPage() {
       setRetryImport(failed ? { id: data.import_id, mode } : null);
       setStats({ successful, duplicates: data.duplicates, failed, failures: data.failures, total: data.attempted });
       if (failed > 0) {
-        toast.warning(`${MODE_LABELS[mode]}: ${successful} verarbeitet, ${failed} fehlgeschlagen`);
+        toast.warning(`${MODE_LABELS[mode]}: ${successful} übernommen, ${failed} nicht übernommen.`);
       } else {
-        toast.success(`${successful} gespeichert, ${data.duplicates} bereits vorhanden`);
+        toast.success(`${successful} übernommen, ${data.duplicates} bereits vorhanden.`);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Fehler beim Verarbeiten.");
+      toast.error(e instanceof Error ? e.message : "Die Datei konnte nicht verarbeitet werden. Bitte versuchen Sie es erneut.");
     } finally {
       setLoading(false);
       setModalMode(null);
@@ -98,9 +100,9 @@ export default function NewAbrechnungProcessPage() {
       const prepared = await prepareSgbxiInvoicesAPI(currentMonth);
       setCandidates(prepared.candidates);
       setLateBlockConflicts(prepared.late_block_conflicts ?? []);
-      toast.success(`${prepared.candidates.length} SGB-XI-Fälle für die Rechnung markiert`);
+      toast.success(`${prepared.candidates.length} SGB-XI-Fälle für die Rechnung markiert.`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Fehler beim Markieren der SGB-XI-Fälle.");
+      toast.error(e instanceof Error ? e.message : "Die SGB-XI-Fälle konnten nicht markiert werden.");
     } finally {
       setPreparingInvoices(false);
     }
@@ -111,29 +113,31 @@ export default function NewAbrechnungProcessPage() {
     try {
       const result = await issueAllSgbxiInvoicesAPI(currentMonth);
       if (result.failed) {
-        toast.warning(`${result.generated} erstellt, ${result.failed} fehlgeschlagen`);
+        toast.warning(`${result.generated} Rechnungen erstellt, ${result.failed} nicht.`);
       } else {
-        toast.success(`${result.generated} SGB-XI-Rechnungen erstellt`);
+        toast.success(`${result.generated} SGB-XI-Rechnungen erstellt.`);
         setCandidates([]);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Fehler beim Erstellen der SGB-XI-Rechnungen.");
+      toast.error(e instanceof Error ? e.message : "Die SGB-XI-Rechnungen konnten nicht erstellt werden.");
     } finally {
       setIssuing(false);
     }
   };
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <div className="mx-auto flex max-w-2xl flex-col gap-8">
+      <PageHeader
+        title="Abrechnung verarbeiten"
+        description="Schritt 2 von 2: Leistungen je Pflegekonto aus der Abrechnungsdatei übernehmen."
+        back={{ href: "/abrechnungen/neu/upload", label: "Zurück zum Hochladen" }}
+      />
       <Card>
-        <CardHeader>
-          <CardTitle>Abrechnung verarbeiten</CardTitle>
-        </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {(!currentFile || !currentMonth) && (
-            <Alert variant="destructive">
+            <Alert variant="warning">
               <AlertDescription>
-                Keine Datei/Monat gesetzt. Bitte zuerst eine PDF hochladen.
+                Es ist keine Datei oder kein Abrechnungsmonat gewählt. Bitte laden Sie zuerst die Abrechnungsdatei hoch.
               </AlertDescription>
             </Alert>
           )}
@@ -157,13 +161,13 @@ export default function NewAbrechnungProcessPage() {
             </Button>
           )}
           {stats && (
-            <div className="rounded-md border p-4 text-sm">
+            <div className="rounded-lg border border-border-default p-4 text-table" aria-live="polite">
               <p>
-                Erfolgreich: <span className="font-medium">{stats.successful}</span>
+                Übernommen: <span className="font-medium tabular-nums">{stats.successful}</span>
               </p>
-              <p>Bereits vorhanden: <span className="font-medium">{stats.duplicates}</span></p>
-              <p className={stats.failed > 0 ? "text-destructive" : undefined}>
-                Fehlgeschlagen: <span className="font-medium">{stats.failed}</span>
+              <p>Bereits vorhanden: <span className="font-medium tabular-nums">{stats.duplicates}</span></p>
+              <p className={stats.failed > 0 ? "text-danger-foreground" : undefined}>
+                Nicht übernommen: <span className="font-medium tabular-nums">{stats.failed}</span>
               </p>
               {stats.failed > 0 && <ImportFailureList failures={stats.failures} />}
             </div>
@@ -171,8 +175,8 @@ export default function NewAbrechnungProcessPage() {
 
           <section className="flex flex-col gap-3 border-t pt-5" aria-labelledby="sgbxi-invoice-title">
               <div>
-                <h2 id="sgbxi-invoice-title" className="font-medium">SGB-XI-Rechnungen erstellen</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <h2 id="sgbxi-invoice-title" className="text-title font-semibold text-text-primary">SGB-XI-Rechnungen erstellen</h2>
+                <p className="mt-1 text-body text-text-secondary">
                   Alle importierten SGB-XI-Fälle dieses Monats werden gemeinsam vorbereitet und erstellt. Entlastungsleistung wird ausschließlich nach einer bestätigten RZH-Korrektur im RZH-Abgleich einzeln abgerechnet.
                 </p>
               </div>
@@ -184,13 +188,13 @@ export default function NewAbrechnungProcessPage() {
                 disabled={loading || preparingInvoices || issuing || candidates === null || candidates.length === 0}
                 onClick={issueAllSgbxiInvoices}
               >
-                {issuing ? "Rechnungen werden erstellt…" : "Alle SGB-XI-Rechnungen generieren"}
+                {issuing ? "Rechnungen werden erstellt…" : "Alle SGB-XI-Rechnungen erstellen"}
               </Button>
               {candidates !== null && (
-                <p className="rounded-md border p-3 text-sm text-muted-foreground">
+                <p className="rounded-lg border border-border-default p-3 text-table text-text-secondary" aria-live="polite">
                   {candidates.length === 0
                     ? "Für diesen Monat liegen keine offenen SGB-XI-Rechnungen vor."
-                    : `${candidates.length} SGB-XI-Rechnungen sind markiert und können jetzt generiert werden.`}
+                    : `${candidates.length} SGB-XI-Rechnungen sind markiert und können jetzt erstellt werden.`}
                 </p>
               )}
               <LateBlockConflictList conflicts={lateBlockConflicts} />
@@ -201,7 +205,7 @@ export default function NewAbrechnungProcessPage() {
       <ProcessingModal
         open={loading}
         title={modalMode || "Verarbeitung"}
-        message={`${modalMode ?? ""} wird verarbeitet...`}
+        message={`${modalMode ?? ""} wird verarbeitet…`}
       />
     </div>
   );

@@ -12,7 +12,7 @@ export function LateBlockConflictList({ conflicts }: { conflicts: LateBlockConfl
 
   return (
     <Alert variant="warning">
-      <TriangleAlert aria-hidden="true" />
+      <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
       <AlertTitle>Nachgereichte Leistungen – bitte manuell prüfen</AlertTitle>
       <AlertDescription>
         <p>
@@ -22,13 +22,13 @@ export function LateBlockConflictList({ conflicts }: { conflicts: LateBlockConfl
         </p>
         <ul className="mt-2 flex flex-col gap-2" aria-label="Zurückgehaltene Leistungen">
           {conflicts.map((conflict) => (
-            <li key={conflict.care_event_id} className="rounded-md border border-amber/20 bg-card p-3 text-foreground">
+            <li key={conflict.care_event_id} className="rounded-md border border-amber/30 bg-surface p-3 text-text-primary">
               <p className="font-medium">{conflict.patient_name}</p>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-table text-text-secondary tabular-nums">
                 Leistungsmonat {formatMonth(conflict.service_month)} · {conflict.period_start_date} –{" "}
                 {conflict.period_end_date} · {euro(conflict.sum_total)}
               </p>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-table text-text-secondary tabular-nums">
                 {conflict.existing_invoice_numbers.length > 0
                   ? `Bestehende Rechnung: ${conflict.existing_invoice_numbers.join(", ")}`
                   : "Bestehende Abrechnung ohne Rechnungsnummer"}

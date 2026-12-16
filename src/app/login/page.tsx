@@ -4,7 +4,7 @@ import { useState, FormEvent, useEffect } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -39,22 +39,20 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-1 items-center justify-center bg-app-radial p-4">
-      <div className="flex w-full max-w-sm flex-col gap-6">
-        <div className="overflow-hidden rounded-2xl border border-border-default bg-surface shadow-xs">
-          <Image
-            src="/brand/top-bar.png"
-            alt="Pflegedienst Jung"
-            width={2172}
-            height={348}
-            priority
-            className="h-auto w-full"
-          />
-        </div>
+    <main className="flex min-h-screen flex-1 items-center justify-center bg-app-radial p-4">
+      <div className="flex w-full max-w-sm flex-col items-center gap-8">
+        <Image
+          src="/brand/logo.png"
+          alt="Pflegedienst Jung – Häusliche Senioren- und Krankenpflege"
+          width={240}
+          height={92}
+          priority
+          className="h-auto w-[240px]"
+        />
 
         <Card className="w-full">
           <CardHeader>
-            <CardTitle className="text-center text-xl">Pflegedienst Jung</CardTitle>
+            <h1 className="text-center font-heading text-section font-semibold text-text-primary">Anmelden</h1>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -79,7 +77,7 @@ export default function LoginPage() {
                 />
               </div>
               {error && (
-                <Alert variant="destructive">
+                <Alert variant="destructive" role="alert">
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
@@ -90,6 +88,6 @@ export default function LoginPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

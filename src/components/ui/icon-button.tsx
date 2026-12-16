@@ -23,7 +23,7 @@ function IconButton({
             variant={variant}
             size={size}
             aria-label={label}
-            className={cn("rounded-lg", className)}
+            className={cn("rounded-md", className)}
             {...props}
           />
         }

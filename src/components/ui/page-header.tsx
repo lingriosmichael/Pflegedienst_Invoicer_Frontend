@@ -1,35 +1,52 @@
 import * as React from "react"
+import Link from "next/link"
+import { ChevronLeft } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { buttonVariants } from "@/components/ui/button"
 
+/**
+ * One page header for every page (components.md §1).
+ * `title` equals the nav label; `actions` holds at most one primary button,
+ * ordered least to most important (primary last).
+ */
 function PageHeader({
   title,
   description,
   actions,
+  back,
   className,
 }: {
   title: React.ReactNode
   description?: React.ReactNode
   actions?: React.ReactNode
+  back?: { href: string; label: string }
   className?: string
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between",
-        className
+    <header data-slot="page-header" className={cn("flex flex-col gap-2", className)}>
+      {back && (
+        <Link
+          href={back.href}
+          className={cn(buttonVariants({ variant: "link", size: "sm" }), "h-auto w-fit gap-1 px-0 text-label")}
+        >
+          <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          {back.label}
+        </Link>
       )}
-    >
-      <div className="flex flex-col gap-1.5">
-        <h1 className="font-heading text-2xl leading-tight font-bold text-foreground sm:text-[28px]">
-          {title}
-        </h1>
-        {description && (
-          <p className="text-sm text-text-secondary">{description}</p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="font-heading text-2xl font-semibold text-text-primary sm:text-page">{title}</h1>
+          {description && <p className="max-w-prose text-body text-text-secondary">{description}</p>}
+        </div>
+        {actions && (
+          // Below sm the row is reversed so the primary action (last) comes first.
+          <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-2 sm:flex-row sm:flex-nowrap">
+            {actions}
+          </div>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+    </header>
   )
 }
 

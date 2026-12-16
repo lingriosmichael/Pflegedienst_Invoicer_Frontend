@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { BillingDetail, updateBillingStatusAPI } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { StatusBadge, billingStatus } from "@/components/ui/status-badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -20,25 +20,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { eventTypeLabel, formatDate, formatEuro, formatPeriod } from "@/lib/format";
 import { ExpandedRow } from "./expanded-row";
 
 const STATUS_ORDER = ["", "invoice_needed", "sent", "paid"];
-const STATUS_LABELS: Record<string, string> = {
-  "": "-",
-  invoice_needed: "Offen",
-  covered_insurance: "Vollständig gedeckt",
-  not_needed: "Nicht erforderlich",
-  sent: "Versendet",
-  paid: "Bezahlt",
-};
-const STATUS_TONES: Record<string, StatusTone> = {
-  "": "neutral",
-  invoice_needed: "warning",
-  covered_insurance: "success",
-  not_needed: "neutral",
-  sent: "info",
-  paid: "success",
-};
+const FINAL_STATUSES = ["paid", "covered_insurance", "not_needed"];
 
 function getNextStatus(status: string): string | null {
   if (["paid", "covered_insurance", "not_needed"].includes(status)) return null;
@@ -46,18 +32,6 @@ function getNextStatus(status: string): string | null {
   return idx === -1 ? "invoice_needed" : STATUS_ORDER[idx + 1];
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "-";
-  if (/^\d{2}\.\d{2}\.\d{2,4}$/.test(value)) return value;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
-}
-
-function formatPeriod(start: string, end: string): string {
-  if (!start && !end) return "-";
-  return `${start} - ${end}`;
-}
 
 export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingDetail; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
@@ -72,12 +46,15 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
       onSaved();
     },
     onError: (e) => {
-      toast.error(e instanceof Error ? e.message : "Fehler beim Status-Update");
+      toast.error(e instanceof Error ? e.message : "Der Status konnte nicht geändert werden.");
       setPendingStatus(null);
     },
   });
 
   const nextStatus = getNextStatus(status);
+  const isFinal = FINAL_STATUSES.includes(status);
+  const current = billingStatus(status, billingDetail.invoice_number);
+  const pending = pendingStatus ? billingStatus(pendingStatus, billingDetail.invoice_number) : null;
 
   let daysOutstanding: number | null = null;
   if (status === "sent" && billingDetail.date_invoice_sent) {
@@ -91,55 +68,71 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
   return (
     <>
       <TableRow
-        className="cursor-pointer"
+        className="cursor-pointer hover:bg-surface-hover aria-expanded:bg-surface-selected"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
       >
-        <TableCell className="w-8">
+        <TableCell className="w-8 pr-0 pl-5">
           <motion.span
             className="inline-flex"
             animate={{ rotate: open ? 180 : 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+            transition={{ duration: reduceMotion ? 0 : 0.15 }}
           >
-            <ChevronDown className="h-4 w-4 text-text-muted" />
+            <ChevronDown className="size-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
           </motion.span>
         </TableCell>
-        <TableCell>{formatPeriod(billingDetail.period_start_date, billingDetail.period_end_date)}</TableCell>
-        <TableCell>
-          <Badge variant="outline">{billingDetail.event_type}</Badge>
+        <TableCell className="px-3 font-medium text-text-primary tabular-nums">{formatPeriod(billingDetail.period_start_date, billingDetail.period_end_date, "-")}</TableCell>
+        <TableCell className="px-3">
+          <Badge variant="outline">{eventTypeLabel(billingDetail.event_type)}</Badge>
         </TableCell>
-        <TableCell>{billingDetail.invoice_number || "-"}</TableCell>
-        <TableCell>€{billingDetail.sum_total.toFixed(2)}</TableCell>
-        <TableCell>€{billingDetail.sum_covered.toFixed(2)}</TableCell>
-        <TableCell onClick={(e) => e.stopPropagation()}>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <StatusBadge
-                  tone={STATUS_TONES[status] ?? "neutral"}
-                  className={!(["paid", "covered_insurance", "not_needed"].includes(status)) ? "cursor-pointer" : "cursor-not-allowed opacity-70"}
-                  onClick={() => nextStatus && setPendingStatus(nextStatus)}
-                />
-              }
-            >
-              {STATUS_LABELS[status] ?? status}
-            </TooltipTrigger>
-            <TooltipContent>{["paid", "covered_insurance", "not_needed"].includes(status) ? "Status ist endgültig" : "Klicken um Status zu ändern"}</TooltipContent>
-          </Tooltip>
+        <TableCell className="px-3 tabular-nums">{billingDetail.invoice_number || "-"}</TableCell>
+        <TableCell className="px-3 text-right tabular-nums">{formatEuro(billingDetail.sum_total)}</TableCell>
+        <TableCell className="px-3 text-right tabular-nums">{formatEuro(billingDetail.sum_covered)}</TableCell>
+        <TableCell className="px-3" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center gap-1.5">
+            <Tooltip>
+              {isFinal ? (
+                // Final: no action, so no button and no fading (the tooltip says why).
+                <TooltipTrigger render={<StatusBadge tone={current.tone} className="cursor-default" />}>
+                  {current.label}
+                </TooltipTrigger>
+              ) : (
+                // A real button so the status change is reachable by keyboard; same handler as before.
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      onClick={() => nextStatus && setPendingStatus(nextStatus)}
+                    />
+                  }
+                >
+                  <StatusBadge tone={current.tone}>{current.label}</StatusBadge>
+                  <span className="sr-only"> – Status ändern</span>
+                </TooltipTrigger>
+              )}
+              <TooltipContent>{isFinal ? "Der Status ist endgültig." : "Klicken, um den Status zu ändern."}</TooltipContent>
+            </Tooltip>
+            {daysOutstanding !== null && (
+              // "Tage offen" sits next to "Versendet" (it only exists for sent invoices), so the
+              // table fits at 1440 px. Long-unpaid is amber, not red: red is for errors (brand-to-code §1.4).
+              <StatusBadge
+                tone={daysOutstanding > 15 ? "warning" : "neutral"}
+                className="tabular-nums"
+                title={`${daysOutstanding} ${daysOutstanding === 1 ? "Tag" : "Tage"} offen`}
+              >
+                {daysOutstanding} {daysOutstanding === 1 ? "Tag" : "Tage"}
+                <span className="sr-only"> offen</span>
+              </StatusBadge>
+            )}
+          </div>
         </TableCell>
-        <TableCell>{formatDate(billingDetail.date_invoice_created)}</TableCell>
-        <TableCell>{formatDate(billingDetail.date_invoice_sent)}</TableCell>
-        <TableCell>
-          {daysOutstanding !== null ? (
-            <StatusBadge tone={daysOutstanding > 15 ? "danger" : "neutral"}>{daysOutstanding} Tage</StatusBadge>
-          ) : (
-            "-"
-          )}
-        </TableCell>
+        <TableCell className="px-3 text-right tabular-nums">{formatDate(billingDetail.date_invoice_created, "-")}</TableCell>
+        <TableCell className="pr-5 pl-3 text-right tabular-nums">{formatDate(billingDetail.date_invoice_sent, "-")}</TableCell>
       </TableRow>
 
-      <TableRow className="border-0 hover:bg-transparent">
-        <TableCell colSpan={10} className="p-0">
+      <TableRow className="border-0">
+        <TableCell colSpan={9} className="h-auto p-0">
           <AnimatePresence initial={false}>
             {open && (
               <motion.div
@@ -147,8 +140,8 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeInOut" }}
-                className="overflow-hidden"
+                transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}
+                className="sticky left-0 w-[100cqw] overflow-hidden"
               >
                 <ExpandedRow billingDetail={billingDetail} onSaved={onSaved} />
               </motion.div>
@@ -162,8 +155,8 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
           <AlertDialogHeader>
             <AlertDialogTitle>Status ändern</AlertDialogTitle>
             <AlertDialogDescription>
-              Möchten Sie den Status von <strong>{STATUS_LABELS[status]}</strong> auf{" "}
-              <strong>{pendingStatus ? STATUS_LABELS[pendingStatus] : ""}</strong> ändern?
+              Möchten Sie den Status von <strong>{current.label}</strong> auf{" "}
+              <strong>{pending?.label ?? ""}</strong> ändern?
               <br />
               Diese Änderung kann nicht rückgängig gemacht werden.
             </AlertDialogDescription>

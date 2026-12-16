@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { Plus, TriangleAlert, Users } from "lucide-react";
+import { toast } from "@/lib/toast";
+import { Plus, Search, TriangleAlert, Users } from "lucide-react";
 import { listPatientsAPI, createPatientAPI, updatePatientAPI, deletePatientAPI, Patient } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -62,33 +62,33 @@ export default function PatientsPage() {
   const createMutation = useMutation({
     mutationFn: (patient: Partial<Patient>) => createPatientAPI(patient),
     onSuccess: () => {
-      toast.success("Patient erstellt");
+      toast.success("Patient angelegt.");
       setFormOpen(false);
       invalidate();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Fehler beim Erstellen"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Der Patient konnte nicht angelegt werden."),
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, patient }: { id: string | number; patient: Partial<Patient> }) =>
       updatePatientAPI(id, patient),
     onSuccess: () => {
-      toast.success("Patient aktualisiert");
+      toast.success("Patient gespeichert.");
       setFormOpen(false);
       setEditingPatient(null);
       invalidate();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Fehler beim Speichern"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden."),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string | number) => deletePatientAPI(id),
     onSuccess: () => {
-      toast.success("Patient gelöscht");
+      toast.success("Patient gelöscht.");
       setDeleteTarget(null);
       invalidate();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Fehler beim Löschen"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Der Patient konnte nicht gelöscht werden."),
   });
 
   const filtered = useMemo(() => {
@@ -101,7 +101,7 @@ export default function PatientsPage() {
       updateMutation.mutate({ id: editingPatient.id, patient: values });
     } else {
       if (!values.name || !values.insurance_number) {
-        toast.error("Bitte Name und Versicherungsnummer eingeben");
+        toast.error("Bitte geben Sie Name und Versicherungsnummer ein.");
         return;
       }
       createMutation.mutate(values);
@@ -109,36 +109,37 @@ export default function PatientsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <PageHeader
-        title="Patientenverwaltung"
+        title="Patienten"
+        description="Stammdaten der Patienten anlegen, ansehen und bearbeiten."
         actions={
           <Button
-            variant="gradient-purple"
             onClick={() => {
               setEditingPatient(null);
               setFormOpen(true);
             }}
           >
-            <Plus className="h-4 w-4" />
+            <Plus strokeWidth={1.75} aria-hidden="true" />
             Neuer Patient
           </Button>
         }
       />
 
+      <div className="flex flex-col gap-4">
       <PatientFilters search={search} onSearchChange={setSearch} />
 
       {error && (
         <Alert variant="destructive">
-          <TriangleAlert />
-          <AlertTitle>Fehler beim Laden</AlertTitle>
+          <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+          <AlertTitle>Patienten konnten nicht geladen werden.</AlertTitle>
           <AlertDescription>Die Patientenliste konnte nicht geladen werden. Bitte versuchen Sie es erneut.</AlertDescription>
         </Alert>
       )}
 
       {isLoading ? (
         <Card>
-          <CardContent className="flex flex-col gap-3">
+          <CardContent className="flex flex-col gap-2" role="status" aria-label="Patienten werden geladen">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-10 w-full" />
             ))}
@@ -147,31 +148,17 @@ export default function PatientsPage() {
       ) : data && data.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="Keine Patienten vorhanden"
-          description="Starten Sie mit dem Anlegen eines neuen Patienten."
-          actions={
-            <Button
-              onClick={() => {
-                setEditingPatient(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              Neuer Patient
-            </Button>
-          }
+          title="Noch keine Patienten angelegt."
+          description="Legen Sie den ersten Patienten mit „Neuer Patient“ an."
         />
       ) : filtered.length === 0 ? (
         <EmptyState
-          icon={Users}
-          title="Keine Patienten gefunden"
-          description="Passen Sie Ihre Suche oder Filter an, um Ergebnisse zu sehen."
-          actions={
-            <Button
-              variant="outline"
-              onClick={() => setSearch("")}
-            >
-              Filter zurücksetzen
+          icon={Search}
+          title="Keine Patienten gefunden."
+          description="Versuchen Sie einen anderen Suchbegriff."
+          action={
+            <Button variant="outline" onClick={() => setSearch("")}>
+              Suche zurücksetzen
             </Button>
           }
         />
@@ -190,6 +177,7 @@ export default function PatientsPage() {
           </CardContent>
         </Card>
       )}
+      </div>
 
       <PatientFormDialog
         open={formOpen}
@@ -221,7 +209,7 @@ export default function PatientsPage() {
             <AlertDialogCancel>Abbrechen</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="border-red bg-red text-white hover:bg-red/90"
             >
               Löschen
             </AlertDialogAction>

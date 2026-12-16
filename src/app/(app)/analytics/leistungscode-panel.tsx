@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { getSgbxiLeistungscodesAPI, LeistungscodeRow } from "@/lib/api";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -34,7 +34,7 @@ function LeistungscodeTable({ rows, emptyMessage }: { rows: LeistungscodeRow[]; 
       <TableBody>
         {rows.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={3} className="text-center text-muted-foreground">
+            <TableCell colSpan={3} className="text-center text-text-secondary">
               {emptyMessage}
             </TableCell>
           </TableRow>
@@ -43,18 +43,18 @@ function LeistungscodeTable({ rows, emptyMessage }: { rows: LeistungscodeRow[]; 
             <TableRow key={row.service_code}>
               <TableCell className="font-medium">{row.service_code}</TableCell>
               <TableCell className="whitespace-normal">{row.service_description || "—"}</TableCell>
-              <TableCell className="text-right">{row.quantity.toLocaleString("de-DE")}</TableCell>
+              <TableCell className="text-right tabular-nums">{row.quantity.toLocaleString("de-DE")}</TableCell>
             </TableRow>
           ))
         )}
       </TableBody>
       {rows.length > 0 && (
         <TableFooter>
-          <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={2} className="font-semibold text-foreground">
+          <TableRow>
+            <TableCell colSpan={2} className="font-semibold text-text-primary">
               Gesamt
             </TableCell>
-            <TableCell className="text-right font-semibold text-foreground">
+            <TableCell className="text-right font-semibold text-text-primary tabular-nums">
               {total.toLocaleString("de-DE")}
             </TableCell>
           </TableRow>
@@ -71,28 +71,24 @@ export function LeistungscodePanel() {
   });
 
   const years = useMemo(() => Object.keys(data || {}).sort().reverse(), [data]);
-  const [selectedYear, setSelectedYear] = useState<string | null>(null);
+  // Until the user picks a year, show the latest one. Derived during render
+  // instead of copied into state by an effect (react-hooks/set-state-in-effect).
+  const [pickedYear, setPickedYear] = useState<string | null>(null);
+  const selectedYear = pickedYear ?? years[0] ?? null;
   const [selectedMonth, setSelectedMonth] = useState<string>("total");
-
-  useEffect(() => {
-    if (!selectedYear && years.length > 0) {
-      setSelectedYear(years[0]);
-    }
-  }, [years, selectedYear]);
 
   if (isLoading) {
     return (
-      <div className="flex justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center gap-2 py-8 text-table text-text-secondary" role="status">
+        <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Wird geladen…
       </div>
     );
   }
 
   if (!data || years.length === 0) {
     return (
-      <Alert>
-        <AlertDescription>Keine SGB XI-Abrechnungsdaten verfügbar</AlertDescription>
-      </Alert>
+      <EmptyState title="Noch keine SGB-XI-Abrechnungsdaten vorhanden." />
     );
   }
 
@@ -104,7 +100,7 @@ export function LeistungscodePanel() {
         years={years}
         selected={selectedYear}
         onSelect={(year) => {
-          setSelectedYear(year);
+          setPickedYear(year);
           setSelectedMonth("total");
         }}
       />
@@ -123,10 +119,10 @@ export function LeistungscodePanel() {
           </Tabs>
 
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-foreground">
+            <h3 className="mb-2 text-title font-semibold text-text-primary">
               {selectedMonth === "total"
-                ? `Abgerechnete SGB XI Punkte – Gesamt ${selectedYear}`
-                : `Abgerechnete SGB XI Punkte – ${yearData.months[selectedMonth]?.label} ${selectedYear}`}
+                ? `Abgerechnete SGB-XI-Leistungen – Gesamt ${selectedYear}`
+                : `Abgerechnete SGB-XI-Leistungen – ${yearData.months[selectedMonth]?.label} ${selectedYear}`}
             </h3>
             <LeistungscodeTable
               rows={selectedMonth === "total" ? yearData.total : yearData.months[selectedMonth]?.rows || []}

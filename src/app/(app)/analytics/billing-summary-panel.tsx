@@ -6,9 +6,11 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { Loader2 } from "lucide-react";
 import { getBillingSummaryAPI } from "@/lib/api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { YearChips, getYearsFromData, filterDataByYear } from "./year-chips";
 import { AnalyticsTooltip } from "./analytics-tooltip";
-import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
+import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE, CHART_TEXT } from "./chart-theme";
 
 export function BillingSummaryPanel() {
   const [selectedYear, setSelectedYear] = useState<string | null>(null);
@@ -24,8 +26,9 @@ export function BillingSummaryPanel() {
 
   if (isLoading) {
     return (
-      <div className="flex justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center gap-2 py-8 text-table text-text-secondary" role="status">
+        <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Wird geladen…
       </div>
     );
   }
@@ -33,11 +36,11 @@ export function BillingSummaryPanel() {
   if (isError) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>
-          Abrechnungsdaten konnten nicht geladen werden. Bitte prüfen Sie die Verbindung zum Server.
-          <button type="button" className="mt-2 underline" onClick={() => void refetch()}>
+        <AlertDescription className="flex flex-col items-start gap-3">
+          Die Abrechnungsdaten konnten nicht geladen werden. Bitte prüfen Sie die Verbindung zum Server.
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
             Erneut versuchen
-          </button>
+          </Button>
         </AlertDescription>
       </Alert>
     );
@@ -45,9 +48,7 @@ export function BillingSummaryPanel() {
 
   if (!data || data.length === 0) {
     return (
-      <Alert>
-        <AlertDescription>Keine Abrechnungsdaten verfügbar</AlertDescription>
-      </Alert>
+      <EmptyState title="Noch keine Abrechnungsdaten vorhanden." />
     );
   }
 
@@ -56,7 +57,7 @@ export function BillingSummaryPanel() {
       <YearChips years={years} selected={effectiveYear} onSelect={setSelectedYear} />
 
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-foreground">
+        <h3 className="mb-2 text-title font-semibold text-text-primary">
           Gesamtbetrag (€) – Aufgeschlüsselt nach Leistungsart
         </h3>
         <ResponsiveContainer width="100%" height={480}>
@@ -81,21 +82,21 @@ export function BillingSummaryPanel() {
                 value: "Betrag (€)",
                 angle: -90,
                 position: "insideLeft",
-                fill: "#667572",
+                fill: CHART_TEXT,
                 fontSize: 12,
               }}
             />
             <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
-            <Legend wrapperStyle={{ paddingBottom: 16, color: "#667572", fontSize: 12 }} verticalAlign="top" height={36} />
-            <Bar dataKey="SGBXI" stackId="a" fill={CHART_COLORS.blue} name="SGB XI" />
-            <Bar dataKey="SGB V" stackId="a" fill={CHART_COLORS.green} name="SGB V" />
-            <Bar dataKey="Verhinderungspflege" stackId="a" fill={CHART_COLORS.purple} name="Verhinderungspflege" />
-            <Bar dataKey="Beratungsbesuche" stackId="a" fill={CHART_COLORS.red} name="Beratungsbesuche" />
+            <Legend wrapperStyle={{ paddingBottom: 16, color: CHART_TEXT, fontSize: 12 }} verticalAlign="top" height={36} />
+            <Bar dataKey="SGBXI" stackId="a" fill={CHART_COLORS.sgbxi} name="SGB XI" />
+            <Bar dataKey="SGB V" stackId="a" fill={CHART_COLORS.sgbv} name="SGB V" />
+            <Bar dataKey="Verhinderungspflege" stackId="a" fill={CHART_COLORS.verhinderungspflege} name="Verhinderungspflege" />
+            <Bar dataKey="Beratungsbesuche" stackId="a" fill={CHART_COLORS.beratungsbesuche} name="Beratungsbesuche" />
             <Bar
               dataKey="Entleistung"
               stackId="a"
-              fill={CHART_COLORS.orange}
-              name="Entleistung"
+              fill={CHART_COLORS.entlastung}
+              name="Entlastungsleistung"
               radius={[6, 6, 0, 0]}
             />
           </BarChart>

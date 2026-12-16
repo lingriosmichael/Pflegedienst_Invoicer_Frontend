@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Loader2, Save, FileText, Eye, Trash2 } from "lucide-react";
 import {
   BillingDetail,
@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+const euro = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 
 export function ExpandedRow({
   billingDetail,
@@ -68,11 +70,11 @@ export function ExpandedRow({
   const saveMutation = useMutation({
     mutationFn: () => updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, sumCovered),
     onSuccess: () => {
-      toast.success("Änderungen gespeichert");
+      toast.success("Änderungen gespeichert.");
       queryClient.invalidateQueries({ queryKey: ["billing-detail-services", billingDetail.billing_detail_id] });
       onSaved();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Fehler beim Speichern"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden."),
   });
 
   const generateMutation = useMutation({
@@ -81,15 +83,15 @@ export function ExpandedRow({
       return regenerateBillingPdfAPI(billingDetail.billing_detail_id);
     },
     onSuccess: () => {
-      toast.success("PDF erfolgreich generiert");
+      toast.success("PDF erstellt.");
       onSaved();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Fehler bei der PDF-Generierung"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht erstellt werden."),
   });
 
   const viewMutation = useMutation({
     mutationFn: () => viewBillingPdfAPI(billingDetail.billing_detail_id),
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Fehler beim Öffnen"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht geöffnet werden."),
   });
 
   const updateService = (index: number, patch: Partial<ServiceItem>) => {
@@ -111,31 +113,32 @@ export function ExpandedRow({
 
   if (isLoading) {
     return (
-      <div className="flex justify-center py-4">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center gap-2 bg-surface-subtle py-5 text-table text-text-secondary" role="status">
+        <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Leistungen werden geladen…
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4 border-t border-border bg-surface-elevated/60 px-4 py-4 sm:px-5">
-      <p className="text-sm font-semibold text-foreground">Services ({services.length})</p>
+    <div className="flex flex-col gap-4 border-t border-border bg-surface-subtle p-5">
+      <p className="text-title font-semibold text-text-primary">Leistungen ({services.length})</p>
 
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Beschreibung</TableHead>
             <TableHead>Menge</TableHead>
-            <TableHead>Einzelpreis</TableHead>
-            <TableHead>Gesamt</TableHead>
+            <TableHead className="text-right">Einzelpreis</TableHead>
+            <TableHead className="text-right">Gesamt</TableHead>
             <TableHead className="text-right">Aktion</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {services.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={5} className="text-center text-muted-foreground">
-                Keine Services vorhanden
+              <TableCell colSpan={5} className="text-center text-text-secondary">
+                Keine Leistungen vorhanden.
               </TableCell>
             </TableRow>
           ) : (
@@ -160,11 +163,11 @@ export function ExpandedRow({
                     className="h-8 w-24"
                   />
                 </TableCell>
-                <TableCell>€{service.unit_price.toFixed(2)}</TableCell>
-                <TableCell>€{service.line_total.toFixed(2)}</TableCell>
+                <TableCell className="text-right tabular-nums">{euro.format(service.unit_price)}</TableCell>
+                <TableCell className="text-right tabular-nums">{euro.format(service.line_total)}</TableCell>
                 <TableCell className="text-right">
-                  <Button size="icon-sm" variant="ghost" onClick={() => removeService(index)} disabled={readOnly} title="Löschen">
-                    <Trash2 className="h-4 w-4" />
+                  <Button size="icon" variant="ghost" onClick={() => removeService(index)} disabled={readOnly} aria-label="Leistung entfernen" title="Leistung entfernen">
+                    <Trash2 className="size-4" strokeWidth={1.75} aria-hidden="true" />
                   </Button>
                 </TableCell>
               </TableRow>
@@ -192,36 +195,35 @@ export function ExpandedRow({
               className="h-8 w-32"
             />
           </div>
-          <p className="text-sm font-medium text-foreground">Leistungssumme: €{newTotal.toFixed(2)}</p>
+          <p className="text-table font-medium text-text-primary tabular-nums">Leistungssumme: {euro.format(newTotal)}</p>
           {isSgbXI && (
-            <p className="text-sm text-muted-foreground">Investitionskosten (6%): €{investment.toFixed(2)}</p>
+            <p className="text-table text-text-secondary tabular-nums">Investitionskosten (6 %): {euro.format(investment)}</p>
           )}
-          <p className="text-sm font-semibold text-foreground">Privat offen: €{amountOwed.toFixed(2)}</p>
+          <p className="text-table font-semibold text-text-primary tabular-nums">Privatanteil: {euro.format(amountOwed)}</p>
         </div>
-        {sumCoveredError && <p className="text-sm text-destructive">{sumCoveredError}</p>}
+        {sumCoveredError && <p className="text-table text-danger-foreground">{sumCoveredError}</p>}
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="gradient-orange" onClick={() => saveMutation.mutate()} disabled={busy || readOnly || !canSubmit}>
-          {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-          Speichern
-        </Button>
-        <Button size="sm" variant="secondary" onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
-          {generateMutation.isPending ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <FileText className="mr-2 h-4 w-4" />
-          )}
-          Generieren
-        </Button>
         <Button
-          size="sm"
           variant="outline"
           onClick={() => viewMutation.mutate()}
           disabled={busy || viewMutation.isPending || !billingDetail.invoice_number}
         >
-          {viewMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
+          {viewMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Eye strokeWidth={1.75} aria-hidden="true" />}
           PDF herunterladen
+        </Button>
+        <Button variant="outline" onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
+          {generateMutation.isPending ? (
+            <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          ) : (
+            <FileText strokeWidth={1.75} aria-hidden="true" />
+          )}
+          PDF erstellen
+        </Button>
+        <Button onClick={() => saveMutation.mutate()} disabled={busy || readOnly || !canSubmit}>
+          {saveMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Save strokeWidth={1.75} aria-hidden="true" />}
+          Speichern
         </Button>
       </div>
     </div>

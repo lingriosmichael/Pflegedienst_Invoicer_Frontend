@@ -1,21 +1,21 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Users, BarChart3, History, ReceiptText } from "lucide-react";
+import { Upload, Users, ChartNoAxesColumnIncreasing, History, ReceiptText } from "lucide-react";
 
 import { listPatientsAPI, listPreviousImportsAPI, getBillingPatientsAPI } from "@/lib/api";
-import { DashboardCard, type DashboardAccent } from "./dashboard-card";
+import { DashboardCard } from "./dashboard-card";
+
+const countFormat = new Intl.NumberFormat("de-DE");
 
 interface Item {
   href: string;
-  icon: typeof FileText;
+  icon: typeof Upload;
   title: string;
   description: string;
-  accent: DashboardAccent;
   span: string;
   stat?: string;
 }
-
 export function DashboardGrid() {
   const patientsQuery = useQuery({
     queryKey: ["patients"],
@@ -35,51 +35,49 @@ export function DashboardGrid() {
   const items: Item[] = [
     {
       href: "/abrechnungen",
-      icon: FileText,
-      title: "Privatrechnungen",
-      description: "PDF-Abrechnung hochladen und Privatrechnungen erstellen",
-      accent: "coral",
+      icon: Upload,
+      title: "Import",
+      description: "Abrechnungsdatei hochladen und Leistungen übernehmen",
       span: "lg:col-span-2",
-      stat: openPending !== undefined ? `${openPending} offen` : undefined,
     },
     {
       href: "/patients",
       icon: Users,
       title: "Patienten",
       description: "Patientendaten hinzufügen und bearbeiten",
-      accent: "primary",
       span: "lg:col-span-2",
-      stat: patientsQuery.data ? `${patientsQuery.data.length}` : undefined,
+      stat: patientsQuery.data ? countFormat.format(patientsQuery.data.length) : undefined,
     },
     {
       href: "/analytics",
-      icon: BarChart3,
-      title: "Analytics",
-      description: "Daten-Analyse und Reports",
-      accent: "blue",
+      icon: ChartNoAxesColumnIncreasing,
+      title: "Auswertungen",
+      description: "Abrechnungen nach Monat, Leistung und Patient",
       span: "lg:col-span-2",
     },
     {
       href: "/previous-imports",
       icon: History,
-      title: "Zuvor importierte Dateien",
+      title: "Importierte Dateien",
       description: "Bereits importierte Abrechnungsdateien erneut importieren",
-      accent: "green",
       span: "lg:col-span-3",
-      stat: importsQuery.data ? `${importsQuery.data.length} Dateien` : undefined,
+      stat: importsQuery.data
+        ? `${countFormat.format(importsQuery.data.length)} ${importsQuery.data.length === 1 ? "Datei" : "Dateien"}`
+        : undefined,
     },
     {
       href: "/rechnungsverwaltung",
       icon: ReceiptText,
       title: "Rechnungsverwaltung",
-      description: "Rechnungsdetails bearbeiten und PDFs generieren",
-      accent: "amber",
+      description: "Rechnungsdetails bearbeiten und PDFs erstellen",
       span: "lg:col-span-3",
+      // Pending private invoices belong here, not on "Import" (they are invoices, not files).
+      stat: openPending !== undefined ? `${countFormat.format(openPending)} offen` : undefined,
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-6">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
       {items.map((item) => (
         <DashboardCard key={item.href} {...item} className={item.span} />
       ))}

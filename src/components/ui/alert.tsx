@@ -3,19 +3,21 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
+// Status text uses the *-foreground tokens (AA on the soft tints); the brand
+// status hex stays on the border and the icon only (brand-to-code §1.3).
 const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-xl border px-3.5 py-3 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  "group/alert relative grid w-full gap-0.5 rounded-lg border px-4 py-3 text-left text-body has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-3 *:[svg]:row-span-2 *:[svg]:translate-y-1 *:[svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "border-border-default bg-card text-card-foreground",
+        default: "border-border-default bg-card text-card-foreground *:[svg]:text-text-secondary",
         destructive:
-          "border-red/20 bg-red-soft text-red *:data-[slot=alert-description]:text-red/90 *:[svg]:text-current",
+          "border-red/25 bg-red-soft text-danger-foreground *:data-[slot=alert-description]:text-danger-foreground *:[svg]:text-red",
         success:
-          "border-green/20 bg-green-soft text-green *:data-[slot=alert-description]:text-green/90 *:[svg]:text-current",
+          "border-green/25 bg-green-soft text-success-foreground *:data-[slot=alert-description]:text-success-foreground *:[svg]:text-green",
         warning:
-          "border-amber/20 bg-amber-soft text-amber *:data-[slot=alert-description]:text-amber/90 *:[svg]:text-current",
-        info: "border-primary-border bg-primary-soft text-primary *:data-[slot=alert-description]:text-primary/90 *:[svg]:text-current",
+          "border-amber/30 bg-amber-soft text-warning-foreground *:data-[slot=alert-description]:text-warning-foreground *:[svg]:text-amber",
+        info: "border-primary-border bg-primary-soft text-primary *:data-[slot=alert-description]:text-primary *:[svg]:text-primary",
       },
     },
     defaultVariants: {
@@ -24,6 +26,10 @@ const alertVariants = cva(
   }
 )
 
+/**
+ * Static content gets no role. Pass `role="alert"` only for an error that
+ * appears after a user action (components.md §7).
+ */
 function Alert({
   className,
   variant,
@@ -32,7 +38,6 @@ function Alert({
   return (
     <div
       data-slot="alert"
-      role="alert"
       className={cn(alertVariants({ variant }), className)}
       {...props}
     />
@@ -44,7 +49,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="alert-title"
       className={cn(
-        "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
+        "text-title font-semibold group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3",
         className
       )}
       {...props}
@@ -60,7 +65,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
+        "text-body text-pretty text-text-secondary group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-4",
         className
       )}
       {...props}

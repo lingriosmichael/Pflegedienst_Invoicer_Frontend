@@ -19,9 +19,9 @@ export function PatientsPagination<T>({ table }: { table: Table<T> }) {
         onClick={() => table.previousPage()}
         disabled={!table.getCanPreviousPage()}
         aria-label="Vorherige Seite"
-        className="flex size-8 items-center justify-center rounded-lg border border-border text-text-secondary hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+        className="flex size-10 items-center justify-center rounded-md border border-border text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       >
-        <ChevronLeft className="size-4" />
+        <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </button>
       {pages.map((p) => (
         <button
@@ -29,10 +29,11 @@ export function PatientsPagination<T>({ table }: { table: Table<T> }) {
           type="button"
           onClick={() => table.setPageIndex(p)}
           aria-current={p === current ? "page" : undefined}
+          aria-label={`Seite ${p + 1}`}
           className={cn(
-            "flex size-8 items-center justify-center rounded-lg text-sm font-medium transition-colors",
+            "flex size-10 items-center justify-center rounded-md text-table font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
             p === current
-              ? "border border-primary bg-primary text-white"
+              ? "border border-primary bg-primary text-primary-foreground"
               : "border border-border text-text-secondary hover:bg-surface-hover hover:text-foreground"
           )}
         >
@@ -44,9 +45,9 @@ export function PatientsPagination<T>({ table }: { table: Table<T> }) {
         onClick={() => table.nextPage()}
         disabled={!table.getCanNextPage()}
         aria-label="Nächste Seite"
-        className="flex size-8 items-center justify-center rounded-lg border border-border text-text-secondary hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+        className="flex size-10 items-center justify-center rounded-md border border-border text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       >
-        <ChevronRight className="size-4" />
+        <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </button>
     </div>
   );

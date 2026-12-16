@@ -24,8 +24,8 @@ export function DomainTabContent({
   domain,
   patients,
   emptyOverviewMessage,
-  noPatientMessage = "Wählen Sie einen Patienten aus, um Rechnungsstatistiken anzuzeigen",
-  noDataMessage = "Keine Daten für diesen Patienten",
+  noPatientMessage = "Wählen Sie einen Patienten, um seine Abrechnungen zu sehen.",
+  noDataMessage = "Für diesen Patienten liegen keine Daten vor.",
   countLabel,
   showRunningTotal,
   isSgbxi,
@@ -42,10 +42,10 @@ export function DomainTabContent({
   const effectiveYear = selectedYear ?? years[0] ?? null;
 
   return (
-    <div className="flex min-h-[500px]">
-      <div className="min-w-[140px] border-r pr-2">
+    <div className="flex min-h-[500px] flex-col gap-4 md:flex-row md:gap-0">
+      <div className="md:min-w-[160px] md:border-r md:pr-2">
         <Tabs value={subTab} onValueChange={setSubTab} orientation="vertical">
-          <TabsList className="flex h-auto flex-col items-stretch bg-transparent p-0">
+          <TabsList className="flex h-auto flex-row items-stretch bg-transparent p-0 md:flex-col" aria-label="Ansicht wählen">
             <TabsTrigger value="overview" className="justify-start">
               Übersicht
             </TabsTrigger>
@@ -55,7 +55,7 @@ export function DomainTabContent({
           </TabsList>
         </Tabs>
       </div>
-      <div className="flex-1 pl-6">
+      <div className="min-w-0 flex-1 md:pl-6">
         {subTab === "overview" ? (
           <OverviewPanel
             domain={domain}

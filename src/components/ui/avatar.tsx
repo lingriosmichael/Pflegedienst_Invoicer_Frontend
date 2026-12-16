@@ -19,7 +19,7 @@ function Avatar({
       data-slot="avatar"
       aria-hidden="true"
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary",
+        "flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-caption font-semibold text-primary",
         className
       )}
     >

@@ -18,8 +18,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   if (status !== "authenticated") {
     return (
-      <div className="flex min-h-screen flex-1 items-center justify-center bg-app-radial">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div
+        className="flex min-h-screen flex-1 items-center justify-center gap-2 bg-app-radial text-table text-text-secondary"
+        role="status"
+      >
+        <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Wird geladen…
       </div>
     );
   }
