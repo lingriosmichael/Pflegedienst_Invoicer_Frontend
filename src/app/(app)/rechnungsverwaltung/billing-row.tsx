@@ -129,7 +129,7 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
       </TableRow>
 
       <TableRow className="border-0">
-        <TableCell colSpan={10} className="p-0">
+        <TableCell colSpan={10} className="h-auto p-0">
           <AnimatePresence initial={false}>
             {open && (
               <motion.div
@@ -138,7 +138,7 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
                 transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}
-                className="overflow-hidden"
+                className="sticky left-0 w-[100cqw] overflow-hidden"
               >
                 <ExpandedRow billingDetail={billingDetail} onSaved={onSaved} />
               </motion.div>

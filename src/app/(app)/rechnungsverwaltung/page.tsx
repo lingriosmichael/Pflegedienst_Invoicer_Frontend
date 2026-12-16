@@ -116,7 +116,9 @@ export default function RechnungsverwaltungPage() {
             ) : filtered.length === 0 ? (
               <EmptyState variant="inline" icon={ReceiptText} title="Keine Rechnungen gefunden." />
             ) : (
-              <Table>
+              // @container: the expanded row sizes itself to the visible width (100cqw),
+              // so its buttons stay in view when the table scrolls sideways.
+              <Table containerClassName="@container">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-8" />

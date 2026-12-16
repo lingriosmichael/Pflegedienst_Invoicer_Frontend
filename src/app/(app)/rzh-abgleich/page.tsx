@@ -125,7 +125,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
 
   return (
     <TableRow className="bg-surface-subtle">
-      <TableCell colSpan={colSpan} className="p-0">
+      <TableCell colSpan={colSpan} className="h-auto p-0">
         {detailQuery.isLoading ? (
           <div className="flex items-center gap-2 p-5 text-table text-text-secondary" role="status">
             <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Details werden geladen…
