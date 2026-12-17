@@ -26,7 +26,7 @@ const DEC_17 = new Date(2026, 11, 17)
 const params = (query: string) => new URLSearchParams(query)
 
 function totals(counts: Partial<Record<InvoiceStatusCode, number>>, amountCents: number, count?: number): InvoiceListTotals {
-  const codes: InvoiceStatusCode[] = ["draft", "issued", "issue_failed", "sent", "overdue", "paid", "covered_insurance", "not_needed", "awaiting_reconciliation", "no_status"]
+  const codes: InvoiceStatusCode[] = ["draft", "issued", "issue_failed", "sent", "overdue", "paid", "covered_insurance", "not_needed", "awaiting_reconciliation", "cancelled", "storno", "no_status"]
   const byStatus = Object.fromEntries(codes.map((code) => [code, { count: counts[code] ?? 0, amount_cents: 0 }])) as InvoiceListTotals["by_status"]
   const total = count ?? Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0)
   return { count: total, amount_cents: amountCents, by_status: byStatus }
@@ -159,7 +159,7 @@ test("a number search ignores the status and Art chips, so it always finds the r
 test("only a sent invoice (overdue included) can be marked paid", () => {
   assert.equal(canMarkPaid({ status: "sent", invoice_number: 900033 }), true)
   assert.equal(canMarkPaid({ status: "overdue", invoice_number: 900033 }), true)
-  for (const status of ["draft", "issued", "issue_failed", "paid", "covered_insurance", "not_needed", "awaiting_reconciliation", "no_status"] as const) {
+  for (const status of ["draft", "issued", "issue_failed", "paid", "covered_insurance", "not_needed", "awaiting_reconciliation", "cancelled", "storno", "no_status"] as const) {
     assert.equal(canMarkPaid({ status, invoice_number: status === "draft" ? null : 900033 }), false, status)
   }
   assert.equal(canMarkPaid({ status: "sent", invoice_number: null }), false)
@@ -215,4 +215,25 @@ test("a left-out row without a number is a draft only when that is the reason (f
   assert.equal(skipRowLabel({ invoice_number: 900033, reason: "already_sent" }), "Rechnung 900033")
   assert.equal(skipRowLabel({ invoice_number: null, reason: "draft" }), "Entwurf")
   assert.equal(skipRowLabel({ invoice_number: null, reason: "not_found" }), "Eintrag")
+})
+
+test("Storno: chips for Storniert and Stornorechnung, net total, no Versendet for either", () => {
+  const filters = parseInvoiceFilters(params("monat=112026&status=stornorechnung"), DEC_17)
+  assert.equal(filters.status, "stornorechnung")
+  assert.equal(invoiceApiParams(filters).get("status"), "storno")
+  assert.equal(invoiceApiParams(parseInvoiceFilters(params("monat=112026&status=storniert"), DEC_17)).get("status"), "cancelled")
+  const t = totals({ issued: 2, cancelled: 1, storno: 1 }, 40000)
+  assert.equal(chipCount(t, "storniert"), 1)
+  assert.equal(chipCount(t, "stornorechnung"), 1)
+  // The amount is the backend's net total: the Stornorechnung's negative amount is already in it.
+  assert.equal(
+    summaryLine({ scope: "November 2026", totals: t, statusFiltered: false }),
+    "November 2026 · 4 Rechnungen · 400,00\u00a0€ · 2 ausgestellt · 1 storniert · 1 Stornorechnung"
+  )
+  assert.equal(sendBlocker({ status: "cancelled", pdf_available: true }), "cancelled")
+  assert.equal(sendBlocker({ status: "storno", pdf_available: true }), "storno_document")
+  assert.equal(markSentMessage(1, ["cancelled", "storno_document"]), "1 Rechnung als versendet markiert, 2 nicht (storniert, Stornorechnung).")
+  // Locked: no new PDF and no issuing from the row.
+  assert.equal(rowPdfAction({ status: "cancelled", invoice_number: 4711, pdf_state: "current", locked: true }), null)
+  assert.equal(rowPdfAction({ status: "storno", invoice_number: 4791, pdf_state: "missing", locked: true }), null)
 })

@@ -15,6 +15,8 @@ export const STATUS_CHIPS = [
   { slug: "ueberfaellig", code: "overdue", label: "Überfällig" },
   { slug: "bezahlt", code: "paid", label: "Bezahlt" },
   { slug: "fehlgeschlagen", code: "issue_failed", label: "Ausstellung fehlgeschlagen" },
+  { slug: "storniert", code: "cancelled", label: "Storniert" },
+  { slug: "stornorechnung", code: "storno", label: "Stornorechnung" },
 ] as const satisfies readonly { slug: string; code: InvoiceStatusCode; label: string }[]
 
 export type StatusSlug = (typeof STATUS_CHIPS)[number]["slug"]
@@ -55,6 +57,8 @@ export function billingStatusOf(status: InvoiceStatusCode): string {
     case "sent":
     case "overdue":
       return "sent"
+    case "cancelled":
+      return "storniert"
     case "no_status":
       return ""
     default:
@@ -181,7 +185,8 @@ export function chipCount(totals: InvoiceListTotals | undefined, slug: StatusSlu
 
 /**
  * "November 2026 · 54 Rechnungen · 4.812,40 € · 40 ausgestellt · 12 versendet · 2 bezahlt".
- * The breakdown only without a status filter (with one it would repeat the chip).
+ * The breakdown only without a status filter (with one it would repeat the chip). The amount is the
+ * backend's net total: a cancelled invoice counts positive, its Stornorechnung negative.
  */
 export function summaryLine(options: {
   scope: string
@@ -200,6 +205,8 @@ export function summaryLine(options: {
       [n("overdue"), "überfällig"],
       [n("paid"), "bezahlt"],
       [n("issue_failed"), "Ausstellung fehlgeschlagen"],
+      [n("cancelled"), "storniert"],
+      [n("storno"), n("storno") === 1 ? "Stornorechnung" : "Stornorechnungen"],
     ]
     for (const [count, word] of breakdown) {
       if (count > 0) parts.push(`${countFormat.format(count)} ${word}`)
@@ -278,6 +285,10 @@ export function sendBlocker(row: { status: InvoiceStatusCode; pdf_available: boo
       return "already_sent"
     case "paid":
       return "already_paid"
+    case "cancelled":
+      return "cancelled"
+    case "storno":
+      return "storno_document"
     default:
       return "not_an_invoice"
   }
@@ -293,6 +304,8 @@ export const SKIP_REASON_LABELS: Record<InvoiceSkipReason, string> = {
   pdf_missing: "PDF fehlt",
   date_before_issue: "Datum vor dem Ausstellungsdatum",
   not_found: "nicht gefunden",
+  cancelled: "storniert",
+  storno_document: "Stornorechnung",
   changed: "inzwischen geändert",
 }
 

@@ -20,9 +20,14 @@ export function fileNameFromContentDisposition(header: string | null | undefined
   return (plain[2] ?? plain[1]).trim() || null
 }
 
-export function invoiceFileName(header: string | null | undefined, invoiceNumber?: number | null): string {
+/** `prefix`: "Stornorechnung" for a Stornorechnung's PDF (`Stornorechnung_<Nr>_….pdf` from the server). */
+export function invoiceFileName(
+  header: string | null | undefined,
+  invoiceNumber?: number | null,
+  prefix: "Rechnung" | "Stornorechnung" = "Rechnung"
+): string {
   const fromServer = fileNameFromContentDisposition(header)
   // Only plain names: never a path or anything the browser would have to clean up.
   if (fromServer && SAFE_NAME.test(fromServer)) return fromServer
-  return invoiceNumber ? `Rechnung_${invoiceNumber}.pdf` : "Rechnung.pdf"
+  return invoiceNumber ? `${prefix}_${invoiceNumber}.pdf` : `${prefix}.pdf`
 }

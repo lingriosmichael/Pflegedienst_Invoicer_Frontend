@@ -33,6 +33,9 @@ const TERMS: [string, string][] = [
   ["Leistungspaket", "Die Pauschale von 40,00 € im Monat. Ob und ab wann sie berechnet wird, steht beim Patienten."],
   ["PDF veraltet", "Die Leistungen wurden nach dem Ausstellen geändert. Erstellen Sie das PDF neu; die Rechnungsnummer bleibt."],
   ["Versendet / Bezahlt", "Versendete und bezahlte Rechnungen lassen sich in der App nicht mehr ändern."],
+  ["Storniert", "Die Rechnung gilt nicht mehr. Sie bleibt mit Nummer und PDF in der Liste; eine Stornorechnung hebt sie auf."],
+  ["Stornorechnung", "Eigene Rechnung mit der nächsten Nummer und dem negativen Betrag der stornierten Rechnung."],
+  ["Korrigierte Rechnung", "Neue Rechnung mit den Leistungen der stornierten Rechnung. Sie wird geprüft und dann mit neuer Nummer ausgestellt."],
 ];
 
 export default function HelpPage() {
@@ -102,6 +105,11 @@ export default function HelpPage() {
           <li>
             <strong>Als versendet markieren:</strong> Häkchen setzen, dann in der grünen Leiste{" "}
             <strong>Als versendet markieren</strong>. Das Datum ist auf heute vorgewählt.
+          </li>
+          <li>
+            <strong>Eine Rechnung stornieren:</strong> in der Zeile <strong>⋯ → Stornieren</strong>, Grund eingeben. Es
+            entsteht eine Stornorechnung mit neuer Nummer. Danach <strong>Korrigierte Rechnung ausstellen</strong>:
+            Leistungen prüfen, dann <strong>Ausstellen</strong>. Bezahlte Rechnungen können noch nicht storniert werden.
           </li>
           <li>
             <strong>Eine Zahlung eintragen:</strong> in der Zeile <strong>⋯ → Als bezahlt markieren</strong> (nur bei

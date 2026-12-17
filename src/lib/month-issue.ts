@@ -234,8 +234,13 @@ export function isMonthDone(steps: { key: string; state: string }[]): boolean {
 export function monthDoneLines(summary: Pick<DashboardSummary, "month" | "invoices">): { title: string; detail: string } {
   const title = `${billingMonthLabel(summary.month)} ist erledigt.`
   const inv = summary.invoices
-  if (!inv || inv.issued === 0) return { title, detail: "Für diesen Monat war keine Rechnung nötig." }
+  // Backend PR 14: cancelled invoices are no longer in `issued`; they are named after it.
+  const cancelled = inv?.cancelled ?? 0
+  const cancelledText = cancelled > 0 ? `${countFormat.format(cancelled)} storniert` : null
+  if (!inv || inv.issued === 0) {
+    return { title, detail: cancelledText ? `Keine gültige Rechnung · ${cancelledText}` : "Für diesen Monat war keine Rechnung nötig." }
+  }
   const when = dateOf(inv.last_issued_at)
   const issued = `${plural(inv.issued, "Rechnung", "Rechnungen")} ausgestellt${when ? ` am ${when}` : ""}`
-  return { title, detail: `${issued} · ${euroFromCents(inv.issued_total_cents)}` }
+  return { title, detail: [issued, euroFromCents(inv.issued_total_cents), cancelledText].filter(Boolean).join(" · ") }
 }

@@ -34,6 +34,7 @@ const BILLING_STATUS: Record<string, StatusDefinition> = {
   covered_insurance: { label: "Von der Kasse gedeckt", tone: "neutral" },
   not_needed: { label: "Keine Rechnung nötig", tone: "neutral" },
   awaiting_reconciliation: { label: "Wartet auf RZH", tone: "neutral" },
+  storniert: { label: "Storniert", tone: "neutral" },
 }
 
 /**
