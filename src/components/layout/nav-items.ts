@@ -36,10 +36,10 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       // Spec D1: Monat abschließen · RZH-Abgleich · Rechnungen. "Import" and
       // "Rechnungen ausstellen" are steps of "Monat abschließen"; "Rechnungen"
-      // opens the Rechnungsverwaltung until the invoice list ships (Feature 2).
+      // is the invoice list (Feature 2; /rechnungsverwaltung redirects there).
       { href: "/monatsabschluss", label: "Monat abschließen", icon: CalendarCheck },
       { href: "/rzh-abgleich", label: "RZH-Abgleich", icon: ShieldCheck, badge: "rzhOpen" },
-      { href: "/rechnungsverwaltung", label: "Rechnungen", icon: ReceiptText },
+      { href: "/rechnungen", label: "Rechnungen", icon: ReceiptText },
     ],
   },
   {

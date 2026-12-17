@@ -2,7 +2,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { coveredProblem, isValidQuantity, lineTotal, previewAmounts } from "./services-edit.ts"
+import { coveredProblem, isValidQuantity, lineTotal, previewAmounts, refreshSavedLines, servicesQueryKey } from "./services-edit.ts"
 
 // Invented lines and amounts.
 const lines = [
@@ -43,4 +43,13 @@ test("covered field and quantity checks in German", () => {
   assert.equal(isValidQuantity(0), true)
   assert.equal(isValidQuantity(-1), false)
   assert.equal(isValidQuantity(Number.NaN), false)
+})
+
+test("saving in the dialog reloads the open lines panel of the same invoice (N1)", () => {
+  const invalidated: (readonly unknown[])[] = []
+  const client = { invalidateQueries: (filters: { queryKey: readonly unknown[] }) => invalidated.push(filters.queryKey) }
+  refreshSavedLines(client, "bd_beispiel_1")
+  // The panel and the dialog read the same cache entry, so the panel cannot write its older copy back.
+  assert.deepEqual(invalidated, [servicesQueryKey("bd_beispiel_1")])
+  assert.deepEqual(servicesQueryKey("bd_beispiel_1"), ["billing-detail-services", "bd_beispiel_1"])
 })

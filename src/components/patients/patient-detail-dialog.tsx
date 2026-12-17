@@ -1,6 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { ReceiptText } from "lucide-react";
+
 import type { Patient } from "@/lib/api";
+import { invoicesHref } from "@/lib/invoice-list";
+import { buttonVariants } from "@/components/ui/button";
 import { formatBirthdate } from "@/lib/service-packet";
 import { PacketCell } from "./patients-table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -47,6 +52,12 @@ export function PatientDetailDialog({ patient, open, onOpenChange }: PatientDeta
               </dd>
             </div>
           </dl>
+        )}
+        {patient && (
+          <Link href={invoicesHref({ patientId: patient.id })} className={buttonVariants({ variant: "outline", className: "w-fit" })}>
+            <ReceiptText strokeWidth={1.75} aria-hidden="true" />
+            Rechnungen ansehen
+          </Link>
         )}
       </DialogContent>
     </Dialog>

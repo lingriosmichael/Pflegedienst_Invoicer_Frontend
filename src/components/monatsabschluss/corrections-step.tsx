@@ -99,7 +99,7 @@ export function CorrectionsStep({
           </p>
           {issued > 0 && (
             <p className="max-w-prose text-label text-text-secondary">
-              Ausgestellte Rechnungen korrigieren Sie in der Rechnungsverwaltung; die Rechnungsnummer bleibt.
+              Ausgestellte Rechnungen korrigieren Sie unter „Rechnungen“; die Rechnungsnummer bleibt.
             </p>
           )}
         </div>

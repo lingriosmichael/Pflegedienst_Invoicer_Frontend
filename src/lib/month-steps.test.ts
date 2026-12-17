@@ -71,7 +71,8 @@ test("C: Absetzungen make step 2 the next step, with the 7-day reminder", () => 
   assert.deepEqual(o.steps[1].details[0], { text: "davon 2 seit mehr als 7 Tagen", tone: "warning" })
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#rzh")
   assert.equal(o.steps[1].href, "/rzh-abgleich?monat=112026#pruefen")
-  assert.ok(o.rows.some((r) => r.key === "issued-not-sent"))
+  // Spec Feature 2, flow 1: "noch nicht versendet" opens the issued invoices of the month.
+  assert.equal(o.rows.find((r) => r.key === "issued-not-sent")?.href, "/rechnungen?monat=112026&status=ausgestellt")
 })
 
 test("C2: unregistered RZH file", () => {
@@ -197,7 +198,7 @@ test("V6: outdated PDFs get their own row, the month is not marked as failed", (
   assert.ok(row)
   assert.equal(row.title, "2 PDFs zeigen noch alte Beträge")
   assert.equal(row.tone, "warning")
-  assert.equal(row.href, "/rechnungsverwaltung?monat=112026")
+  assert.equal(row.href, "/rechnungen?monat=112026")
   assert.notEqual(o.steps[3].state, "needs_attention")
 
   s.invoices = { ...s.invoices!, pdf_outdated: 1 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Loader2, Lock, Trash2 } from "lucide-react";
 
 import {
@@ -11,7 +11,14 @@ import {
   type ServiceItem,
 } from "@/lib/api";
 import { formatEuro, formatPeriod } from "@/lib/format";
-import { coveredProblem, isValidQuantity, lineTotal, previewAmounts } from "@/lib/services-edit";
+import {
+  coveredProblem,
+  isValidQuantity,
+  lineTotal,
+  previewAmounts,
+  refreshSavedLines,
+  servicesQueryKey,
+} from "@/lib/services-edit";
 import { toast } from "@/lib/toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -44,16 +51,27 @@ export function ServicesDialog({
   target,
   onOpenChange,
   onSaved,
+  outdatedHint,
 }: {
   target: ServicesDialogTarget | null;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
+  /** After a save that left the PDF outdated: where to recreate it on this page. */
+  outdatedHint?: string;
 }) {
   return (
     <Dialog open={!!target} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
         {/* Keyed: every opening starts from the stored lines. */}
-        {target && <ServicesEditor key={target.billingDetailId} target={target} onClose={() => onOpenChange(false)} onSaved={onSaved} />}
+        {target && (
+          <ServicesEditor
+            key={target.billingDetailId}
+            target={target}
+            onClose={() => onOpenChange(false)}
+            onSaved={onSaved}
+            outdatedHint={outdatedHint}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -63,14 +81,17 @@ function ServicesEditor({
   target,
   onClose,
   onSaved,
+  outdatedHint,
 }: {
   target: ServicesDialogTarget;
   onClose: () => void;
   onSaved: () => void;
+  outdatedHint?: string;
 }) {
   const id = target.billingDetailId;
+  const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: ["billing-detail-services", id],
+    queryKey: servicesQueryKey(id),
     queryFn: () => getBillingDetailServicesAPI(id),
     // Always the stored lines, never a copy from before another save.
     staleTime: 0,
@@ -104,8 +125,12 @@ function ServicesEditor({
     mutationFn: () => updateBillingDetailServicesAPI(id, currentLines, currentCovered ?? 0),
     onSuccess: (result) => {
       toast.success(
-        result.pdf_state === "outdated" ? "Änderungen gespeichert. Das PDF zeigt noch die alten Beträge." : "Änderungen gespeichert."
+        result.pdf_state === "outdated"
+          ? `Änderungen gespeichert. Das PDF zeigt noch die alten Beträge.${outdatedHint ? ` ${outdatedHint}` : ""}`
+          : "Änderungen gespeichert."
       );
+      // An open lines panel of the same invoice reloads, so it cannot save its older copy over this one.
+      refreshSavedLines(queryClient, id);
       onSaved();
       onClose();
     },

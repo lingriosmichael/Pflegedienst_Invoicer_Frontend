@@ -1,6 +1,6 @@
 import { API_BASE_URL } from "./config";
 import { getToken, clearToken } from "./auth";
-import { invoiceFileName } from "./invoice-file-name.ts";
+import { fileNameFromContentDisposition, invoiceFileName } from "./invoice-file-name.ts";
 
 /**
  * fetch() wrapper that attaches the session token to every backend request.
@@ -578,18 +578,9 @@ export async function regenerateBillingPdfAPI(
   return ok(response, "Fehler bei /billing/detail/regenerate-pdf");
 }
 
-/**
- * Downloads the invoice PDF under the server's name (`Rechnung_<Nr>_<Nachname-Vorname>_<JJJJ-MM>.pdf`,
- * Content-Disposition). Returns the file name used.
- */
-export async function viewBillingPdfAPI(billingDetailId: string, invoiceNumber?: number | null): Promise<string> {
-  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/pdf`);
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(typeof error.detail === "string" ? error.detail : "Das PDF konnte nicht geladen werden.");
-  }
-  const fileName = invoiceFileName(response.headers.get("Content-Disposition"), invoiceNumber);
-  const url = URL.createObjectURL(await response.blob());
+/** Saves a blob under `fileName` through a temporary link. */
+function saveBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
@@ -597,7 +588,55 @@ export async function viewBillingPdfAPI(billingDetailId: string, invoiceNumber?:
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function fetchBillingPdf(billingDetailId: string): Promise<Response> {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/pdf`);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(typeof error.detail === "string" ? error.detail : "Das PDF konnte nicht geladen werden.");
+  }
+  return response;
+}
+
+/**
+ * Downloads the invoice PDF under the server's name (`Rechnung_<Nr>_<Nachname-Vorname>_<JJJJ-MM>.pdf`,
+ * Content-Disposition). Returns the file name used.
+ */
+export async function viewBillingPdfAPI(billingDetailId: string, invoiceNumber?: number | null): Promise<string> {
+  const response = await fetchBillingPdf(billingDetailId);
+  const fileName = invoiceFileName(response.headers.get("Content-Disposition"), invoiceNumber);
+  saveBlob(await response.blob(), fileName);
   return fileName;
+}
+
+/**
+ * Shows the invoice PDF in `target`, a tab the caller opened synchronously on
+ * the click (a tab opened after the request would be blocked as a pop-up).
+ * Without a tab it downloads the PDF instead.
+ */
+export async function openBillingPdfAPI(
+  billingDetailId: string,
+  target: Window | null,
+  invoiceNumber?: number | null
+): Promise<"opened" | "downloaded"> {
+  let response: Response;
+  try {
+    response = await fetchBillingPdf(billingDetailId);
+  } catch (error) {
+    target?.close();
+    throw error;
+  }
+  if (!target || target.closed) {
+    saveBlob(await response.blob(), invoiceFileName(response.headers.get("Content-Disposition"), invoiceNumber));
+    return "downloaded";
+  }
+  const blob = new Blob([await response.blob()], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  target.location.href = url;
+  // The tab keeps the loaded document; the URL is only needed for a reload.
+  window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
+  return "opened";
 }
 
 export async function updateBillingStatusAPI(
@@ -610,6 +649,127 @@ export async function updateBillingStatusAPI(
     body: JSON.stringify({ billing_status: billingStatus }),
   });
   return ok(response, "Fehler beim Status-Update");
+}
+
+// ==============================
+// Invoice list ("Rechnungen", spec Feature 2)
+// ==============================
+
+export type InvoiceArt =
+  | "sgbxi"
+  | "entlastung"
+  | "leistungspaket"
+  | "sgbv"
+  | "verhinderungspflege"
+  | "beratungsbesuch"
+  | "sonstige";
+
+/** Rechnungsstatus derived on the backend (glossary §5.1; `overdue` from `overdue_after_days`). */
+export type InvoiceStatusCode =
+  | "draft"
+  | "issued"
+  | "issue_failed"
+  | "sent"
+  | "overdue"
+  | "paid"
+  | "covered_insurance"
+  | "not_needed"
+  | "awaiting_reconciliation"
+  | "no_status";
+
+export interface InvoiceListRow {
+  billing_detail_id: string;
+  invoice_number: number | null;
+  patient_id: number | string | null;
+  patient_name: string | null;
+  art: InvoiceArt;
+  /** Abrechnungsmonat the row is listed under (`MMYYYY`, decision D6). */
+  list_month: string | null;
+  invoicing_month: string | null;
+  /** ISO dates (`YYYY-MM-DD`). */
+  period_start: string | null;
+  period_end: string | null;
+  /** Rechnungsbetrag: what the PDF shows, incl. Leistungspaket. */
+  amount_cents: number;
+  service_packet_cents: number;
+  status: InvoiceStatusCode;
+  /** ISO timestamps, staff time zone. */
+  issued_at: string | null;
+  sent_at: string | null;
+  paid_at: string | null;
+  pdf_state: PdfState;
+  pdf_available: boolean;
+  locked: boolean;
+}
+
+export interface InvoiceListTotals {
+  count: number;
+  amount_cents: number;
+  /** Every row matching all filters except the status filter (chip counts). */
+  by_status: Record<InvoiceStatusCode, { count: number; amount_cents: number }>;
+}
+
+export interface InvoiceListResponse {
+  status: string;
+  abrechnungsmonat: string;
+  /** Digits only: invoice numbers across all months, the month filter was ignored. */
+  number_search: boolean;
+  page: number;
+  page_size: number;
+  pages: number;
+  overdue_after_days: number;
+  rows: InvoiceListRow[];
+  totals: InvoiceListTotals;
+}
+
+/** `params` from `invoiceApiParams` (lib/invoice-list.ts). */
+export async function listInvoicesAPI(params: URLSearchParams, signal?: AbortSignal): Promise<InvoiceListResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/invoices?${params.toString()}`, { signal });
+  return ok(response, "Die Rechnungen konnten nicht geladen werden.");
+}
+
+const SAFE_CSV_NAME = /^[A-Za-z0-9._-]+\.csv$/;
+
+/** Downloads the CSV for German Excel (D8) with the current filters. Returns the file name. */
+export async function exportInvoicesCsvAPI(params: URLSearchParams): Promise<string> {
+  const response = await apiFetch(`${API_BASE_URL}/invoices/export.csv?${params.toString()}`);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(typeof error.detail === "string" ? error.detail : "Die Liste konnte nicht exportiert werden.");
+  }
+  const fromServer = fileNameFromContentDisposition(response.headers.get("Content-Disposition"));
+  const fileName = fromServer && SAFE_CSV_NAME.test(fromServer) ? fromServer : "Rechnungen.csv";
+  saveBlob(await response.blob(), fileName);
+  return fileName;
+}
+
+export type InvoiceSkipReason =
+  | "already_sent"
+  | "already_paid"
+  | "not_an_invoice"
+  | "draft"
+  | "pdf_outdated"
+  | "pdf_missing"
+  | "date_before_issue"
+  | "not_found"
+  | "changed";
+
+export interface MarkInvoicesSentResult {
+  status: string;
+  billing_status: "sent";
+  date: string;
+  updated: { billing_detail_id: string; invoice_number: number | null; sent_at: string | null }[];
+  skipped: { billing_detail_id: string; invoice_number: number | null; reason: InvoiceSkipReason }[];
+}
+
+/** Bulk "Als versendet markieren" (max. 500 ids; `date` as `YYYY-MM-DD`, not in the future). */
+export async function markInvoicesSentAPI(billingDetailIds: string[], date: string): Promise<MarkInvoicesSentResult> {
+  const response = await apiFetch(`${API_BASE_URL}/invoices/status`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ billing_detail_ids: billingDetailIds, status: "sent", date }),
+  });
+  return ok(response, "Die Rechnungen konnten nicht als versendet markiert werden.");
 }
 
 // ==============================

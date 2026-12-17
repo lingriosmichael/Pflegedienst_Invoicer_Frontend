@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { Download, FileText, Loader2, Lock, RefreshCw, Save, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRight, Download, FileText, Loader2, Lock, RefreshCw, Save, Trash2, TriangleAlert } from "lucide-react";
 import {
-  BillingDetail,
+  type BillingDetail,
   PdfState,
   ServiceItem,
   getBillingDetailServicesAPI,
@@ -13,8 +14,10 @@ import {
   regenerateBillingPdfAPI,
   viewBillingPdfAPI,
 } from "@/lib/api";
+import { panelPdfAction } from "@/lib/invoice-list";
+import { servicesQueryKey } from "@/lib/services-edit";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -29,12 +32,34 @@ function lockedNote(status: string): string {
     : "Diese Rechnung ist versendet. Versendete Rechnungen können in der App nicht mehr geändert werden; das PDF wird nicht neu erstellt.";
 }
 
+/** What the lines panel needs of an invoice; a `BillingDetail` has all of it. */
+export type ExpandedRowInvoice = Pick<
+  BillingDetail,
+  | "billing_detail_id"
+  | "event_type"
+  | "billing_status"
+  | "invoice_number"
+  | "sum_covered"
+  | "patient_pays"
+  | "service_packet_amount"
+  | "pdf_state"
+  | "locked"
+>;
+
+/**
+ * The lines of one invoice under its row ("Rechnungen", spec Feature 2 flow 4):
+ * edit quantities and "Abgedeckter Betrag", save, create or recreate the PDF.
+ * Sent and paid invoices are read-only (V7).
+ */
 export function ExpandedRow({
   billingDetail,
   onSaved,
+  issueHref,
 }: {
-  billingDetail: BillingDetail;
+  billingDetail: ExpandedRowInvoice;
   onSaved: () => void;
+  /** A draft: step 4 of "Monat abschließen", where it is issued (the panel never issues it). */
+  issueHref?: string;
 }) {
   const queryClient = useQueryClient();
   const locked = billingDetail.locked ?? ["sent", "paid"].includes(billingDetail.billing_status);
@@ -43,7 +68,7 @@ export function ExpandedRow({
   const [sumCovered, setSumCovered] = useState<number | null>(billingDetail.sum_covered || 0);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["billing-detail-services", billingDetail.billing_detail_id],
+    queryKey: servicesQueryKey(billingDetail.billing_detail_id),
     queryFn: () => getBillingDetailServicesAPI(billingDetail.billing_detail_id),
   });
 
@@ -92,7 +117,7 @@ export function ExpandedRow({
   const canSubmit = !sumCoveredError && !hasInvalidQuantity;
 
   const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ["billing-detail-services", billingDetail.billing_detail_id] });
+    queryClient.invalidateQueries({ queryKey: servicesQueryKey(billingDetail.billing_detail_id) });
     onSaved();
   };
 
@@ -162,10 +187,12 @@ export function ExpandedRow({
     );
   }
 
-  const generateLabel = pdfState === "current" || pdfState === "outdated" ? "PDF neu erstellen" : "PDF erstellen";
+  // No number yet: creating the PDF would issue the invoice, which only step 4 does (behind its confirmation).
+  const pdfAction = panelPdfAction({ invoice_number: invoiceNumber, pdf_state: pdfState, locked });
+  const generateLabel = pdfAction === "recreate" ? "PDF neu erstellen" : "PDF erstellen";
   const generateIcon = generateMutation.isPending ? (
     <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-  ) : pdfState === "current" || pdfState === "outdated" ? (
+  ) : pdfAction === "recreate" ? (
     <RefreshCw strokeWidth={1.75} aria-hidden="true" />
   ) : (
     <FileText strokeWidth={1.75} aria-hidden="true" />
@@ -295,11 +322,17 @@ export function ExpandedRow({
           {viewMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download strokeWidth={1.75} aria-hidden="true" />}
           PDF herunterladen
         </Button>
-        {!locked && pdfState !== "outdated" && (
+        {pdfAction !== null && pdfState !== "outdated" && (
           <Button variant="outline" onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
             {generateIcon}
             {generateLabel}
           </Button>
+        )}
+        {pdfAction === null && !invoiceNumber && issueHref && (
+          <Link href={issueHref} className={buttonVariants({ variant: "outline" })}>
+            Wird in „Monat abschließen“ ausgestellt
+            <ArrowRight strokeWidth={1.75} aria-hidden="true" />
+          </Link>
         )}
         {!readOnly && (
           <Button onClick={() => saveMutation.mutate()} disabled={busy || !canSubmit || !dirty}>
