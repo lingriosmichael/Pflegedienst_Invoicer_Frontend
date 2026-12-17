@@ -31,7 +31,7 @@ export function NavList({
       return {
         count: counts.rzhOpen.count,
         overdue: counts.rzhOpen.overdue,
-        label: `${item.label}, ${plural(counts.rzhOpen.count, "Absetzung", "Absetzungen")} offen`,
+        label: `${item.label}, ${plural(counts.rzhOpen.count, "Absetzung", "Absetzungen")} offen, alle Monate`,
       };
     }
     return null;

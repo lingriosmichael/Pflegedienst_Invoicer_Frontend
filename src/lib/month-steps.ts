@@ -269,8 +269,9 @@ export function rzhFileText(problem: RzhFileProblem): string {
 }
 
 /**
- * M6 (QA 17 Dec 2026): the one count of open Absetzungen. Step 2 (header and
- * body), the Übersicht and the sidebar pill all show this number. Every
+ * M6 (QA 17 Dec 2026): the one count of open Absetzungen of a month. Step 2
+ * (header and body) and the Übersicht tile show this number; the sidebar pill
+ * counts every month (`allOpenAbsetzungen`, B1). Every
  * Absetzung of the month that is not closed counts, whether it waits for a
  * decision, a patient or a later import: the same population as the cases of
  * GET /reconciliation/cases (step 2 shows them one at a time). When the month
@@ -282,6 +283,8 @@ export function openAbsetzungen(summary: Pick<DashboardSummary, "rzh">): {
   allMonths: boolean
   /** Open Absetzungen of other months (all months minus this one). */
   otherMonths: number
+  /** Of `otherMonths`, the ones open for more than 7 days (B1: the Übersicht still warns about them). */
+  otherMonthsOverdue: number
 } | null {
   const rzh = summary.rzh
   if (!rzh) return null
@@ -293,7 +296,19 @@ export function openAbsetzungen(summary: Pick<DashboardSummary, "rzh">): {
     overdue: allMonths ? rzh.all.overdue : rzh.month.overdue,
     allMonths,
     otherMonths: allMonths ? 0 : Math.max(0, rzh.all.open - monthOpen),
+    otherMonthsOverdue: allMonths ? 0 : Math.max(0, rzh.all.overdue - rzh.month.overdue),
   }
+}
+
+/**
+ * B1 (PR 21 review): the sidebar pill links to the RZH-Abgleich list, which
+ * shows the open Absetzungen of every month, so the pill counts every month
+ * too (`rzh.all`), and turns red when any of them is open for more than 7 days.
+ */
+export function allOpenAbsetzungen(summary: Pick<DashboardSummary, "rzh">): { count: number; overdue: number } | null {
+  const rzh = summary.rzh
+  if (!rzh) return null
+  return { count: rzh.all.open, overdue: rzh.all.overdue }
 }
 
 /** "5 Absetzungen offen" */

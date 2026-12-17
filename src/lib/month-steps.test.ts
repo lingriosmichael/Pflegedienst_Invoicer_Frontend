@@ -106,15 +106,34 @@ test("M6: only unmatched Absetzungen: step 2 is not 'Erledigt' while one is open
   assert.equal(o.steps[1].title, "1 Absetzung offen")
 })
 
-test("M6: one count for step 2, the Übersicht and the sidebar", async () => {
+test("M6: one count for step 2 and the Übersicht tile", async () => {
   const { openAbsetzungen } = await import("./month-steps.ts")
   const c = DASHBOARD_FIXTURES.C()
-  assert.deepEqual(openAbsetzungen(c), { count: 6, overdue: 2, allMonths: false, otherMonths: 1 })
+  assert.deepEqual(openAbsetzungen(c), { count: 6, overdue: 2, allMonths: false, otherMonths: 1, otherMonthsOverdue: 0 })
   const s = baseSummary()
   s.rzh!.month.statement_registered = null
   s.rzh!.all = { open: 3, decision_needed: 2, unmatched: 1, overdue: 1 }
-  assert.deepEqual(openAbsetzungen(s), { count: 3, overdue: 1, allMonths: true, otherMonths: 0 })
+  assert.deepEqual(openAbsetzungen(s), { count: 3, overdue: 1, allMonths: true, otherMonths: 0, otherMonthsOverdue: 0 })
   assert.equal(openAbsetzungen({ rzh: null }), null)
+})
+
+test("B1: the sidebar counts every month; older overdue Absetzungen still warn on the Übersicht", async () => {
+  const { openAbsetzungen, allOpenAbsetzungen } = await import("./month-steps.ts")
+  // November: 2 open (1 overdue). October: 3 still open (2 overdue).
+  const s = baseSummary()
+  s.rzh!.month = { ...s.rzh!.month, decision_needed: 1, unmatched: 1, overdue: 1 }
+  s.rzh!.all = { open: 5, decision_needed: 4, unmatched: 1, overdue: 3 }
+  // Step 2 and the tile: the month, plus the other months with their own 7-day count.
+  assert.deepEqual(openAbsetzungen(s), { count: 2, overdue: 1, allMonths: false, otherMonths: 3, otherMonthsOverdue: 2 })
+  assert.equal(deriveMonthOverview(s).steps[1].title, "2 Absetzungen offen")
+  // The pill links to the all-months list: it counts what that list shows, red for any overdue one.
+  assert.deepEqual(allOpenAbsetzungen(s), { count: 5, overdue: 3 })
+  // No overdue in the month, but an old one elsewhere: the pill still turns red.
+  s.rzh!.month.overdue = 0
+  s.rzh!.all.overdue = 1
+  assert.equal(allOpenAbsetzungen(s)!.overdue, 1)
+  assert.equal(openAbsetzungen(s)!.otherMonthsOverdue, 1)
+  assert.equal(allOpenAbsetzungen({ rzh: null }), null)
 })
 
 test("statement_registered null falls back to all months", () => {

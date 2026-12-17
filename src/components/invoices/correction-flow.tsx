@@ -273,8 +273,8 @@ function IssueCorrectionContent({
         <AlertDialogTitle>
           {state.kind === "issued" ? `Bereits ausgestellt als Nr. ${state.invoiceNumber}` : "Korrigierte Rechnung ausstellen?"}
         </AlertDialogTitle>
-        <AlertDialogDescription className={state.kind === "issued" ? undefined : "sr-only"}>
-          {state.kind === "issued" ? "Sie wird nicht noch einmal ausgestellt." : "Korrigierte Rechnung ausstellen"}
+        <AlertDialogDescription>
+          {state.kind === "issued" ? "Sie wird nicht noch einmal ausgestellt." : "Das lässt sich nicht rückgängig machen."}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-border-subtle bg-surface-subtle px-4 py-3 text-table tabular-nums">
