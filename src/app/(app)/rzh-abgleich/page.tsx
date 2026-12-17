@@ -25,6 +25,7 @@ import {
 } from "@/lib/api";
 import { closingHref, isBillingMonth } from "@/lib/billing-month";
 import { plural } from "@/lib/month-issue";
+import { batchFileName, RZH_REASON_LABELS, storedFileDisplayName } from "@/lib/rzh-cases";
 import { confirmTexts, dismissTexts, displayName, issueEntlastungTexts, itemPatientName, rzhErrorText } from "@/lib/rzh-review";
 import { AssignDialog } from "@/components/rzh/assign-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -44,24 +45,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { RECONCILIATION_STATUS, RZH_STATUS, StatusBadge, billingStatus, statusFor } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBillingMonth, formatEuro, formatPeriod } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// Keys must match the backend's reason_code values (app/rzh_reconciliation.py)
-// exactly, including case -- they are uppercase constants, not slugs.
-const reasonLabels: Record<string, string> = {
-  ENTITLEMENT_EXHAUSTED: "Jahresbetrag ausgeschöpft",
-  ENTITLEMENT_MONTHLY_MAX_EXCEEDED: "Monatslimit überschritten",
-  NONPAYMENT_COLLECTION: "Nichtzahlung/Mahnung",
-  LATE_PAYMENT_CREDIT: "Gutschrift",
-  DIRECT_PAYMENT: "Direktzahlung",
-  DUPLICATE_BILLING: "Doppelabrechnung",
-  MISSING_AUTHORIZATION: "Genehmigung fehlt",
-  MEMBERSHIP_NOT_ACTIVE: "Nicht versichert",
-  OTHER_MANUAL_REVIEW: "Manuelle Prüfung",
-};
+// Keys are the backend's reason_code constants (shared with step 2 "RZH prüfen").
+const reasonLabels = RZH_REASON_LABELS;
 
 const batchWarningLabels: Record<string, string> = {
   "Incomplete RZH table row requires manual review":
@@ -80,7 +71,7 @@ function BatchHints({ batch }: { batch: ReconciliationBatch }) {
   const warnings = batch.warnings ?? [];
   const notes = batch.notes ?? [];
   if (!warnings.length && !notes.length) {
-    return batch.manual_review_count ? <>{batch.manual_review_count} manuelle Prüfungen</> : <>—</>;
+    return batch.manual_review_count ? <>{plural(batch.manual_review_count, "Eintrag im PDF prüfen", "Einträge im PDF prüfen")}</> : <>—</>;
   }
   return (
     <div className="flex flex-col gap-1">
@@ -111,6 +102,24 @@ function fullYearFromGermanDate(date: string | null): { month: number; year: num
 }
 
 
+/** R6: the 2026 reference balance after this entry; hidden for other years (only 2026 exists). */
+function balance2026(item: ReconciliationItem): number | null {
+  const parsed = fullYearFromGermanDate(item.service_period_start) ?? fullYearFromGermanDate(item.service_period_end);
+  return parsed?.year === 2026 ? item.entlastung_balance_after : null;
+}
+
+/** Loading: rows at their final height, no counts, no text (R10). */
+function ListSkeleton({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col gap-2" aria-busy="true">
+      <span className="sr-only" role="status">{label}</span>
+      {[0, 1, 2].map((key) => (
+        <Skeleton key={key} className="h-12 w-full" />
+      ))}
+    </div>
+  );
+}
+
 function ageInDays(timestamp: string | null): number | null {
   if (!timestamp) return null;
   const date = new Date(timestamp);
@@ -127,7 +136,16 @@ function DetailField({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconciliationItemId: string; colSpan: number }) {
+function ReconciliationItemDetailRow({
+  reconciliationItemId,
+  colSpan,
+  balance2026,
+}: {
+  reconciliationItemId: string;
+  colSpan: number;
+  /** R6: Restguthaben Entlastung 2026 laut App after this entry; null for other years. */
+  balance2026: number | null;
+}) {
   const detailQuery = useQuery({
     queryKey: ["rzh-reconciliation-item-detail", reconciliationItemId],
     queryFn: () => getReconciliationItemDetailAPI(reconciliationItemId),
@@ -145,7 +163,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
             <div className="rounded-lg border border-border-default bg-surface p-4 whitespace-normal">
               <p className="mb-2 text-label font-semibold text-text-secondary">
                 Korrektur laut RZH-Abrechnung
-                {detailQuery.data.correction.source_file_name ? ` · ${detailQuery.data.correction.source_file_name}` : ""}
+                {detailQuery.data.correction.source_file_name ? ` · ${storedFileDisplayName(detailQuery.data.correction.source_file_name)}` : ""}
               </p>
               <dl>
                 <DetailField label="Patient (lt. PDF)" value={detailQuery.data.correction.patient_name_raw} />
@@ -189,6 +207,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                     label="Von der Kasse bezahlt"
                     value={detailQuery.data.claim.sum_covered != null ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(detailQuery.data.claim.sum_covered) : null}
                   />
+                  {balance2026 != null && <DetailField label="Restguthaben Entlastung 2026 laut App" value={euroFromAmount(balance2026)} />}
                   {/* R11: amount and Rechnungsstatus exactly as in Rechnungsverwaltung. */}
                   <DetailField
                     label="Rechnungsbetrag"
@@ -199,7 +218,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                     value={detailQuery.data.claim.billing_status != null ? <StatusBadge status={billingStatus(detailQuery.data.claim.billing_status, detailQuery.data.claim.invoice_number, detailQuery.data.claim.pdf_state)} /> : null}
                   />
                   <DetailField
-                    label="Abgleichsstatus"
+                    label="Stand im RZH-Abgleich"
                     value={detailQuery.data.claim.reconciliation_status ? <StatusBadge status={statusFor(RECONCILIATION_STATUS, detailQuery.data.claim.reconciliation_status)} /> : null}
                   />
                 </dl>
@@ -265,10 +284,23 @@ function RzhAbgleich() {
     if (hash === "#pruefen" || hash === "#freigegeben") document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
   }, [listsLoaded]);
 
+  // R10: a list that could not be loaded is hidden; one page-level alert says so.
+  const itemsFailed = itemsQuery.isError && !itemsQuery.data;
+  const eligibleFailed = eligibleQuery.isError && !eligibleQuery.data;
+  const batchesFailed = batchesQuery.isError && !batchesQuery.data;
+  const loadError = itemsFailed || eligibleFailed || batchesFailed;
+  const anyFetching = itemsQuery.isFetching || eligibleQuery.isFetching || batchesQuery.isFetching;
+  const refetchAll = () => {
+    itemsQuery.refetch();
+    eligibleQuery.refetch();
+    batchesQuery.refetch();
+  };
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["rzh-reconciliation-items"] });
     queryClient.invalidateQueries({ queryKey: ["rzh-eligible-invoices"] });
     queryClient.invalidateQueries({ queryKey: ["rzh-reconciliation-batches"] });
+    queryClient.invalidateQueries({ queryKey: ["rzh-cases"] });
   };
   const confirmMutation = useMutation({
     mutationFn: (item: ReconciliationItem) => confirmReconciliationPrivateAmountAPI(item.reconciliation_item_id),
@@ -376,22 +408,36 @@ function RzhAbgleich() {
         <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
         Zurück zu Monat abschließen
       </Link>
+      {/* No intro text (Michael, 17 Dec 2026; R1). */}
       <PageHeader
         title="RZH-Abgleich"
-        description="Das Rechenzentrum (RZH) hat bei einigen Entlastungsleistungen weniger bezahlt (Absetzungen). Entscheiden Sie für jede: Muss der Patient den Betrag selbst zahlen, oder schließen Sie sie ohne Rechnung ab?"
         actions={
           <>
             <Button variant="outline" onClick={() => retryMatchingMutation.mutate()} disabled={retryMatchingMutation.isPending}>
               {retryMatchingMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-              Zuordnung erneut prüfen
+              Erneut prüfen
             </Button>
-            <Button variant="outline" onClick={() => { itemsQuery.refetch(); eligibleQuery.refetch(); batchesQuery.refetch(); }} disabled={itemsQuery.isFetching}>
+            <Button variant="outline" onClick={refetchAll} disabled={itemsQuery.isFetching}>
               {itemsQuery.isFetching && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               Aktualisieren
             </Button>
           </>
         }
       />
+
+      {loadError && (
+        // R10: one error for the page, no counts, one way out.
+        <Alert variant="destructive">
+          <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+          <AlertTitle>Der RZH-Abgleich konnte nicht geladen werden.</AlertTitle>
+          <AlertDescription>
+            <Button variant="outline" className="mt-1 text-text-primary" onClick={refetchAll} disabled={anyFetching}>
+              {anyFetching && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              Erneut versuchen
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Card id="erfassen" className="scroll-mt-20 lg:scroll-mt-8">
         <CardHeader>
@@ -440,44 +486,61 @@ function RzhAbgleich() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle>Erfasste RZH-Dateien ({(batchesQuery.data || []).length})</CardTitle></CardHeader>
-        <CardContent>
-          {batchesQuery.error && (batchesQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die RZH-Dateien konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (batchesQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." description="Die Abrechnungsdatei wird beim Import in „Monat abschließen“ erfasst." /> : (
-            <Table><TableHeader><TableRow><TableHead>Datei</TableHead><TableHead>Auswertung</TableHead><TableHead className="text-right">Absetzungen</TableHead><TableHead className="text-right">Zugeordnet</TableHead><TableHead>Hinweise</TableHead></TableRow></TableHeader><TableBody>
-              {(batchesQuery.data || []).map((batch) => <TableRow key={batch.batch_id}><TableCell className="max-w-72 truncate" title={batch.source_file_name}>{batch.source_file_name}</TableCell><TableCell><StatusBadge status={statusFor(RZH_STATUS.parse_status, batch.parse_status === "parsed" || batch.parse_status === "incomplete" ? batch.parse_status : "registered")} /></TableCell><TableCell className="text-right tabular-nums">{batch.item_count}</TableCell><TableCell className="text-right tabular-nums">{batch.matched_count}</TableCell><TableCell className="max-w-80 whitespace-normal text-label text-text-secondary"><BatchHints batch={batch} /></TableCell></TableRow>)}
-            </TableBody></Table>
-          )}
-        </CardContent>
-      </Card>
-
-      {itemsQuery.error && (
-        <Alert variant="destructive"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>Die Absetzungen konnten nicht geladen werden.</AlertTitle><AlertDescription>Bitte prüfen Sie die Serververbindung und laden Sie die Seite mit „Aktualisieren“ erneut.</AlertDescription></Alert>
+      {!batchesFailed && (
+        <Card>
+          <CardHeader><CardTitle>RZH-Dateien{batchesQuery.data ? ` (${batchesQuery.data.length})` : ""}</CardTitle></CardHeader>
+          <CardContent>
+            {!batchesQuery.data ? (
+              <ListSkeleton label="RZH-Dateien werden geladen …" />
+            ) : batchesQuery.data.length === 0 ? (
+              <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." description="Die Abrechnungsdatei wird beim Import in „Monat abschließen“ erfasst." />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Datei</TableHead>
+                    <TableHead>Abrechnungsmonat</TableHead>
+                    <TableHead>Stand</TableHead>
+                    <TableHead className="text-right">Absetzungen</TableHead>
+                    <TableHead className="text-right">Leistung gefunden</TableHead>
+                    <TableHead>Hinweise</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {batchesQuery.data.map((batch) => (
+                    <TableRow key={batch.batch_id}>
+                      <TableCell className="max-w-72 truncate font-medium text-text-primary" title={batchFileName(batch)}>{batchFileName(batch)}</TableCell>
+                      <TableCell className="tabular-nums">{formatBillingMonth(batch.abrechnungsmonat, "long", "—")}</TableCell>
+                      <TableCell><StatusBadge status={statusFor(RZH_STATUS.parse_status, batch.parse_status === "parsed" || batch.parse_status === "incomplete" ? batch.parse_status : "registered")} /></TableCell>
+                      <TableCell className="text-right tabular-nums">{batch.item_count}</TableCell>
+                      <TableCell className="text-right tabular-nums">{batch.matched_count}</TableCell>
+                      <TableCell className="max-w-80 whitespace-normal text-label text-text-secondary"><BatchHints batch={batch} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {agedReviewCount > 0 && (
-        <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>{agedReviewCount === 1 ? "1 Absetzung ist seit mehr als 7 Tagen offen." : `${agedReviewCount} Absetzungen sind seit mehr als 7 Tagen offen.`}</AlertTitle><AlertDescription>Nach einem neuen Import klicken Sie zuerst „Zuordnung erneut prüfen“. Ordnen Sie danach zu, bestätigen Sie den Betrag oder schließen Sie die Absetzung ohne Rechnung ab.</AlertDescription></Alert>
+        <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>{agedReviewCount === 1 ? "1 Absetzung ist seit mehr als 7 Tagen offen." : `${agedReviewCount} Absetzungen sind seit mehr als 7 Tagen offen.`}</AlertTitle><AlertDescription>Nach einem neuen Import klicken Sie zuerst „Erneut prüfen“. Ordnen Sie danach zu, bestätigen Sie den Betrag oder schließen Sie die Absetzung ohne Rechnung ab.</AlertDescription></Alert>
       )}
 
+      {!itemsFailed && (
       <Card id="pruefen" className="scroll-mt-20 lg:scroll-mt-8">
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
-          <CardTitle>Absetzungen zur Prüfung ({reviewCount})</CardTitle>
-          {itemsQuery.isLoading && (
-            <span className="flex items-center gap-2 text-label text-text-secondary" role="status">
-              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              Wird geladen…
-            </span>
-          )}
+        <CardHeader>
+          <CardTitle>Absetzungen zur Prüfung{itemsQuery.data ? ` (${reviewCount})` : ""}</CardTitle>
         </CardHeader>
         <CardContent>
-          {itemsQuery.error && sortedReviewItems.length === 0 ? (
-            // Never an all-clear when the list could not be loaded (the error alert above explains).
-            <p className="py-2 text-table text-text-secondary">Die Absetzungen konnten nicht geladen werden.</p>
-          ) : !itemsQuery.isLoading && sortedReviewItems.length === 0 ? (
+          {!itemsQuery.data ? (
+            <ListSkeleton label="Absetzungen werden geladen …" />
+          ) : sortedReviewItems.length === 0 ? (
             <EmptyState variant="inline" icon={CircleCheck} title="Keine Absetzungen zu prüfen." />
           ) : (
             <Table>
-              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="text-right">Restguthaben · Kasse bezahlt</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="text-right">Restguthaben 2026 laut App</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader>
               <TableBody>
                 {sortedReviewItems.map((item) => {
                   const expanded = expandedItemIds.has(item.reconciliation_item_id);
@@ -512,15 +575,7 @@ function RzhAbgleich() {
                         <TableCell className="max-w-52 whitespace-normal">{reasonLabels[item.reason_code] || item.reason_code}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">{euroFromCents(item.amount_cents)}</TableCell>
                         <TableCell className="text-right whitespace-nowrap tabular-nums">
-                          {item.entlastung_available_before == null ? (
-                            <span className="text-text-secondary">—</span>
-                          ) : (
-                            <>
-                              <span className="font-medium">{euroFromAmount(item.entlastung_available_before)}</span>
-                              {" / "}
-                              <span className="text-text-secondary">{euroFromAmount(item.entlastung_reference_covered)}</span>
-                            </>
-                          )}
+                          {balance2026(item) == null ? <span className="text-text-secondary">—</span> : euroFromAmount(balance2026(item))}
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap gap-2">
@@ -532,7 +587,7 @@ function RzhAbgleich() {
                             )}
                             {item.match_status === "matched" && isOpen && (
                               item.already_invoiced ? (
-                                <StatusBadge tone="warning" title="Für diese Leistung existiert bereits eine ausgestellte/bezahlte Rechnung. Bestätigen ist gesperrt, da dies die Rechnung nicht rückwirkend ändert -- eine manuelle Korrekturbuchung ist nötig.">
+                                <StatusBadge tone="warning" title="Für diese Leistung ist bereits eine Rechnung ausgestellt. Bestätigen ist deshalb nicht möglich; schließen Sie die Absetzung ohne Rechnung ab und informieren Sie Frau Jung.">
                                   Bereits fakturiert
                                 </StatusBadge>
                               ) : (
@@ -552,7 +607,7 @@ function RzhAbgleich() {
                         </TableCell>
                       </TableRow>
                       {expanded && (
-                        <ReconciliationItemDetailRow reconciliationItemId={item.reconciliation_item_id} colSpan={7} />
+                        <ReconciliationItemDetailRow reconciliationItemId={item.reconciliation_item_id} colSpan={7} balance2026={balance2026(item)} />
                       )}
                     </Fragment>
                   );
@@ -562,9 +617,11 @@ function RzhAbgleich() {
           )}
         </CardContent>
       </Card>
+      )}
 
+      {!eligibleFailed && (
       <Card id="freigegeben" className="scroll-mt-20 lg:scroll-mt-8">
-        <CardHeader><CardTitle>Für Privatrechnung freigegeben ({(eligibleQuery.data || []).length})</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Für Privatrechnung freigegeben{eligibleQuery.data ? ` (${eligibleQuery.data.length})` : ""}</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-3">
           {issuedInvoice && (
             <Alert variant="success" role="status">
@@ -586,13 +643,14 @@ function RzhAbgleich() {
               </AlertDescription>
             </Alert>
           )}
-          {eligibleQuery.error && (eligibleQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die freigegebenen Privatanteile konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (eligibleQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={CircleCheck} title="Keine bestätigten Privatanteile offen." /> : (
+          {!eligibleQuery.data ? <ListSkeleton label="Freigegebene Privatanteile werden geladen …" /> : eligibleQuery.data.length === 0 ? <EmptyState variant="inline" icon={CircleCheck} title="Keine bestätigten Privatanteile offen." /> : (
             <Table><TableHeader><TableRow><TableHead>Patient</TableHead><TableHead>Leistungszeitraum</TableHead><TableHead className="text-right">Leistungsmonat</TableHead><TableHead className="text-right">Rechnungsbetrag</TableHead><TableHead>Rechnungsstatus</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader><TableBody>
               {(eligibleQuery.data || []).map((invoice) => <TableRow key={invoice.billing_detail_id}><TableCell className="font-medium">{displayName(invoice.patient_name) || "—"}</TableCell><TableCell className="tabular-nums">{formatPeriod(invoice.period_start_date, invoice.period_end_date, "—")}</TableCell><TableCell className="text-right tabular-nums">{formatBillingMonth(invoice.service_month, "short", "—")}</TableCell><TableCell className="text-right tabular-nums">{formatEuro(invoice.patient_pays ?? invoice.confirmed_amount_owed)}</TableCell><TableCell><StatusBadge status={billingStatus(invoice.billing_status ?? "invoice_needed", invoice.invoice_number, invoice.pdf_state)} /></TableCell><TableCell><Button size="sm" disabled={issueMutation.isPending} onClick={() => setIssueTarget(invoice)}>{issueMutation.isPending && issueMutation.variables?.billing_detail_id === invoice.billing_detail_id && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Rechnung ausstellen<span className="sr-only">: {displayName(invoice.patient_name)}</span></Button></TableCell></TableRow>)}
             </TableBody></Table>
           )}
         </CardContent>
       </Card>
+      )}
 
       <AssignDialog item={selectedItem} onOpenChange={(open) => !open && setSelectedItem(null)} onAssigned={refresh} />
 

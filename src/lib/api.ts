@@ -1234,6 +1234,140 @@ export interface ReconciliationBatch {
   parser_versions: string[] | null;
   created_at: string | null;
   last_parsed_at: string | null;
+  /** R3: the name staff gave the file (backend PR 15); absent before. */
+  display_name?: string | null;
+  /** R3: Abrechnungsmonat `MMYYYY` of the file's import; null without an import. */
+  abrechnungsmonat?: string | null;
+}
+
+// ---------- GET /reconciliation/cases?monat= (backend PR 15, read-only) ----------
+
+export type ReconciliationCaseType =
+  | "reported_twice"
+  | "not_billable"
+  | "patient_not_found"
+  | "several_profiles"
+  | "entry_not_found"
+  | "several_entries"
+  | "already_invoiced"
+  | "entry_already_confirmed"
+  | "amount_mismatch"
+  | "name_differs"
+  | "private_share";
+
+/** One Entlastungsleistung a case can be assigned to (`choose_entry` alternatives). */
+export interface ReconciliationCaseEntry {
+  care_event_id: string;
+  patient_id: string | null;
+  period_start_date: string | null;
+  period_end_date: string | null;
+  /** `MMYYYY` */
+  leistungsmonat: string | null;
+  source_invoice_number: string | null;
+  billed_cents: number | null;
+}
+
+/**
+ * A suggested answer or an alternative. Actions map to existing endpoints:
+ * `confirm_private_amount` (match first when `requires_match`), `dismiss`,
+ * `choose_patient` / `choose_entry` (then match), `wait` (retry matching),
+ * `set_insurance_number` / `create_patient` (patient update/create, then retry).
+ */
+export type ReconciliationCaseAction =
+  | { action: "confirm_private_amount"; care_event_id: string; requires_match: boolean; enabled: boolean; disabled_reason?: string }
+  | { action: "dismiss"; reason_text: string; enabled?: boolean }
+  | { action: "wait"; requires_match?: boolean; enabled?: boolean }
+  | { action: "choose_patient"; patient_id?: string; display_name?: string | null; requires_match?: boolean; enabled?: boolean }
+  | ({ action: "choose_entry"; requires_match?: boolean; enabled?: boolean } & Partial<ReconciliationCaseEntry>)
+  | {
+      action: "set_insurance_number";
+      patient_id: string;
+      display_name: string | null;
+      insurance_number: string;
+      current_insurance_number: string | null;
+      requires_match?: boolean;
+      enabled?: boolean;
+    }
+  | { action: "create_patient"; name: string | null; insurance_number: string | null; requires_match?: boolean; enabled?: boolean };
+
+export interface ReconciliationCase {
+  reconciliation_item_id: string;
+  case_type: ReconciliationCaseType;
+  reason_code: string | null;
+  patient_id: string | null;
+  display_name: string | null;
+  /** `MMYYYY` */
+  leistungsmonat: string | null;
+  /** What the patient would pay: |Absetzung|, positive cents. */
+  amount_cents: number;
+  match_status: string | null;
+  matched_care_event_id: string | null;
+  file: { batch_id: string | null; display_name: string | null };
+  facts: {
+    reason_code: string | null;
+    reason_raw: string | null;
+    rzh_amount_cents: number;
+    service_period_start: string | null;
+    service_period_end: string | null;
+    original_invoice_number: string | null;
+    patient_name_raw: string | null;
+    insurance_number: string | null;
+    name_check: "same" | "differs" | "unknown" | string;
+    current_entlastung_method: boolean;
+    billed_cents: number | null;
+    paid_by_kasse_cents: number | null;
+    billing_detail_id: string | null;
+    billing_status: string | null;
+    invoice_number: number | string | null;
+    /** 2026 reference balance after this entry ("Restguthaben laut App"); null otherwise. */
+    entlastung_balance_after_cents: number | null;
+    /** entry_not_found: whether any Entlastungsleistung of that Leistungsmonat is imported. */
+    entlastung_month_imported: boolean | null;
+    duplicate_of_item_id?: string;
+    controlling_item_id?: string;
+  };
+  suggestion: ReconciliationCaseAction;
+  alternatives: ReconciliationCaseAction[];
+  created_at: string | null;
+}
+
+export interface ReconciliationCaseFile {
+  import_id: string | null;
+  batch_id: string | null;
+  display_name: string | null;
+  abrechnungsmonat: string;
+  parse_status: string | null;
+  item_count: number;
+  warnings_count: number;
+  needs_review: boolean;
+}
+
+/** What the automatic rules A2-A4 would do. Only reported (`applied: false`) until backend step 3. */
+export interface ReconciliationAutoSettled {
+  rule: "A2" | "A3" | "A4";
+  reconciliation_item_id: string;
+  related_item_id?: string | null;
+  action: "dismiss" | "match";
+  reason_text?: string;
+  care_event_id?: string;
+  closes_case: boolean;
+  applied: boolean;
+}
+
+export interface ReconciliationCases {
+  status: string;
+  monat: string;
+  files: ReconciliationCaseFile[];
+  counts: { absetzungen: number; decided: number; open: number; auto_settled: number; cases: number };
+  cases: ReconciliationCase[];
+  auto_settled: ReconciliationAutoSettled[];
+  auto_settle_applied: boolean;
+  financial_effects_applied: boolean;
+}
+
+export async function getReconciliationCasesAPI(month: string): Promise<ReconciliationCases> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/cases?monat=${encodeURIComponent(month)}`);
+  return ok(response, "Der RZH-Stand konnte nicht geladen werden");
 }
 
 export async function registerReconciliationSourceAPI(fileName: string): Promise<{
