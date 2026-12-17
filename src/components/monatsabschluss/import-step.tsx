@@ -436,16 +436,15 @@ export function ImportStep({
             {announcement}
           </p>
           {toRun.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={() => runImports(toRun)} disabled={busy} aria-busy={running}>
+            // M3: the step's primary sits right, its note left (same row as "Weiter" on the other steps).
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <p className="text-label text-text-secondary">
+                {!running && !allOpen && `${plural(pending.length, "Pflegekonto ist", "Pflegekonten sind")} noch nicht importiert.`}
+              </p>
+              <Button onClick={() => runImports(toRun)} disabled={busy} aria-busy={running} className="sm:ml-auto">
                 {running && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                 {running ? "Wird importiert …" : allOpen ? "Alle importieren" : "Übrige importieren"}
               </Button>
-              {!running && !allOpen && (
-                <p className="text-label text-text-secondary">
-                  {plural(pending.length, "Pflegekonto ist", "Pflegekonten sind")} noch nicht importiert.
-                </p>
-              )}
             </div>
           )}
           {conflictCount > 0 && (
@@ -491,7 +490,7 @@ function AccountRowItem({
         </span>
       </div>
       {row.error && (
-        <div className="flex flex-col gap-2 pl-7">
+        <div className="flex flex-col gap-2 sm:pl-7">
           <p className="text-label text-danger-foreground" role="alert">
             {row.error}
           </p>
@@ -549,7 +548,7 @@ function FileFailures({
   });
 
   return (
-    <div className="flex flex-col gap-2 pl-7">
+    <div className="flex flex-col gap-2 sm:pl-7">
       {showFileName && (
         <p className="flex items-center gap-2 text-label font-medium text-text-primary">
           <FileText className="size-3.5 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />

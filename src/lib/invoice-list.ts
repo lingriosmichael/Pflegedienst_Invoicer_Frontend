@@ -349,3 +349,32 @@ export function isoDay(date: Date = new Date()): string {
   const d = String(date.getDate()).padStart(2, "0")
   return `${y}-${m}-${d}`
 }
+
+// ---------- one line per row (review V1) ----------
+
+const GERMAN_DATE = /^(\d{2})\.(\d{2})\.(\d{4})$/
+
+/** "01.–30.11.2026", "15.10.–14.11.2026" or "15.12.2025–14.01.2026" from TT.MM.JJJJ dates. */
+export function compactPeriod(start: string, end: string): string {
+  const a = GERMAN_DATE.exec(start)
+  const b = GERMAN_DATE.exec(end)
+  if (!a || !b) return `${start}–${end}`
+  if (start === end) return start
+  if (a[3] !== b[3]) return `${start}–${end}`
+  if (a[2] !== b[2]) return `${a[1]}.${a[2]}.–${end}`
+  return `${a[1]}.–${end}`
+}
+
+/**
+ * "Stand" (V1): the latest of Ausgestellt, Versendet and Bezahlt in one
+ * column, e.g. { label: "versendet", date: "12.09.2026" }. Null for drafts.
+ */
+export function rowStand(row: { issued_at: string | null; sent_at: string | null; paid_at: string | null }): {
+  label: "bezahlt" | "versendet" | "ausgestellt"
+  at: string
+} | null {
+  if (row.paid_at) return { label: "bezahlt", at: row.paid_at }
+  if (row.sent_at) return { label: "versendet", at: row.sent_at }
+  if (row.issued_at) return { label: "ausgestellt", at: row.issued_at }
+  return null
+}

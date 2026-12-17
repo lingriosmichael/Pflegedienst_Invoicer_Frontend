@@ -206,10 +206,23 @@ test("G: nothing to do, next month link only when imported", () => {
   assert.equal(o.next, null)
   assert.equal(o.rows[0].key, "all-done")
   assert.equal(o.rows[0].href, "/dashboard?monat=122026")
-  assert.ok(o.rows.slice(1).every((r) => r.tone === "done"))
+  // D1: done steps leave the list.
+  assert.ok(o.rows.every((r) => !r.key.startsWith("step-")))
 
   const plain = deriveMonthOverview(baseSummary())
   assert.equal(plain.rows[0].href, undefined)
+})
+
+test("D1: a new month lists only step 1, not the steps that wait for the import", () => {
+  const o = deriveMonthOverview(DASHBOARD_FIXTURES.A())
+  const steps = o.rows.filter((r) => r.key.startsWith("step-")).map((r) => r.key)
+  assert.deepEqual(steps, ["step-import"])
+})
+
+test("D1: open steps in order 1 → 4, done steps are not listed", () => {
+  const o = deriveMonthOverview(DASHBOARD_FIXTURES.F())
+  const steps = o.rows.filter((r) => r.key.startsWith("step-")).map((r) => r.key)
+  assert.deepEqual(steps, ["step-rzh", "step-issue"])
 })
 
 test("G: months_with_import null does not throw", () => {

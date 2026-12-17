@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getAnalyticsPatientsAPI } from "@/lib/api";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LabeledSelect } from "@/components/ui/labeled-select";
 import { PageHeader } from "@/components/ui/page-header";
+import { AnalyticsToolbarSlot } from "./year-chips";
 import { BillingSummaryPanel } from "./billing-summary-panel";
 import { DomainTabContent } from "./domain-tab-content";
 import { LeistungscodePanel } from "./leistungscode-panel";
@@ -21,6 +22,7 @@ const TABS = [
 
 export default function AnalyticsPage() {
   const [tab, setTab] = useState<string>("billing-summary");
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
 
   const { data: patients } = useQuery({
     queryKey: ["analytics", "patients"],
@@ -31,19 +33,22 @@ export default function AnalyticsPage() {
     <div className="flex flex-col gap-8">
       <PageHeader title="Auswertungen" />
 
+      <AnalyticsToolbarSlot.Provider value={toolbar}>
       <div className="flex flex-col gap-6">
-      <Tabs value={tab} onValueChange={setTab}>
-        {/* W1: the tabs wrap onto a second line instead of cutting the last one off. */}
-        <TabsList variant="pill" className="w-full flex-wrap justify-start overflow-visible group-data-horizontal/tabs:h-auto" aria-label="Auswertung wählen">
-          {TABS.map((t) => (
-            <TabsTrigger key={t.value} value={t.value}>
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {/* A1: one select instead of a tab bar that wrapped onto a second line; the
+          panels put their year select next to it. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <LabeledSelect
+          label="Leistungsart"
+          value={tab}
+          options={TABS}
+          onChange={setTab}
+          className="max-sm:w-full"
+        />
+        <div ref={setToolbar} className="contents" />
+      </div>
 
-      <div className="pt-2">
+      <div>
         {tab === "billing-summary" && <BillingSummaryPanel />}
         {tab === "sgbxi" && (
           <DomainTabContent
@@ -96,6 +101,7 @@ export default function AnalyticsPage() {
         )}
       </div>
       </div>
+      </AnalyticsToolbarSlot.Provider>
     </div>
   );
 }

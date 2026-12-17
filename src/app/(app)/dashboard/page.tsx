@@ -202,6 +202,8 @@ function Dashboard() {
         // U1 and dashboard.md §3.1: the month is the title; no greeting.
         title={`Abrechnung ${monthLabel}`}
         description={standText ? `Stand ${standText}` : undefined}
+        // D4: below sm the switcher and "Monat abschließen" are full width (dashboard.md §2).
+        actionsClassName="max-sm:flex-col-reverse max-sm:items-stretch max-sm:[&>*]:w-full"
         actions={
           <>
             <MonthSwitcher

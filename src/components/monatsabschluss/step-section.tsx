@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode, Ref } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
 
 import type { StepState } from "@/lib/month-steps";
 import { cn } from "@/lib/utils";
@@ -25,18 +25,22 @@ export function StepSection({
   number,
   name,
   state,
+  isNext = false,
   result,
   open,
   blockedBy,
   onToggle,
   headingRef,
   footer,
+  footerStart,
   children,
 }: {
   anchor: string;
   number: 1 | 2 | 3 | 4;
   name: string;
   state: StepState;
+  /** The month's next step: number with a teal ring (M1). */
+  isNext?: boolean;
   /** One line, e.g. "Importiert am 16.12.2026: 58 übernommen". */
   result: ReactNode;
   open: boolean;
@@ -44,29 +48,44 @@ export function StepSection({
   blockedBy?: string | null;
   onToggle: () => void;
   headingRef?: Ref<HTMLHeadingElement>;
+  /** The step's primary or "Weiter: …", right in the footer row (M3). */
   footer?: ReactNode;
+  /** Secondary actions, left in the same footer row (M3). */
+  footerStart?: ReactNode;
   children?: ReactNode;
 }) {
   const headingId = `schritt-${anchor}`;
   const bodyId = `schritt-${anchor}-inhalt`;
   const done = state === "done";
+  const attention = state === "needs_attention";
   const isOpen = open && !blockedBy;
 
   return (
     <section id={anchor} aria-labelledby={headingId} className="panel scroll-mt-20 lg:scroll-mt-8">
       <div className="flex items-start gap-4 px-4 py-4 sm:px-6 sm:py-5">
+        {/* M1: the marker shows the state (dashboard.md §3.2); open or closed changes nothing. */}
         <span
           aria-hidden="true"
           className={cn(
             "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-table font-semibold tabular-nums",
             done
               ? "bg-green-soft text-success-foreground"
-              : isOpen
-                ? "bg-primary text-primary-foreground"
-                : "border border-border-default bg-surface-subtle text-text-secondary"
+              : attention
+                ? "bg-amber-soft text-warning-foreground"
+                : isNext
+                  ? "bg-surface text-primary ring-2 ring-primary"
+                  : state === "in_progress"
+                    ? "border border-primary-border bg-primary-soft text-primary"
+                    : "border border-border-default bg-surface-subtle text-text-secondary"
           )}
         >
-          {done ? <Check className="size-4" strokeWidth={2.25} /> : number}
+          {done ? (
+            <Check className="size-4" strokeWidth={2.25} />
+          ) : attention ? (
+            <TriangleAlert className="size-4" strokeWidth={2} />
+          ) : (
+            number
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-caption font-medium text-text-secondary">Schritt {number} von 4</p>
@@ -85,15 +104,17 @@ export function StepSection({
         <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-3">
           <StatusBadge status={STEP_STATUS[state]} />
           {!blockedBy && (
+            // M2: one toggle, the same look open and closed.
             <Button
               variant="ghost"
               size="sm"
               aria-expanded={isOpen}
               aria-controls={bodyId}
               onClick={onToggle}
-              className="text-primary"
+              className="text-primary hover:bg-surface-hover hover:text-primary aria-expanded:bg-transparent aria-expanded:text-primary aria-expanded:hover:bg-surface-hover"
             >
               {isOpen ? "Einklappen" : "Ansehen"}
+              {isOpen ? <ChevronUp aria-hidden="true" strokeWidth={1.75} /> : <ChevronDown aria-hidden="true" strokeWidth={1.75} />}
               <span className="sr-only">: Schritt {number}, {name}</span>
             </Button>
           )}
@@ -107,7 +128,13 @@ export function StepSection({
         className="flex flex-col gap-5 border-t border-border-subtle px-4 py-5 [--flush-l:--spacing(4)] [--flush-r:--spacing(4)] sm:px-6 sm:pl-18 sm:[--flush-l:--spacing(18)] sm:[--flush-r:--spacing(6)]"
       >
         {children}
-        {footer && <div className="flex flex-wrap items-center justify-end gap-3">{footer}</div>}
+        {/* M3: one footer row per open step: secondary actions left, the step's way on right. */}
+        {(footer || footerStart) && (
+          <div className="flex flex-col-reverse gap-3 border-t border-border-subtle pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-3">{footerStart}</div>
+            <div className="flex flex-wrap items-center gap-3 sm:ml-auto">{footer}</div>
+          </div>
+        )}
       </div>
     </section>
   );
