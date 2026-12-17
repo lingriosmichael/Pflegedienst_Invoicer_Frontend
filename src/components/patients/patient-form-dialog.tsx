@@ -77,12 +77,15 @@ const FIELD_LABELS: { key: TextField; label: string; type?: string }[] = [
   { key: "debtor_number", label: "Schuldnernummer" },
 ];
 
-function initialValues(patient: Patient | null | undefined, startDefault?: string | null): FormValues {
+/** Fields filled in from elsewhere (RZH case: name and Versicherungsnummer from the RZH file). */
+export type PatientPrefill = Partial<Pick<PatientWrite, "name" | "insurance_number">>;
+
+function initialValues(patient: Patient | null | undefined, startDefault?: string | null, prefill?: PatientPrefill | null): FormValues {
   const on = wasOn(patient);
   return {
-    name: patient?.name ?? "",
+    name: prefill?.name ?? patient?.name ?? "",
     birthdate: birthdateToInput(patient?.birthdate),
-    insurance_number: patient?.insurance_number ?? "",
+    insurance_number: prefill?.insurance_number ?? patient?.insurance_number ?? "",
     care_level: patient?.care_level ?? "",
     street_name: patient?.street_name ?? "",
     street_number: patient?.street_number ?? "",
@@ -114,6 +117,8 @@ interface PatientFormDialogProps {
   focusPacket?: boolean;
   /** Opened from "Patient öffnen": the month being billed, proposed as the start month. */
   startMonthDefault?: string | null;
+  /** Values that replace the stored ones when the dialog opens; staff see and can change them. */
+  prefill?: PatientPrefill | null;
 }
 
 export function PatientFormDialog({
@@ -125,6 +130,7 @@ export function PatientFormDialog({
   submitError,
   focusPacket,
   startMonthDefault,
+  prefill,
 }: PatientFormDialogProps) {
   const isEdit = !!patient;
   const packetMonthRef = useRef<HTMLButtonElement>(null);
@@ -142,8 +148,8 @@ export function PatientFormDialog({
   });
 
   useEffect(() => {
-    if (open) reset(initialValues(patient, startMonthDefault));
-  }, [open, patient, startMonthDefault, reset]);
+    if (open) reset(initialValues(patient, startMonthDefault, prefill));
+  }, [open, patient, startMonthDefault, prefill, reset]);
 
   const enabled = useWatch({ control, name: "include_service_packet" });
   const month = useWatch({ control, name: "packet_month" });

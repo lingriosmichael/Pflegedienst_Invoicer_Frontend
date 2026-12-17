@@ -67,8 +67,9 @@ export default function HelpPage() {
             die zweite mit <strong>Weitere Datei hochladen</strong> dazu. Dateien laden Sie nur hier hoch.
           </li>
           <li>
-            <strong>RZH prüfen:</strong> zeigt, wie viele Absetzungen noch warten. Mit <strong>Absetzungen prüfen</strong>{" "}
-            kommen Sie in den RZH-Abgleich. Sie können auch ohne diesen Schritt weitermachen.
+            <strong>RZH prüfen:</strong> zeigt die Absetzungen des Monats einzeln, jeweils mit dem Vorschlag der App als
+            grünem Knopf und den anderen Antworten als Links. Die App bestätigt nichts von selbst; erst Ihr Klick zählt.{" "}
+            <strong>Überspringen</strong> legt eine Absetzung ans Ende. Sie können auch ohne diesen Schritt weitermachen.
           </li>
           <li>
             <strong>Leistungen korrigieren:</strong> Liste aller Rechnungsentwürfe des Monats mit Betrag. Über{" "}
