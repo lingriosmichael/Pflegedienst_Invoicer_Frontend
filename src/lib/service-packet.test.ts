@@ -7,6 +7,7 @@ import {
   birthdateToInput,
   formatBirthdate,
   packetDisplay,
+  linkedStartMonth,
   patientPacketHref,
   defaultLastChargedMonth,
   defaultStartMonth,
@@ -145,4 +146,15 @@ test("packet display for the list", () => {
 test("Patient öffnen link", () => {
   assert.equal(patientPacketHref("pat_1a"), "/patients?patient=pat_1a&feld=leistungspaket")
   assert.equal(patientPacketHref(17), "/patients?patient=17&feld=leistungspaket")
+  assert.equal(patientPacketHref("pat_a", "102026"), "/patients?patient=pat_a&feld=leistungspaket&monat=102026")
+})
+
+test("Patient öffnen link: blocked month as start default", () => {
+  // NOW is 17 Dec 2026: an older month being billed is kept, a future or broken one ignored.
+  assert.equal(linkedStartMonth("102026", NOW), "102026")
+  assert.equal(linkedStartMonth("122026", NOW), "122026")
+  assert.equal(linkedStartMonth("012027", NOW), null)
+  assert.equal(linkedStartMonth("132026", NOW), null)
+  assert.equal(linkedStartMonth("", NOW), null)
+  assert.equal(linkedStartMonth(null, NOW), null)
 })

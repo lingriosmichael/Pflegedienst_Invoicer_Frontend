@@ -11,7 +11,7 @@
 // The form shows the stop as the last charged month ("bis einschließlich"),
 // so its default is the previous calendar month; the API gets that month + 1.
 
-import { compareBillingMonths, currentBillingMonth, shiftBillingMonth } from "./billing-month.ts"
+import { compareBillingMonths, currentBillingMonth, isBillingMonth, shiftBillingMonth } from "./billing-month.ts"
 
 /** How far back the month selects reach. */
 const MONTH_RANGE = 36
@@ -163,11 +163,24 @@ export function parsePacketBlock(message: string | null | undefined): PacketBloc
 export const PATIENT_PARAM = "patient"
 export const FIELD_PARAM = "feld"
 export const PACKET_FIELD = "leistungspaket"
+/** The blocked Abrechnungsmonat (`MMYYYY`), the start month default in the form. */
+export const MONTH_PARAM = "monat"
 
-/** Link to a patient's form, focused on the Leistungspaket month. */
-export function patientPacketHref(patientId: string | number): string {
+/**
+ * Link to a patient's form, focused on the Leistungspaket month. `month` is
+ * the month being billed; the form proposes it as the start month, so saving
+ * the default charges the month that was blocked.
+ */
+export function patientPacketHref(patientId: string | number, month?: string): string {
   const params = new URLSearchParams({ [PATIENT_PARAM]: String(patientId), [FIELD_PARAM]: PACKET_FIELD })
+  if (month) params.set(MONTH_PARAM, month)
   return `/patients?${params.toString()}`
+}
+
+/** The link's `monat=` as a start month default: a valid month, not in the future; else null. */
+export function linkedStartMonth(param: string | null | undefined, now: Date = new Date()): string | null {
+  if (!isBillingMonth(param)) return null
+  return compareBillingMonths(param, currentBillingMonth(now)) <= 0 ? param : null
 }
 
 // -- Geburtsdatum in the form (P2) -------------------------------------------------

@@ -50,8 +50,7 @@ export function ServicePacketBlockAlert({ block, month }: { block: PacketBlock; 
         ) : (
           <p>
             Die SGB-XI-Rechnung für {monthLabel} ist bereits ausgestellt und enthält kein Leistungspaket, obwohl es in
-            diesem Monat berechnet werden soll. Die Rechnung wird nicht geändert. Bitte klären Sie das als Korrektur,
-            oder prüfen Sie den Startmonat beim Patienten.
+            diesem Monat berechnet werden soll. Die Rechnung wird nicht geändert. Bitte klären Sie das als Korrektur.
           </p>
         )}
 
@@ -76,7 +75,7 @@ export function ServicePacketBlockAlert({ block, month }: { block: PacketBlock; 
                   {display?.kind === "stop_missing" && <StatusBadge tone="warning">Endmonat fehlt</StatusBadge>}
                 </span>
                 <Link
-                  href={patientPacketHref(id)}
+                  href={patientPacketHref(id, month)}
                   className={cn(buttonVariants({ variant: "outline", size: "sm" }), "no-underline!")}
                   aria-label={patient?.name ? `Patient öffnen: ${patient.name}` : undefined}
                 >

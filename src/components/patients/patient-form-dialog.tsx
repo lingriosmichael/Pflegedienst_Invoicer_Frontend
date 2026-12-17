@@ -63,7 +63,7 @@ const FIELD_LABELS: { key: TextField; label: string; type?: string }[] = [
   { key: "debtor_number", label: "Schuldnernummer" },
 ];
 
-function initialValues(patient: Patient | null | undefined): FormValues {
+function initialValues(patient: Patient | null | undefined, startDefault?: string | null): FormValues {
   const on = wasOn(patient);
   return {
     name: patient?.name ?? "",
@@ -82,7 +82,7 @@ function initialValues(patient: Patient | null | undefined): FormValues {
       on && !patient?.service_packet_start_needed && patient?.service_packet_since
         ? patient.service_packet_since
         : patient?.include_service_packet || !on
-          ? defaultStartMonth()
+          ? (startDefault ?? defaultStartMonth())
           : defaultLastChargedMonth(),
     packet_reason: "",
   };
@@ -98,6 +98,8 @@ interface PatientFormDialogProps {
   submitError?: string | null;
   /** Opened from "Patient öffnen": focus the Leistungspaket month. */
   focusPacket?: boolean;
+  /** Opened from "Patient öffnen": the month being billed, proposed as the start month. */
+  startMonthDefault?: string | null;
 }
 
 export function PatientFormDialog({
@@ -108,6 +110,7 @@ export function PatientFormDialog({
   isSubmitting,
   submitError,
   focusPacket,
+  startMonthDefault,
 }: PatientFormDialogProps) {
   const isEdit = !!patient;
   const packetMonthRef = useRef<HTMLButtonElement>(null);
@@ -125,8 +128,8 @@ export function PatientFormDialog({
   });
 
   useEffect(() => {
-    if (open) reset(initialValues(patient));
-  }, [open, patient, reset]);
+    if (open) reset(initialValues(patient, startMonthDefault));
+  }, [open, patient, startMonthDefault, reset]);
 
   const enabled = useWatch({ control, name: "include_service_packet" });
   const month = useWatch({ control, name: "packet_month" });
@@ -137,11 +140,11 @@ export function PatientFormDialog({
 
   // Ticking or unticking the box moves the month to the default of the new state.
   const onToggle = (checked: boolean) => {
-    const initial = initialValues(patient);
+    const initial = initialValues(patient, startMonthDefault);
     if (checked === initial.include_service_packet) {
       setValue("packet_month", initial.packet_month);
     } else {
-      setValue("packet_month", checked ? defaultStartMonth() : defaultLastChargedMonth());
+      setValue("packet_month", checked ? (startMonthDefault ?? defaultStartMonth()) : defaultLastChargedMonth());
     }
     setValue("packet_reason", "");
   };

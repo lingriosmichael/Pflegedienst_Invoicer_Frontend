@@ -14,7 +14,15 @@ import {
   type Patient,
   type PatientWrite,
 } from "@/lib/api";
-import { FIELD_PARAM, PACKET_FIELD, PATIENT_PARAM, type PacketAction } from "@/lib/service-packet";
+import {
+  FIELD_PARAM,
+  MONTH_PARAM,
+  PACKET_FIELD,
+  PATIENT_PARAM,
+  linkedStartMonth,
+  type PacketAction,
+} from "@/lib/service-packet";
+import { PartialSaveError, savePatient } from "@/lib/save-patient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -66,6 +74,8 @@ function PatientsPageContent() {
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [focusPacket, setFocusPacket] = useState(false);
+  // Month being billed when opened from the packet block: the start month default.
+  const [startMonthDefault, setStartMonthDefault] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["patients"],
@@ -87,6 +97,7 @@ function PatientsPageContent() {
     if (linked) {
       setEditingPatient(linked);
       setFocusPacket(linkedField === PACKET_FIELD);
+      setStartMonthDefault(linkedField === PACKET_FIELD ? linkedStartMonth(searchParams.get(MONTH_PARAM)) : null);
       setSubmitError(null);
       setFormOpen(true);
     }
@@ -106,27 +117,19 @@ function PatientsPageContent() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, patient, packet }: { id: string | number; patient: PatientWrite; packet: PacketAction }) => {
-      await updatePatientAPI(id, patient);
-      if (packet.kind !== "set_start") return;
-      try {
-        await setServicePacketStartAPI(id, packet.month, packet.reason);
-      } catch (e) {
-        // The other fields are saved; the list must show them even though the dialog stays open.
-        invalidate();
-        const detail = e instanceof Error ? e.message : "";
-        throw new Error(
-          `Die übrigen Angaben wurden gespeichert, der Startmonat des Leistungspakets nicht. ${detail}`.trim()
-        );
-      }
-    },
+    mutationFn: ({ id, patient, packet }: { id: string | number; patient: PatientWrite; packet: PacketAction }) =>
+      savePatient(id, patient, packet, { updatePatient: updatePatientAPI, setPacketStart: setServicePacketStartAPI }),
     onSuccess: () => {
       toast.success("Patient gespeichert.");
       setFormOpen(false);
       setEditingPatient(null);
       invalidate();
     },
-    onError: (e) => setSubmitError(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden."),
+    onError: (e) => {
+      // The start month is saved: the list must show it even though the dialog stays open.
+      if (e instanceof PartialSaveError) invalidate();
+      setSubmitError(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden.");
+    },
   });
 
   const deleteMutation = useMutation({
@@ -156,6 +159,7 @@ function PatientsPageContent() {
   const openForm = (patient: Patient | null) => {
     setEditingPatient(patient);
     setFocusPacket(false);
+    setStartMonthDefault(null);
     setSubmitError(null);
     setFormOpen(true);
   };
@@ -247,6 +251,7 @@ function PatientsPageContent() {
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         submitError={submitError}
         focusPacket={focusPacket}
+        startMonthDefault={startMonthDefault}
       />
 
       <PatientDetailDialog
