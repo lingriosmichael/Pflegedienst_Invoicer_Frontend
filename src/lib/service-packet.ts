@@ -136,6 +136,57 @@ export type PacketBlockKind = "start_missing" | "issued_without_packet"
 export interface PacketBlock {
   kind: PacketBlockKind
   patientIds: string[]
+  /**
+   * Names by patient id, when the backend sent them (structured 409,
+   * `packet_start_missing` of GET /sgbxi-invoices/drafts). Without them the
+   * alert looks the names up in the patient list.
+   */
+  names?: Record<string, string>
+}
+
+/** Structured fields of the Leistungspaket 409 (backend app/invoice_issuance.py). */
+const PACKET_CODES: Record<string, PacketBlockKind> = {
+  packet_start_missing: "start_missing",
+  packet_issued_without_packet: "issued_without_packet",
+}
+
+interface NamedPatient {
+  patient_id: string | number
+  patient_name?: string | null
+}
+
+function namesOf(patients: NamedPatient[]): Record<string, string> {
+  const names: Record<string, string> = {}
+  for (const patient of patients) {
+    if (patient.patient_name) names[String(patient.patient_id)] = patient.patient_name
+  }
+  return names
+}
+
+/** A "start month missing" block from the drafts list; null when nothing blocks the month. */
+export function packetBlockFromPatients(patients: NamedPatient[] | null | undefined): PacketBlock | null {
+  if (!patients?.length) return null
+  return { kind: "start_missing", patientIds: patients.map((p) => String(p.patient_id)), names: namesOf(patients) }
+}
+
+/**
+ * The Leistungspaket 409 from a failed prepare or issue-all: the structured
+ * body (`code`, `patients` with names) when present, else the German sentence.
+ */
+export function packetBlockFromError(error: unknown): PacketBlock | null {
+  if (!(error instanceof Error)) return null
+  const body = (error as { body?: unknown }).body
+  if (body && typeof body === "object") {
+    const { code, patients } = body as { code?: unknown; patients?: unknown }
+    const kind = typeof code === "string" ? PACKET_CODES[code] : undefined
+    if (kind && Array.isArray(patients) && patients.length > 0) {
+      const named = patients.filter(
+        (p): p is NamedPatient => !!p && typeof p === "object" && "patient_id" in p
+      )
+      if (named.length) return { kind, patientIds: named.map((p) => String(p.patient_id)), names: namesOf(named) }
+    }
+  }
+  return parsePacketBlock(error.message)
 }
 
 /**

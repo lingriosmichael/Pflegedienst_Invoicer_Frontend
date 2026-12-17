@@ -4,7 +4,7 @@ import { formatDate } from "@/lib/format";
 const REASON_LABELS: Record<ImportFailureReason, string> = {
   unsupported_care_account: "Pflegekonto wird nicht unterstützt",
   unreadable_section: "Abschnitt konnte nicht gelesen werden (unerwartetes PDF-Format)",
-  incomplete_patient_identity: "Name oder Versichertennummer fehlt",
+  incomplete_patient_identity: "Name oder Versicherungsnummer fehlt",
   coverage_exceeds_total: "Erstattungsbetrag ist höher als die Gesamtsumme",
   reversed_service_period: "Pflegezeitraum endet vor seinem Beginn",
   service_total_mismatch: "Leistungspositionen ergeben nicht die Gesamtsumme",

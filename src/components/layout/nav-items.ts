@@ -2,7 +2,6 @@ import {
   House,
   CalendarCheck,
   ShieldCheck,
-  FileText,
   ReceiptText,
   Users,
   History,
@@ -35,12 +34,12 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Abrechnung",
     items: [
-      // Spec D1: "Import" moved into "Monat abschließen" (step 1). "Rechnungen
-      // ausstellen" and "Rechnungsverwaltung" go with the later steps.
+      // Spec D1: Monat abschließen · RZH-Abgleich · Rechnungen. "Import" and
+      // "Rechnungen ausstellen" are steps of "Monat abschließen"; "Rechnungen"
+      // opens the Rechnungsverwaltung until the invoice list ships (Feature 2).
       { href: "/monatsabschluss", label: "Monat abschließen", icon: CalendarCheck },
       { href: "/rzh-abgleich", label: "RZH-Abgleich", icon: ShieldCheck, badge: "rzhOpen" },
-      { href: "/abrechnungen/generieren", label: "Rechnungen ausstellen", icon: FileText },
-      { href: "/rechnungsverwaltung", label: "Rechnungsverwaltung", icon: ReceiptText },
+      { href: "/rechnungsverwaltung", label: "Rechnungen", icon: ReceiptText },
     ],
   },
   {
@@ -56,7 +55,7 @@ const ALL_HREFS = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.h
 
 /**
  * Active when the path is the item's route or below it, unless a more
- * specific item matches ("/abrechnungen/generieren" is not "Import").
+ * specific item matches (a nested route that is its own item).
  */
 export function isNavItemActive(pathname: string, href: string): boolean {
   const matches = (candidate: string) => pathname === candidate || pathname.startsWith(`${candidate}/`);

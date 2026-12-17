@@ -3,11 +3,12 @@
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, CircleAlert } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
 
 import type { DashboardSummary } from "@/lib/api";
 import { billingMonthLabel, resolveClosingMonth } from "@/lib/billing-month";
 import { importResultLine } from "@/lib/import-step";
+import { isMonthDone, monthDoneLines } from "@/lib/month-issue";
 import { deriveMonthOverview, REQUIRED_MODES, STEP_ANCHORS, type MonthStep, type StepKey } from "@/lib/month-steps";
 import { useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
@@ -15,8 +16,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ClosingMonthSelect } from "@/components/monatsabschluss/closing-month-select";
+import { CorrectionsStep } from "@/components/monatsabschluss/corrections-step";
 import { ImportStep } from "@/components/monatsabschluss/import-step";
+import { invoiceListHref, IssueStep } from "@/components/monatsabschluss/issue-step";
+import { RzhStep } from "@/components/monatsabschluss/rzh-step";
 import { StepSection, StepSectionSkeleton } from "@/components/monatsabschluss/step-section";
+import { useMonthDrafts } from "@/components/monatsabschluss/use-month-drafts";
 
 const STEP_ORDER: StepKey[] = ["import", "rzh", "corrections", "issue"];
 const STEP_NAMES: Record<StepKey, string> = {
@@ -108,16 +113,30 @@ function MonthClosing() {
   const [openState, setOpenState] = useState<{ month: string; open: StepKey[] } | null>(null);
   const [focusTarget, setFocusTarget] = useState<StepKey | null>(null);
   const [importBusy, setImportBusy] = useState(false);
+  const [issueBusy, setIssueBusy] = useState(false);
   const headingRefs = useRef<Partial<Record<StepKey, HTMLHeadingElement | null>>>({});
   const stateBeforeAction = useRef<string | null>(null);
   const scrolledToHash = useRef(false);
+
+  // D5: steps 1, 3 and 4 done. Open Absetzungen stay a hint.
+  const monthDone = !!overview && isMonthDone(overview.steps);
 
   const openSteps: StepKey[] =
     openState?.month === month
       ? openState.open
       : overview && fresh
-        ? [hashStep && !blockedBy(hashStep, fresh) ? hashStep : firstOpenStep(overview.steps, fresh)]
+        ? hashStep && !blockedBy(hashStep, fresh)
+          ? [hashStep]
+          : monthDone
+            ? [] // A finished month opens with all steps collapsed (spec step 4, "Month erledigt").
+            : [firstOpenStep(overview.steps, fresh)]
         : [];
+
+  // Drafts are created when step 3 or 4 is opened (D3) and shared by both.
+  const draftsActive =
+    !!fresh && (["corrections", "issue"] as StepKey[]).some((key) => openSteps.includes(key) && !blockedBy(key, fresh));
+  const drafts = useMonthDrafts(month, draftsActive, () => void refetch());
+  const refreshAll = () => Promise.all([refetch(), drafts.refetch()]);
 
   // A new anchor while on the page opens that step too.
   useEffect(() => {
@@ -171,23 +190,32 @@ function MonthClosing() {
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
-  const importState = overview?.steps[0].state ?? null;
-
+  const stateOf = (key: StepKey) => overview?.steps.find((step) => step.key === key)?.state ?? null;
 
   const onImportBusy = (busy: boolean) => {
-    if (busy) stateBeforeAction.current = importState;
+    if (busy) stateBeforeAction.current = stateOf("import");
     setImportBusy(busy);
   };
 
-  // BR-3: when step 1 becomes "Erledigt" through an action on this visit,
-  // close it and open step 2.
+  // BR-3: when step 1 or 2 becomes "Erledigt" through an action on this
+  // visit, close it and open the next one. Step 3 never moves on by itself:
+  // its table is the check, "Weiter" is the way on. Step 4 keeps its result
+  // list open.
+  const onActionDone = async (key: "import" | "rzh", before: string | null) => {
+    const result = await refetch();
+    if (!result.data || before === "done") return;
+    const after = deriveMonthOverview(result.data).steps.find((step) => step.key === key)?.state;
+    if (after === "done") advance(key);
+  };
+
   const onImportActionDone = async () => {
     const before = stateBeforeAction.current;
     stateBeforeAction.current = null;
-    const result = await refetch();
-    if (!result.data || before === "done") return;
-    if (deriveMonthOverview(result.data).steps[0].state === "done") advance("import");
+    await onActionDone("import", before);
   };
+
+  const busy = importBusy || issueBusy;
+  const doneLines = fresh ? monthDoneLines(fresh) : null;
 
   const loading = isPending && !data;
 
@@ -199,8 +227,23 @@ function MonthClosing() {
         month={month}
         monthsWithImport={data?.months_with_import}
         onChange={changeMonth}
-        disabled={importBusy}
+        disabled={busy}
       />
+
+      {monthDone && doneLines && !showError && (
+        <Alert variant="success">
+          <CircleCheck aria-hidden="true" />
+          <AlertTitle>{doneLines.title}</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <span className="tabular-nums">{doneLines.detail}</span>
+            {(fresh?.invoices?.issued ?? 0) > 0 && (
+              <Link href={invoiceListHref(month)} className={cn(buttonVariants({ variant: "outline" }), "w-fit text-text-primary no-underline!")}>
+                Rechnungen ansehen
+              </Link>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {showError ? (
         <Alert variant="destructive">
@@ -226,7 +269,7 @@ function MonthClosing() {
             const blocked = blockedBy(key, fresh);
             const next = nextStepOf(key);
             const nextBlocked = next ? blockedBy(next, fresh) : null;
-            const running = key === "import" && importBusy;
+            const running = (key === "import" && importBusy) || (key === "issue" && issueBusy);
             const result = key === "import" && step.state === "done" ? (importResultLine(fresh) ?? oneLine(step)) : oneLine(step);
             return (
               <li key={key}>
@@ -260,8 +303,19 @@ function MonthClosing() {
                       onActionDone={onImportActionDone}
                       onBusyChange={onImportBusy}
                     />
+                  ) : key === "rzh" ? (
+                    <RzhStep month={month} summary={fresh} onActionDone={() => onActionDone("rzh", step.state)} />
+                  ) : key === "corrections" ? (
+                    <CorrectionsStep month={month} summary={fresh} drafts={drafts} onChanged={refreshAll} />
                   ) : (
-                    <LaterStep step={step} summary={fresh} />
+                    <IssueStep
+                      month={month}
+                      summary={fresh}
+                      drafts={drafts}
+                      monthDone={monthDone}
+                      onBusyChange={setIssueBusy}
+                      onChanged={refreshAll}
+                    />
                   )}
                 </StepSection>
               </li>
@@ -269,68 +323,6 @@ function MonthClosing() {
           })}
         </ol>
       )}
-    </div>
-  );
-}
-
-/**
- * Steps 2–4 until they are built on this page (spec PR step 4): the state and
- * result from the summary, and a link to today's page for the month.
- */
-function LaterStep({ step, summary }: { step: MonthStep; summary: DashboardSummary }) {
-  const m = summary.month;
-  let text: string;
-  let link: { href: string; label: string };
-  let hint: string | null = null;
-  let warning = false;
-
-  if (step.key === "rzh") {
-    // "erfasst" only when the summary confirms it (spec D2: a parse error never
-    // fails the import, so this step is the only place it shows).
-    const rzhMonth = summary.rzh?.month;
-    const uploaded = !!summary.import?.last_import_at;
-    const notEvaluated = uploaded && !!rzhMonth && (rzhMonth.files_needing_review > 0 || rzhMonth.statement_registered === false);
-    if (notEvaluated) {
-      text = "Die Abrechnungsdatei konnte nicht als RZH-Nachweis ausgewertet werden. Bitte erfassen oder prüfen Sie die RZH-Datei im RZH-Abgleich.";
-      link = { href: step.href, label: "RZH-Abgleich öffnen" };
-      warning = true;
-    } else if (rzhMonth?.statement_registered === true) {
-      text = "Absetzungen prüfen Sie im RZH-Abgleich. Die Abrechnungsdatei wurde beim Hochladen schon als RZH-Nachweis erfasst.";
-      link = { href: `/rzh-abgleich?monat=${m}#pruefen`, label: "Absetzungen prüfen" };
-    } else {
-      text = "Absetzungen prüfen Sie im RZH-Abgleich.";
-      link = { href: step.href, label: "RZH-Abgleich öffnen" };
-    }
-    if (step.state === "needs_attention") {
-      hint = "Absetzungen betreffen nur Entlastungsleistungen. Die SGB-XI-Rechnungen können Sie trotzdem ausstellen.";
-    }
-  } else if (step.key === "corrections") {
-    text = "Rechnungsentwürfe legen Sie auf der Seite „Rechnungen ausstellen“ an und prüfen sie dort. Leistungen korrigieren Sie in der Rechnungsverwaltung.";
-    link = { href: `/abrechnungen/generieren?monat=${m}`, label: "Rechnungsentwürfe öffnen" };
-  } else {
-    const allIssued = step.state === "done" && (summary.invoices?.issued ?? 0) > 0;
-    text = allIssued
-      ? "Die ausgestellten Rechnungen finden Sie in der Rechnungsverwaltung."
-      : "Rechnungen stellen Sie auf der Seite „Rechnungen ausstellen“ aus.";
-    link = allIssued
-      ? { href: `/rechnungsverwaltung?monat=${m}`, label: "Rechnungen ansehen" }
-      : { href: `/abrechnungen/generieren?monat=${m}#ausstellen`, label: "Rechnungen ausstellen" };
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {warning ? (
-        <Alert variant="warning">
-          <CircleAlert aria-hidden="true" />
-          <AlertDescription>{text}</AlertDescription>
-        </Alert>
-      ) : (
-        <p className="max-w-prose text-body text-text-secondary">{text}</p>
-      )}
-      {hint && <p className="max-w-prose text-label text-text-secondary">{hint}</p>}
-      <Link href={link.href} className={cn(buttonVariants({ variant: "default" }), "w-fit")}>
-        {link.label}
-      </Link>
     </div>
   );
 }
