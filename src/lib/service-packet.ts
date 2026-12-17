@@ -261,6 +261,32 @@ export function birthdateToInput(value: string | null | undefined, now: Date = n
   return `${year}-${month}-${day}`
 }
 
+/**
+ * The birthdate a save sends. Unchanged dates go back as stored; a changed one in the import's format.
+ * The backend clears "Angaben prüfen" for any non-empty birthdate, so a flagged patient whose stored
+ * date does not parse sends an empty one: the flag stays until a real date is entered, and the next
+ * import sets the stored text again (review pr6 #6).
+ */
+export function birthdateToSave(
+  input: string,
+  patient: { birthdate?: string | null; needs_review?: boolean } | null | undefined,
+  now: Date = new Date()
+): string {
+  const stored = patient?.birthdate ?? ""
+  if (input !== birthdateToInput(stored, now)) return birthdateFromInput(input)
+  if (input === "" && stored.trim() && patient?.needs_review) return ""
+  return stored
+}
+
+/** A flagged patient's stored birthdate that the form cannot show (pr6 #6), else null. */
+export function unreadableBirthdate(
+  patient: { birthdate?: string | null; needs_review?: boolean } | null | undefined,
+  now: Date = new Date()
+): string | null {
+  const stored = patient?.birthdate?.trim() ?? ""
+  return patient?.needs_review && stored && birthdateToInput(stored, now) === "" ? stored : null
+}
+
 /** `YYYY-MM-DD` from the date input → `TT.MM.JJJJ`, the format the import stores. */
 export function birthdateFromInput(value: string): string {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())

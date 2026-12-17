@@ -130,9 +130,15 @@ function SearchField({ value, onSearch }: { value: string; onSearch: (q: string)
 
   return (
     <div className="flex min-w-64 flex-1 flex-col gap-1.5 sm:max-w-sm">
-      <label id={labelId} htmlFor={`${labelId}-input`} className="text-label font-medium text-text-primary">
-        Suche
-      </label>
+      {/* The search rule stays visible (fe10 N6); a line under the field would break the row's alignment. */}
+      <div className="flex items-baseline justify-between gap-3">
+        <label id={labelId} htmlFor={`${labelId}-input`} className="text-label font-medium text-text-primary">
+          Suche
+        </label>
+        <span id={hintId} className="truncate text-caption text-text-secondary">
+          Nur Ziffern: Rechnungsnummer in allen Monaten
+        </span>
+      </div>
       <InputGroup className="bg-surface">
         <InputGroupAddon>
           <Search className="size-4 text-text-muted" strokeWidth={1.75} aria-hidden="true" />
@@ -171,9 +177,6 @@ function SearchField({ value, onSearch }: { value: string; onSearch: (q: string)
           </InputGroupAddon>
         )}
       </InputGroup>
-      <span id={hintId} className="sr-only">
-        Nur Ziffern suchen nach der Rechnungsnummer in allen Monaten.
-      </span>
     </div>
   );
 }
@@ -254,12 +257,9 @@ export function InvoiceFilterBar({
             checked={filters.onlyInvoices}
             onCheckedChange={(checked) => onChange({ onlyInvoices: checked === true })}
           />
-          <label
-            htmlFor={onlyInvoicesId}
-            className="cursor-pointer text-label font-medium text-text-primary"
-            title="Blendet „Von der Kasse gedeckt“ und „Keine Rechnung nötig“ aus."
-          >
+          <label htmlFor={onlyInvoicesId} className="flex cursor-pointer flex-col text-label font-medium text-text-primary">
             Nur Rechnungen
+            <span className="text-caption font-normal text-text-secondary">ohne Einträge, die keine Rechnung brauchen</span>
           </label>
         </div>
       </div>

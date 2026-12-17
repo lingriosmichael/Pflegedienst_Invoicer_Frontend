@@ -83,6 +83,8 @@ test("progress in the button", () => {
 test("result message", () => {
   assert.equal(downloadMessage("zip", 52, 0), "ZIP heruntergeladen: 52 Rechnungen.")
   assert.equal(downloadMessage("pdf", 1, 1), "Sammel-PDF heruntergeladen: 1 Rechnung, 1 fehlt.")
+  // No count header: no number, no promise (fe11 N8).
+  assert.equal(downloadMessage("zip", null, 0), "ZIP heruntergeladen.")
   assert.equal(downloadMessage("zip", 50, 2), "ZIP heruntergeladen: 50 Rechnungen, 2 fehlen.")
 })
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, CircleCheck, CircleX, FileText, Loader2, RotateCcw } from "lucide-react";
+import { Circle, CircleCheck, CircleX, FileText, Info, Loader2, RotateCcw } from "lucide-react";
 
 import {
   getImportFailuresAPI,
@@ -84,6 +84,8 @@ export function ImportStep({
   const [retried, setRetried] = useState<Set<ImportMode>>(new Set());
   const [running, setRunning] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  /** The same file again: the backend returns the same import, so nothing new happens (review PR 8, N4). */
+  const [sameFile, setSameFile] = useState(false);
 
   const fromSummary = currentFileFromSummary(summary);
   // The file prepared on this visit wins until the summary knows it too.
@@ -92,7 +94,6 @@ export function ImportStep({
   const pending = rows.filter((row) => row.pending);
   const busy = running || phase !== "idle";
   const showDropZone = !current || replacing;
-
 
   const setRun = (mode: ImportMode, run: AccountRun | null) =>
     setRuns((previous) => {
@@ -106,6 +107,8 @@ export function ImportStep({
 
   const prepare = async (file: File, upload: UploadResult) => {
     setPhase("preparing");
+    setSameFile(false);
+    const previousImportId = current?.importId ?? null;
     try {
       const result = await preparePdfAPI({
         file_name: upload.filename,
@@ -124,7 +127,8 @@ export function ImportStep({
       setFileError(null);
       setRuns({});
       setRetried(new Set());
-      toast.success("Abrechnungsdatei hochgeladen.");
+      if (previousImportId && result.import_id === previousImportId) setSameFile(true);
+      else toast.success("Abrechnungsdatei hochgeladen.");
       await onRefresh();
     } catch (error) {
       // The uploaded file is kept: "Erneut versuchen" only prepares again.
@@ -289,12 +293,24 @@ export function ImportStep({
               onClick={() => {
                 setReplacing(true);
                 setFileError(null);
+                setSameFile(false);
               }}
             >
               Andere Datei verwenden
             </Button>
           </div>
         )
+      )}
+
+      {current && !replacing && sameFile && (
+        <Alert role="status">
+          <Info aria-hidden="true" />
+          <AlertDescription>
+            {pending.length === 0
+              ? `Diese Datei ist für ${monthLabel} bereits importiert. Es wurde nichts doppelt angelegt.`
+              : `Diese Datei ist für ${monthLabel} bereits hochgeladen. Importieren Sie die übrigen Pflegekonten.`}
+          </AlertDescription>
+        </Alert>
       )}
 
       {current && !replacing && (

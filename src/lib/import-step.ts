@@ -118,6 +118,15 @@ export function accountRows(
     if (run?.status === "error") {
       return { ...base, tone: "danger", parts: [{ text: "Nicht importiert", tone: "danger" }], error: run.message }
     }
+    if (pending && counts?.imported && counts.committed > 0 && runImportId) {
+      // A newer file was uploaded but not run for this account yet: what is stored stays visible
+      // (review PR 8, N2); "Noch nicht importiert" would read as if the month had nothing.
+      return {
+        ...base,
+        tone: "neutral",
+        parts: [{ text: `${n(counts.committed)} übernommen` }, { text: "mit der neuen Datei noch nicht importiert" }],
+      }
+    }
     if (pending || !counts) return { ...base, tone: "neutral", parts: [{ text: "Noch nicht importiert" }] }
 
     const parts: AccountPart[] = [{ text: committedText(counts.committed, counts.duplicates) }]

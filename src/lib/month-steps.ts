@@ -495,7 +495,8 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
       tone: "warning",
       title: `${count(outdated, "PDF zeigt", "PDFs zeigen")} noch alte Beträge`,
       details: [{ text: "Unter „Rechnungen“ neu erstellen; die Rechnungsnummern bleiben" }],
-      href: href.billing,
+      // Outdated PDFs are issued, unsent invoices: only those rows (fe10 N8).
+      href: `${href.billing}&status=ausgestellt`,
       linkLabel: "Öffnen",
     })
   }
@@ -514,4 +515,47 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
 
   rows.push(...steps.filter((step) => step.state === "done").map(stepRow))
   return rows
+}
+
+// ---------- "Monat abschließen": which step can be opened (spec BR-3) ----------
+
+/**
+ * Hard dependencies only (spec BR-3): step 2 and 3 need the import, step 4
+ * needs drafts. Step 2 itself is soft: it never blocks step 3 or 4. Returns
+ * what the step waits for ("Nach dem Import"), or null when it can be opened.
+ */
+export function blockedBy(key: StepKey, summary: DashboardSummary): string | null {
+  const imp = summary.import
+  const importStarted = !!imp?.last_import_at
+  const sgbxiImported = !!imp?.modes.sgbxi?.imported
+  const drafts = summary.corrections?.drafts ?? 0
+  const issued = summary.invoices?.issued ?? 0
+  const failed = summary.invoices?.issue_failed ?? 0
+  if (key === "rzh") return importStarted ? null : "Nach dem Import"
+  if (key === "corrections") {
+    if (drafts + issued > 0) return null
+    if (!importStarted) return "Nach dem Import"
+    return sgbxiImported ? null : "Nach Schritt 1"
+  }
+  if (key === "issue") {
+    if (drafts + issued + failed > 0) return null
+    return importStarted ? "Nach Schritt 3" : "Nach dem Import"
+  }
+  return null
+}
+
+/**
+ * "Weiter" under step 1 only once SGB XI and Entlastungsleistung have run:
+ * right after the upload, "Alle importieren" is the one next action, and the
+ * RZH check needs the Entlastung run to have matched Absetzungen (spec §6 Q3).
+ */
+export function canLeaveStep(key: StepKey, summary: DashboardSummary): boolean {
+  if (key !== "import") return true
+  return REQUIRED_MODES.every((mode) => !!summary.import?.modes[mode]?.imported)
+}
+
+/** First step that is not done and can be worked on; step 1 when nothing is open. */
+export function firstOpenStep(steps: Pick<MonthStep, "key" | "state">[], summary: DashboardSummary): StepKey {
+  const step = steps.find((s) => s.state !== "done" && s.state !== "unavailable" && !blockedBy(s.key, summary))
+  return step?.key ?? "import"
 }

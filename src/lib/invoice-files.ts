@@ -156,7 +156,9 @@ export function missingAfterDownload(
 }
 
 /** Result line: "ZIP heruntergeladen: 52 Rechnungen." / "… 50 Rechnungen, 2 fehlen." */
-export function downloadMessage(kind: InvoiceFileKind, included: number, missing: number): string {
+export function downloadMessage(kind: InvoiceFileKind, included: number | null, missing: number): string {
+  // Without the count header the number is unknown: no promise of a full file (fe11 N8).
+  if (included === null) return `${FILE_KIND_WORDS[kind].done}.`
   const done = `${FILE_KIND_WORDS[kind].done}: ${plural(included, "Rechnung", "Rechnungen")}`
   if (missing === 0) return `${done}.`
   return `${done}, ${countFormat.format(missing)} ${missing === 1 ? "fehlt" : "fehlen"}.`

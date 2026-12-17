@@ -32,6 +32,11 @@ export interface MonthDrafts {
   prepareBlocked: boolean;
   /** Creates the drafts again (after "Erneut versuchen" or fixing a patient). */
   prepareAgain: () => void;
+  /**
+   * After step 1 took over new entries: creates the drafts again, but only when step 3 or 4
+   * already created them on this visit (review PR 9, nit 8). Otherwise opening the step does it.
+   */
+  refreshAfterImport: () => void;
 }
 
 /**
@@ -100,5 +105,8 @@ export function useMonthDrafts(month: string, active: boolean, onPrepared: () =>
     packetBlock,
     prepareBlocked: prepareState.status === "blocked",
     prepareAgain: () => void run(month),
+    refreshAfterImport: () => {
+      if (started.current.has(month)) void run(month);
+    },
   };
 }

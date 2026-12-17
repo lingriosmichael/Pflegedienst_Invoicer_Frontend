@@ -57,6 +57,9 @@ test("rows: not run yet, or run on another file, is pending", () => {
   // "Andere Datei verwenden": a new job B for the month, nothing run on it yet.
   rows = accountRows(summaryWithJob(), JOB_B, {})
   assert.ok(rows.every((r) => r.pending && r.failedOpen === 0 && r.importId === null))
+  // What the old file stored stays visible (review PR 8, N2), never "Noch nicht importiert".
+  assert.deepEqual(rows[0].parts, [{ text: "58 übernommen" }, { text: "mit der neuen Datei noch nicht importiert" }])
+  assert.equal(rows[0].tone, "neutral")
 })
 
 test("rows: live status while running, errors per account", () => {

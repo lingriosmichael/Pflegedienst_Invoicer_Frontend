@@ -2,7 +2,17 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { coveredProblem, isValidQuantity, lineTotal, previewAmounts, refreshSavedLines, servicesQueryKey } from "./services-edit.ts"
+import {
+  coveredProblem,
+  formatQuantity,
+  isValidQuantity,
+  lineTotal,
+  parseQuantity,
+  previewAmounts,
+  refreshSavedLines,
+  round2,
+  servicesQueryKey,
+} from "./services-edit.ts"
 
 // Invented lines and amounts.
 const lines = [
@@ -52,4 +62,27 @@ test("saving in the dialog reloads the open lines panel of the same invoice (N1)
   // The panel and the dialog read the same cache entry, so the panel cannot write its older copy back.
   assert.deepEqual(invalidated, [servicesQueryKey("bd_beispiel_1")])
   assert.deepEqual(servicesQueryKey("bd_beispiel_1"), ["billing-detail-services", "bd_beispiel_1"])
+})
+
+test("cents round half-up like the backend (fe9 #5)", () => {
+  // Backend: Decimal(str(0.5 * 2.01)) = 1.005 -> 1.01; Math.round gave 1.00.
+  assert.equal(lineTotal(0.5, 2.01), 1.01)
+  // Backend: str(3 * 1.115) = 3.3449999999999998 -> 3.34; toFixed-based rounding gave 3.35.
+  assert.equal(lineTotal(3, 1.115), 3.34)
+  assert.equal(round2(2.675), 2.68)
+  assert.equal(round2(-1.005), -1.01)
+  assert.equal(round2(12), 12)
+  assert.equal(round2(1e-7), 0)
+})
+
+test("Menge accepts a comma and shows one (fe9 #12)", () => {
+  assert.equal(parseQuantity("1,5"), 1.5)
+  assert.equal(parseQuantity(" 2 "), 2)
+  assert.equal(parseQuantity("0.5"), 0.5)
+  assert.ok(Number.isNaN(parseQuantity("")))
+  assert.ok(Number.isNaN(parseQuantity("1,")))
+  assert.ok(Number.isNaN(parseQuantity("-1")))
+  assert.ok(Number.isNaN(parseQuantity("1.000,5")))
+  assert.equal(formatQuantity(1.5), "1,5")
+  assert.equal(formatQuantity(Number.NaN), "")
 })

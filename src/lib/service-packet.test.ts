@@ -5,6 +5,8 @@ import assert from "node:assert/strict"
 import {
   birthdateFromInput,
   birthdateToInput,
+  birthdateToSave,
+  unreadableBirthdate,
   formatBirthdate,
   packetDisplay,
   linkedStartMonth,
@@ -187,4 +189,19 @@ test("only a 409 is read as a Leistungspaket block (review PR 6, nit 5)", async 
   const sentence = "Leistungspaket: Startmonat fehlt … Patienten-IDs: pat_c. Bitte"
   assert.equal(packetBlockFromError(Object.assign(new Error(sentence), { status: 422 })), null)
   assert.deepEqual(packetBlockFromError(Object.assign(new Error(sentence), { status: 409 })), { kind: "start_missing", patientIds: ["pat_c"] })
+})
+
+test("a flagged patient with an unreadable birthdate keeps 'Angaben prüfen' on save (pr6 #6)", () => {
+  const flagged = { birthdate: "unbekannt", needs_review: true }
+  assert.equal(birthdateToInput(flagged.birthdate, NOW), "")
+  // Untouched field: nothing non-empty goes back, so the backend keeps the flag.
+  assert.equal(birthdateToSave("", flagged, NOW), "")
+  assert.equal(unreadableBirthdate(flagged, NOW), "unbekannt")
+  // A date entered: sent in the import's format, the flag clears.
+  assert.equal(birthdateToSave("1941-04-03", flagged, NOW), "03.04.1941")
+  // Not flagged: an unknown format is kept as stored.
+  assert.equal(birthdateToSave("", { birthdate: "irgendwas", needs_review: false }, NOW), "irgendwas")
+  assert.equal(unreadableBirthdate({ birthdate: "irgendwas", needs_review: false }, NOW), null)
+  // Unchanged readable date: back as stored.
+  assert.equal(birthdateToSave("1941-04-03", { birthdate: "3.4.41", needs_review: false }, NOW), "3.4.41")
 })

@@ -241,16 +241,21 @@ function InvoiceRow({
   });
 
   // V6, spec flow 7: the number stays, only the PDF is created again with the current lines.
+  // fe10 N7: the same call issues a failed row again; its number stays too.
   const regenerate = useMutation({
     mutationFn: () => regenerateBillingPdfAPI(row.billing_detail_id),
     onSuccess: () => {
-      toast.success(`PDF für ${label} neu erstellt. Die Nummer bleibt.`);
+      toast.success(
+        pdfAction === "retry_issue" ? `${label} ausgestellt. Die Nummer bleibt.` : `PDF für ${label} neu erstellt. Die Nummer bleibt.`
+      );
       refreshSavedLines(queryClient, row.billing_detail_id);
       onSaved();
     },
-    onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht neu erstellt werden. Bitte versuchen Sie es erneut.")}`),
+    onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.")}`),
   });
-  const regenerateLabel = `PDF neu erstellen (Nummer ${row.invoice_number} bleibt)`;
+  const regenerateLabel =
+    pdfAction === "retry_issue" ? "Erneut ausstellen (Nummer bleibt)" : `PDF neu erstellen (Nummer ${row.invoice_number} bleibt)`;
+  const regenerates = pdfAction === "regenerate" || pdfAction === "retry_issue";
 
   const pdfHint = row.pdf_available
     ? null
@@ -278,7 +283,7 @@ function InvoiceRow({
             variant="ghost"
             size="icon-sm"
             aria-expanded={open}
-            aria-controls={panelId}
+            aria-controls={open ? panelId : undefined}
             aria-label={`Leistungen von ${label} ${open ? "ausblenden" : "anzeigen"}`}
             onClick={() => onToggleOpen()}
           >
@@ -334,7 +339,7 @@ function InvoiceRow({
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.paid_at)}</TableCell>
         <TableCell className="pr-3 pl-2">
           <div className="flex items-center justify-end gap-0.5">
-            {pdfAction === "regenerate" ? (
+            {regenerates ? (
               // The fix sits where the download would be: one click, the number stays.
               <IconButton
                 label={regenerateLabel}
@@ -372,7 +377,7 @@ function InvoiceRow({
                 <MoreHorizontal strokeWidth={1.75} aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-auto min-w-52">
-                {pdfAction === "regenerate" && (
+                {regenerates && (
                   <DropdownMenuItem disabled={regenerate.isPending} onClick={() => regenerate.mutate()}>
                     <RefreshCw strokeWidth={1.75} aria-hidden="true" />
                     {regenerateLabel}
@@ -431,19 +436,19 @@ function InvoiceRow({
         </TableCell>
       </TableRow>
 
-      <TableRow className="border-0">
-        <TableCell colSpan={columns} className="h-auto p-0">
-          <AnimatePresence initial={false}>
-            {open && (
+      {/* The panel row exists only while open (fe10 N11), so 100 rows stay 100 rows for screen readers. */}
+      <AnimatePresence initial={false}>
+        {open && (
+          <TableRow key="lines" className="border-0">
+            <TableCell colSpan={columns} className="h-auto p-0">
               <motion.div
-                key="lines"
                 id={panelId}
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
                 transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}
                 onAnimationComplete={() => {
-                  // "Leistungen bearbeiten" from the menu: bring the opened lines into view.
+                  // "Leistungen ansehen" from the menu: bring the opened lines into view.
                   if (!scrollOnOpen) return;
                   setScrollOnOpen(false);
                   document.getElementById(panelId)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
@@ -457,21 +462,20 @@ function InvoiceRow({
                     event_type: EVENT_TYPE_BY_ART[row.art] ?? "",
                     billing_status: billingStatusOf(row.status),
                     invoice_number: row.invoice_number,
-                    // Seeded from the lines request; the list does not carry it.
-                    sum_covered: 0,
                     patient_pays: row.amount_cents / 100,
                     service_packet_amount: row.service_packet_cents / 100,
                     pdf_state: row.pdf_state,
                     locked: row.locked,
                   }}
                   onSaved={onSaved}
+                  onEdit={editable ? onEditLines : undefined}
                   issueHref={row.status === "draft" ? issueHref : undefined}
                 />
               </motion.div>
-            )}
-          </AnimatePresence>
-        </TableCell>
-      </TableRow>
+            </TableCell>
+          </TableRow>
+        )}
+      </AnimatePresence>
     </>
   );
 }

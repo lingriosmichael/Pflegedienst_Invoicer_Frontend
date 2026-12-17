@@ -200,7 +200,7 @@ test("V6: outdated PDFs get their own row, the month is not marked as failed", (
   assert.ok(row)
   assert.equal(row.title, "2 PDFs zeigen noch alte Beträge")
   assert.equal(row.tone, "warning")
-  assert.equal(row.href, "/rechnungen?monat=112026")
+  assert.equal(row.href, "/rechnungen?monat=112026&status=ausgestellt")
   assert.notEqual(o.steps[3].state, "needs_attention")
 
   s.invoices = { ...s.invoices!, pdf_outdated: 1 }
@@ -253,4 +253,56 @@ test("Übersicht: the help line names this month and the one usually billed (U6)
   const { billingMonthHint } = await import("./billing-month.ts")
   assert.equal(billingMonthHint(new Date(2026, 11, 17)), "Im Dezember rechnen Sie in der Regel den November ab.")
   assert.equal(billingMonthHint(new Date(2027, 0, 5)), "Im Januar rechnen Sie in der Regel den Dezember ab.")
+})
+
+test("Monat abschließen: hard dependencies (BR-3), file only, SGB XI only, drafts present", async () => {
+  const { blockedBy, canLeaveStep, firstOpenStep } = await import("./month-steps.ts")
+  const nothing = DASHBOARD_FIXTURES.A()
+  assert.equal(blockedBy("import", nothing), null)
+  assert.equal(blockedBy("rzh", nothing), "Nach dem Import")
+  assert.equal(blockedBy("corrections", nothing), "Nach dem Import")
+  assert.equal(blockedBy("issue", nothing), "Nach dem Import")
+  assert.equal(firstOpenStep(deriveMonthOverview(nothing).steps, nothing), "import")
+
+  // File uploaded, no Pflegekonto run: step 2 can be looked at, step 3 waits for step 1.
+  const fileOnly = baseSummary()
+  fileOnly.import!.modes = {
+    sgbxi: { imported: false, committed: 0, duplicates: 0, failed_open: 0 },
+    sgbv: { imported: false, committed: 0, duplicates: 0, failed_open: 0 },
+    verhinderungspflege: { imported: false, committed: 0, duplicates: 0, failed_open: 0 },
+    entleistung: { imported: false, committed: 0, duplicates: 0, failed_open: 0 },
+  }
+  fileOnly.invoices = { ...fileOnly.invoices!, issued: 0 }
+  assert.equal(blockedBy("rzh", fileOnly), null)
+  assert.equal(blockedBy("corrections", fileOnly), "Nach Schritt 1")
+  assert.equal(blockedBy("issue", fileOnly), "Nach Schritt 3")
+  assert.equal(canLeaveStep("import", fileOnly), false)
+
+  // SGB XI run, Entlastungsleistung not yet: step 3 opens, "Weiter" under step 1 still waits.
+  const sgbxiOnly = structuredClone(fileOnly)
+  sgbxiOnly.import!.modes.sgbxi = { imported: true, committed: 12, duplicates: 0, failed_open: 0 }
+  assert.equal(blockedBy("corrections", sgbxiOnly), null)
+  assert.equal(canLeaveStep("import", sgbxiOnly), false)
+  sgbxiOnly.import!.modes.entleistung = { imported: true, committed: 3, duplicates: 0, failed_open: 0 }
+  assert.equal(canLeaveStep("import", sgbxiOnly), true)
+
+  // Drafts present: step 4 opens even before anything was issued.
+  const drafts = structuredClone(fileOnly)
+  drafts.corrections = { ...drafts.corrections!, drafts: 4 }
+  assert.equal(blockedBy("issue", drafts), null)
+})
+
+test("Monat abschließen: the first open step skips blocked and unavailable steps", async () => {
+  const { firstOpenStep } = await import("./month-steps.ts")
+  const s = DASHBOARD_FIXTURES.C()
+  assert.equal(firstOpenStep(deriveMonthOverview(s).steps, s), "rzh")
+  const steps = [
+    { key: "import" as const, state: "done" as const },
+    { key: "rzh" as const, state: "unavailable" as const },
+    { key: "corrections" as const, state: "open" as const },
+    { key: "issue" as const, state: "open" as const },
+  ]
+  assert.equal(firstOpenStep(steps, baseSummary()), "corrections")
+  // Everything done: step 1.
+  assert.equal(firstOpenStep(steps.map((x) => ({ ...x, state: "done" as const })), baseSummary()), "import")
 })

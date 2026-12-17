@@ -1,30 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { messageOf } from "@/lib/error-text";
-import { ArrowRight, Download, FileText, Loader2, Lock, RefreshCw, Save, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRight, CircleAlert, Download, FileText, Loader2, Lock, PencilLine, RefreshCw, TriangleAlert } from "lucide-react";
 import {
   type BillingDetail,
   PdfState,
-  ServiceItem,
   getBillingDetailServicesAPI,
-  updateBillingDetailServicesAPI,
   regenerateBillingPdfAPI,
   viewBillingPdfAPI,
 } from "@/lib/api";
+import { formatEuro } from "@/lib/format";
 import { panelPdfAction } from "@/lib/invoice-list";
-import { servicesQueryKey } from "@/lib/services-edit";
+import { formatQuantity, refreshSavedLines, round2, servicesQueryKey } from "@/lib/services-edit";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { MoneyInput } from "@/components/ui/money-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-
-const euro = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 
 /** Sent or paid (V7): the backend refuses edits and a new PDF with the same reason. */
 function lockedNote(status: string): string {
@@ -40,7 +34,6 @@ export type ExpandedRowInvoice = Pick<
   | "event_type"
   | "billing_status"
   | "invoice_number"
-  | "sum_covered"
   | "patient_pays"
   | "service_packet_amount"
   | "pdf_state"
@@ -48,136 +41,63 @@ export type ExpandedRowInvoice = Pick<
 >;
 
 /**
- * The lines of one invoice under its row ("Rechnungen", spec Feature 2 flow 4):
- * edit quantities and "Abgedeckter Betrag", save, create or recreate the PDF.
+ * The lines of one invoice under its row ("Rechnungen", spec Feature 2 flow 4), read-only: lines,
+ * amounts and the PDF actions. Editing happens only in the shared "Leistungen bearbeiten" dialog, so
+ * there is one editor, one word per field and one amount preview (review fe10 N2, fe9 #5).
  * Sent and paid invoices are read-only (V7).
  */
 export function ExpandedRow({
   billingDetail,
   onSaved,
+  onEdit,
   issueHref,
 }: {
   billingDetail: ExpandedRowInvoice;
   onSaved: () => void;
+  /** Opens "Leistungen bearbeiten"; absent when there is nothing to edit (locked, Leistungspaket). */
+  onEdit?: () => void;
   /** A draft: step 4 of "Monat abschließen", where it is issued (the panel never issues it). */
   issueHref?: string;
 }) {
   const queryClient = useQueryClient();
+  const id = billingDetail.billing_detail_id;
   const locked = billingDetail.locked ?? ["sent", "paid"].includes(billingDetail.billing_status);
-  const readOnly = locked || billingDetail.event_type === "ServicePacket";
-  const [services, setServices] = useState<ServiceItem[]>([]);
-  const [sumCovered, setSumCovered] = useState<number | null>(billingDetail.sum_covered || 0);
+  const [error, setError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: servicesQueryKey(billingDetail.billing_detail_id),
-    queryFn: () => getBillingDetailServicesAPI(billingDetail.billing_detail_id),
+  const { data, isLoading, isError, error: loadError, refetch } = useQuery({
+    queryKey: servicesQueryKey(id),
+    queryFn: () => getBillingDetailServicesAPI(id),
   });
 
-  useEffect(() => {
-    if (data) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: seed local editable draft state once the async fetch resolves
-      setServices(data.services);
-      // Seed from the fresh fetch, not the parent prop, which may still be stale right after a save.
-      setSumCovered(data.sum_covered || 0);
-    }
-  }, [data]);
-
-  const newTotal = useMemo(
-    () => Math.round(services.reduce((sum, s) => sum + (s.line_total || 0), 0) * 100) / 100,
-    [services]
-  );
-
-  // Unsaved changes: only then is the amount a preview; otherwise it is the backend's
-  // `patient_pays`, the same amount as in the table, the issue page and on the PDF.
-  const dirty =
-    !!data && (JSON.stringify(services) !== JSON.stringify(data.services) || sumCovered !== (data.sum_covered || 0));
-
-  // Mirrors backend update_services: SGBXI adds 6% Investitionskosten, Entleistung is fully covered until RZH.
+  const services = data?.services ?? [];
+  const serviceTotal = round2(services.reduce((sum, s) => sum + (s.line_total || 0), 0));
   const isSgbXI = billingDetail.event_type === "SGBXI";
-  const isEntleistung = billingDetail.event_type === "Entleistung";
-  const covered = sumCovered ?? 0;
-  const investment = isSgbXI ? Math.round(newTotal * 0.06 * 100) / 100 : 0;
-  const amountOwed = isEntleistung
-    ? 0
-    : Math.round(Math.max(0, newTotal - covered + investment) * 100) / 100;
-  const packet = billingDetail.service_packet_amount || 0;
-  const patientPays = dirty
-    ? Math.round((amountOwed + packet) * 100) / 100
-    : (data?.patient_pays ?? billingDetail.patient_pays);
-
+  const packet = data?.service_packet_amount ?? billingDetail.service_packet_amount ?? 0;
+  const invoiceAmount = data?.patient_pays ?? billingDetail.patient_pays;
   const pdfState: PdfState = data?.pdf_state ?? billingDetail.pdf_state ?? "none";
   const invoiceNumber = data?.invoice_number ?? billingDetail.invoice_number;
 
-  const sumCoveredError =
-    sumCovered === null
-      ? "Bitte geben Sie einen Betrag wie 1.497,00 ein."
-      : sumCovered > newTotal
-        ? "Abgedeckter Betrag darf die Leistungssumme nicht übersteigen."
-        : null;
-  const hasInvalidQuantity = services.some((s) => s.quantity_value < 0);
-  const canSubmit = !sumCoveredError && !hasInvalidQuantity;
-
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: servicesQueryKey(billingDetail.billing_detail_id) });
-    onSaved();
-  };
-
-  const saveMutation = useMutation({
-    mutationFn: () => updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, covered),
-    onSuccess: (result) => {
-      if (result.pdf_state === "outdated") {
-        // V6: an issued invoice's PDF still shows the old amounts.
-        toast.warning("Änderungen gespeichert. Das PDF zeigt noch die alten Beträge.");
-      } else {
-        toast.success("Änderungen gespeichert.");
-      }
-      refresh();
-    },
-    onError: (e) => toast.error(messageOf(e, "Die Änderungen konnten nicht gespeichert werden.")),
-  });
-
-  const generateMutation = useMutation({
-    mutationFn: async () => {
-      if (!readOnly && dirty) await updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, covered);
-      return regenerateBillingPdfAPI(billingDetail.billing_detail_id);
-    },
+  const generate = useMutation({
+    mutationFn: () => regenerateBillingPdfAPI(id),
+    onMutate: () => setError(null),
     onSuccess: (result) => {
       const number = result.invoice_number ?? invoiceNumber;
       const again = pdfState === "current" || pdfState === "outdated";
       toast.success(number ? `PDF für Rechnung ${number} ${again ? "neu " : ""}erstellt.` : "PDF erstellt.");
-      refresh();
+      refreshSavedLines(queryClient, id);
+      onSaved();
     },
-    onError: (e) => {
-      toast.error(messageOf(e, "Das PDF konnte nicht erstellt werden."));
-      // A save that went through before the PDF failed must show up too.
-      refresh();
-    },
+    onError: (e) => setError(messageOf(e, "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.")),
   });
 
-  const viewMutation = useMutation({
-    mutationFn: () => viewBillingPdfAPI(billingDetail.billing_detail_id, invoiceNumber),
+  const view = useMutation({
+    mutationFn: () => viewBillingPdfAPI(id, invoiceNumber),
+    onMutate: () => setError(null),
     onSuccess: () => {
       toast.success(invoiceNumber ? `Rechnung ${invoiceNumber} heruntergeladen.` : "Rechnung heruntergeladen.");
     },
-    onError: (e) => toast.error(messageOf(e, "Das PDF konnte nicht heruntergeladen werden.")),
+    onError: (e) => setError(messageOf(e, "Das PDF konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.")),
   });
-
-  const updateService = (index: number, patch: Partial<ServiceItem>) => {
-    setServices((prev) =>
-      prev.map((s, i) => {
-        if (i !== index) return s;
-        const updated = { ...s, ...patch };
-        updated.line_total = Math.round(updated.quantity_value * updated.unit_price * 100) / 100;
-        return updated;
-      })
-    );
-  };
-
-  const removeService = (index: number) => {
-    setServices((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const busy = saveMutation.isPending || generateMutation.isPending;
 
   if (isLoading) {
     return (
@@ -188,10 +108,30 @@ export function ExpandedRow({
     );
   }
 
+  if (isError) {
+    return (
+      <div className="border-t border-border bg-surface-subtle p-5">
+        <Alert variant="destructive">
+          <CircleAlert strokeWidth={1.75} aria-hidden="true" />
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <span>{messageOf(loadError, "Die Leistungen konnten nicht geladen werden.")}</span>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              Erneut laden
+            </Button>
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
   // No number yet: creating the PDF would issue the invoice, which only step 4 does (behind its confirmation).
-  const pdfAction = panelPdfAction({ invoice_number: invoiceNumber, pdf_state: pdfState, locked });
-  const generateLabel = pdfAction === "recreate" ? "PDF neu erstellen" : "PDF erstellen";
-  const generateIcon = generateMutation.isPending ? (
+  const pdfAction = panelPdfAction({
+    invoice_number: invoiceNumber,
+    pdf_state: pdfState,
+    locked,
+    billing_status: billingDetail.billing_status,
+  });
+  const generateIcon = generate.isPending ? (
     <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
   ) : pdfAction === "recreate" ? (
     <RefreshCw strokeWidth={1.75} aria-hidden="true" />
@@ -208,7 +148,7 @@ export function ExpandedRow({
         </Alert>
       )}
 
-      {!locked && pdfState === "outdated" && (
+      {pdfAction === "recreate" && pdfState === "outdated" && (
         <Alert variant="warning">
           <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
           <AlertTitle>Das PDF zeigt noch die alten Beträge.</AlertTitle>
@@ -216,11 +156,18 @@ export function ExpandedRow({
             <span>
               Erstellen Sie das PDF neu, bevor Sie die Rechnung versenden. Die Rechnungsnummer {invoiceNumber} bleibt.
             </span>
-            <Button onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
+            <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
               {generateIcon}
               PDF neu erstellen
             </Button>
           </AlertDescription>
+        </Alert>
+      )}
+
+      {error && (
+        <Alert variant="destructive">
+          <CircleAlert strokeWidth={1.75} aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
 
@@ -230,103 +177,79 @@ export function ExpandedRow({
         <TableHeader>
           <TableRow>
             <TableHead>Beschreibung</TableHead>
-            <TableHead>Menge</TableHead>
+            <TableHead className="text-right">Menge</TableHead>
             <TableHead className="text-right">Einzelpreis</TableHead>
-            <TableHead className="text-right">Gesamt</TableHead>
-            <TableHead className="text-right">Aktion</TableHead>
+            <TableHead className="text-right">Summe</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {services.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={5} className="text-center text-text-secondary">
+              <TableCell colSpan={4} className="text-center text-text-secondary">
                 Keine Leistungen vorhanden.
               </TableCell>
             </TableRow>
           ) : (
             services.map((service, index) => (
-              <TableRow key={index}>
-                <TableCell>
-                  <Input
-                    disabled={readOnly}
-                    value={service.service_description}
-                    onChange={(e) => updateService(index, { service_description: e.target.value })}
-                    className="h-8"
-                  />
+              <TableRow key={`${service.service_code}-${index}`}>
+                <TableCell className="whitespace-normal">
+                  <span className="block text-text-primary">{service.service_description || "Ohne Beschreibung"}</span>
+                  {service.service_code && (
+                    <span className="block text-caption text-text-secondary tabular-nums">{service.service_code}</span>
+                  )}
                 </TableCell>
-                <TableCell>
-                  <Input
-                    disabled={readOnly}
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    value={service.quantity_value}
-                    onChange={(e) => updateService(index, { quantity_value: Math.max(0, Number(e.target.value)) })}
-                    className="h-8 w-24"
-                  />
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{euro.format(service.unit_price)}</TableCell>
-                <TableCell className="text-right tabular-nums">{euro.format(service.line_total)}</TableCell>
-                <TableCell className="text-right">
-                  <Button size="icon" variant="ghost" onClick={() => removeService(index)} disabled={readOnly} aria-label="Leistung entfernen" title="Leistung entfernen">
-                    <Trash2 className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                  </Button>
-                </TableCell>
+                <TableCell className="text-right tabular-nums">{formatQuantity(service.quantity_value)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatEuro(service.unit_price)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatEuro(service.line_total)}</TableCell>
               </TableRow>
             ))
           )}
         </TableBody>
       </Table>
 
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-6">
-          <div className="flex items-center gap-2">
-            <Label htmlFor={`sum-covered-${billingDetail.billing_detail_id}`} className="whitespace-nowrap">
-              Abgedeckter Betrag
-            </Label>
-            <MoneyInput
-              id={`sum-covered-${billingDetail.billing_detail_id}`}
-              disabled={readOnly || billingDetail.event_type === "Entleistung"}
-              aria-invalid={!!sumCoveredError}
-              aria-describedby={sumCoveredError ? `sum-covered-error-${billingDetail.billing_detail_id}` : undefined}
-              value={sumCovered}
-              onValueChange={setSumCovered}
-              className="h-8 w-36 text-right tabular-nums"
-            />
-          </div>
-          <p className="text-table font-medium text-text-primary tabular-nums">Leistungssumme: {euro.format(newTotal)}</p>
-          {isSgbXI && (
-            <p className="text-table text-text-secondary tabular-nums">Investitionskosten (6 %): {euro.format(investment)}</p>
-          )}
-          {packet > 0 && (
-            <p className="text-table text-text-secondary tabular-nums">Leistungspaket: {euro.format(packet)}</p>
-          )}
-          <p className="text-table font-semibold text-text-primary tabular-nums">
-            Rechnungsbetrag: {euro.format(patientPays)}
-            {dirty && <span className="ml-1 font-normal text-text-secondary">(nach dem Speichern)</span>}
-          </p>
+      <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-table tabular-nums">
+        <div className="flex gap-1.5">
+          <dt className="text-text-secondary">Leistungssumme:</dt>
+          <dd className="font-medium text-text-primary">{formatEuro(serviceTotal)}</dd>
         </div>
-        {sumCoveredError && (
-          <p id={`sum-covered-error-${billingDetail.billing_detail_id}`} className="text-table text-danger-foreground">
-            {sumCoveredError}
-          </p>
+        {billingDetail.event_type !== "ServicePacket" && (
+          <div className="flex gap-1.5">
+            <dt className="text-text-secondary">Von der Kasse bezahlt:</dt>
+            <dd className="text-text-primary">{formatEuro(data?.sum_covered ?? 0)}</dd>
+          </div>
         )}
-      </div>
+        {isSgbXI && (
+          <div className="flex gap-1.5">
+            <dt className="text-text-secondary">Investitionskosten (6 %):</dt>
+            <dd className="text-text-primary">{formatEuro(round2(serviceTotal * 0.06))}</dd>
+          </div>
+        )}
+        {packet > 0 && (
+          <div className="flex gap-1.5">
+            <dt className="text-text-secondary">Leistungspaket:</dt>
+            <dd className="text-text-primary">{formatEuro(packet)}</dd>
+          </div>
+        )}
+        <div className="flex gap-1.5">
+          <dt className="font-semibold text-text-primary">Rechnungsbetrag:</dt>
+          <dd className="font-semibold text-text-primary">{formatEuro(invoiceAmount)}</dd>
+        </div>
+      </dl>
 
       <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
-          onClick={() => viewMutation.mutate()}
+          onClick={() => view.mutate()}
           // An outdated PDF still exists, but it shows the old amounts: recreate it first.
-          disabled={busy || viewMutation.isPending || pdfState !== "current"}
+          disabled={generate.isPending || view.isPending || pdfState !== "current"}
         >
-          {viewMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download strokeWidth={1.75} aria-hidden="true" />}
+          {view.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download strokeWidth={1.75} aria-hidden="true" />}
           PDF herunterladen
         </Button>
         {pdfAction !== null && pdfState !== "outdated" && (
-          <Button variant="outline" onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
+          <Button variant="outline" onClick={() => generate.mutate()} disabled={generate.isPending}>
             {generateIcon}
-            {generateLabel}
+            {pdfAction === "recreate" ? "PDF neu erstellen" : "PDF erstellen"}
           </Button>
         )}
         {pdfAction === null && !invoiceNumber && issueHref && (
@@ -335,10 +258,10 @@ export function ExpandedRow({
             <ArrowRight strokeWidth={1.75} aria-hidden="true" />
           </Link>
         )}
-        {!readOnly && (
-          <Button onClick={() => saveMutation.mutate()} disabled={busy || !canSubmit || !dirty}>
-            {saveMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Save strokeWidth={1.75} aria-hidden="true" />}
-            Speichern
+        {onEdit && (
+          <Button onClick={onEdit}>
+            <PencilLine strokeWidth={1.75} aria-hidden="true" />
+            Leistungen bearbeiten
           </Button>
         )}
       </div>
