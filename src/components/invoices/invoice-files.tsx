@@ -7,7 +7,6 @@ import { CircleAlert, FileArchive, Info, Loader2, Printer, TriangleAlert, X } fr
 import {
   checkInvoiceFilesAPI,
   downloadInvoiceFilesAPI,
-  InvoiceFilesError,
   type InvoiceFileKind,
   type InvoiceFileSkip,
   type InvoiceFilesCheck,
@@ -17,7 +16,9 @@ import {
 import {
   checkCounts,
   checkDescription,
+  checkFailure,
   checkQuestion,
+  downloadFailure,
   downloadMessage,
   FILE_KIND_WORDS,
   groupNumbers,
@@ -32,19 +33,15 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Where the request came from: the bulk bar (selection) or the page buttons (every filtered row). */
-export type FilesOrigin = "selection" | "filter";
-
+/** Always the selected rows (bulk bar); "Alle n gefilterten auswählen" is the way to take every row. */
 export interface FilesRequest {
   kind: InvoiceFileKind;
-  origin: FilesOrigin;
   source: InvoiceFilesSource;
-  /** "Auswahl: 12 Rechnungen" / "Alle gefilterten Rechnungen · November 2026". */
+  /** "Auswahl: 12 Rechnungen". */
   scope: string;
 }
 
 interface FilesJob {
-  origin: FilesOrigin;
   progress: InvoiceFilesProgress;
 }
 
@@ -80,13 +77,13 @@ export function useInvoiceFiles() {
   }, []);
 
   const run = useCallback(async (job: FilesRequest, check: InvoiceFilesCheck) => {
-    const { kind, origin, source } = job;
+    const { kind, source } = job;
     if (running.current[kind]) return;
     running.current[kind] = true;
     setOutcome((current) => (current?.kind === kind ? null : current));
     setAnnouncement(FILE_KIND_WORDS[kind].building);
     const setProgress = (progress: InvoiceFilesProgress) =>
-      setJobs((current) => ({ ...current, [kind]: { origin, progress } }));
+      setJobs((current) => ({ ...current, [kind]: { progress } }));
     try {
       const result = await downloadInvoiceFilesAPI(kind, source, setProgress);
       const received = result.included ?? check.included_count;
@@ -112,23 +109,17 @@ export function useInvoiceFiles() {
         });
       }
     } catch (error) {
-      const title =
-        error instanceof Error && error.message
-          ? error.message
-          : `${FILE_KIND_WORDS[kind].file} konnte nicht erstellt werden.`;
-      const skipped = error instanceof InvoiceFilesError ? error.skipped : [];
-      setAnnouncement(title);
+      // Only the backend's German 409/413/422 text is shown; a dropped connection gets German text.
+      const failure = downloadFailure(kind, error);
+      setAnnouncement(failure.title);
       setOutcome({
         kind,
         tone: "error",
-        title,
-        description:
-          skipped.length > 0
-            ? "Es wurde keine Datei gespeichert. Diese Rechnungen haben kein PDF:"
-            : "Es wurde keine Datei gespeichert. Bitte versuchen Sie es erneut. Wenn es wieder passiert, wenden Sie sich an die Systembetreuung.",
-        missing: skipped,
+        title: failure.title,
+        description: failure.description,
+        missing: failure.skipped,
         unexplained: 0,
-        retry: skipped.length > 0 ? undefined : job,
+        retry: failure.retry ? job : undefined,
       });
     } finally {
       running.current[kind] = false;
@@ -162,37 +153,35 @@ export function useInvoiceFiles() {
 /** "PDFs herunterladen (ZIP)" / "Sammeldruck (PDF)": the running job's progress replaces the label. */
 export function FilesButton({
   kind,
-  origin,
   job,
   disabled,
   size,
   onClick,
 }: {
   kind: InvoiceFileKind;
-  origin: FilesOrigin;
   job: FilesJob | undefined;
   disabled?: boolean;
   size?: "sm" | "default";
   onClick: () => void;
 }) {
   const Icon = ICONS[kind];
-  const mine = job?.origin === origin;
+  const running = !!job;
   return (
     <Button
       variant="outline"
       size={size}
       onClick={onClick}
-      // A running kind blocks both of its buttons; the other kind and the rest of the page stay usable.
-      disabled={disabled || !!job}
-      aria-busy={mine || undefined}
+      // A running kind blocks its button; the other kind and the rest of the page stay usable.
+      disabled={disabled || running}
+      aria-busy={running || undefined}
       className="tabular-nums"
     >
-      {mine ? (
+      {running ? (
         <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
       ) : (
         <Icon strokeWidth={1.75} aria-hidden="true" />
       )}
-      {mine ? progressLabel(kind, job.progress) : FILE_KIND_WORDS[kind].button}
+      {job ? progressLabel(kind, job.progress) : FILE_KIND_WORDS[kind].button}
     </Button>
   );
 }
@@ -260,6 +249,9 @@ function FilesCheck({
     refetchOnWindowFocus: false,
   });
   const data = check.data;
+  // 409/413/422: the backend's German text is final (e.g. more than 500); "Erneut prüfen" can't help.
+  const failure = check.isError ? checkFailure(check.error) : null;
+  const closeOnly = (data && data.included_count === 0) || (failure && !failure.retry);
 
   return (
     <div className="flex flex-col gap-4">
@@ -277,21 +269,19 @@ function FilesCheck({
           <Skeleton className="h-5 w-56" />
           <Skeleton className="h-12 w-full" />
         </div>
-      ) : check.isError ? (
+      ) : failure ? (
         <Alert variant="destructive" role="alert">
           <CircleAlert aria-hidden="true" />
-          <AlertTitle>
-            {check.error instanceof Error && check.error.message
-              ? check.error.message
-              : "Die Rechnungen konnten nicht geprüft werden."}
-          </AlertTitle>
-          <AlertDescription className="flex flex-col items-start gap-3">
-            <span>Bitte versuchen Sie es erneut.</span>
-            <Button variant="outline" size="sm" onClick={() => check.refetch()} disabled={check.isFetching}>
-              {check.isFetching && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-              Erneut prüfen
-            </Button>
-          </AlertDescription>
+          <AlertTitle>{failure.title}</AlertTitle>
+          {failure.retry && (
+            <AlertDescription className="flex flex-col items-start gap-3">
+              <span>{failure.description}</span>
+              <Button variant="outline" size="sm" onClick={() => check.refetch()} disabled={check.isFetching}>
+                {check.isFetching && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                Erneut prüfen
+              </Button>
+            </AlertDescription>
+          )}
         </Alert>
       ) : data ? (
         <div className="flex flex-col gap-3">
@@ -325,9 +315,9 @@ function FilesCheck({
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
-          {data && data.included_count === 0 ? "Schließen" : "Abbrechen"}
+          {closeOnly ? "Schließen" : "Abbrechen"}
         </Button>
-        {!(data && data.included_count === 0) && (
+        {!closeOnly && (
           <Button
             type="button"
             onClick={() => data && onConfirm(request, data)}

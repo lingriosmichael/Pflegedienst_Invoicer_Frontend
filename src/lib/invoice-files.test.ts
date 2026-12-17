@@ -5,60 +5,21 @@ import assert from "node:assert/strict"
 import type { InvoiceFileSkip } from "./api"
 import {
   checkCounts,
+  checkFailure,
   checkDescription,
   checkQuestion,
+  downloadFailure,
   downloadMessage,
   fileSkipMessage,
   groupNumbers,
   groupSkipped,
-  invoiceFilesFilter,
   missingAfterDownload,
   progressLabel,
 } from "./invoice-files.ts"
-import { invoiceApiParams, parseInvoiceFilters } from "./invoice-list.ts"
-
-const DEC_17 = new Date(2026, 11, 17)
-const filtersOf = (query: string) => parseInvoiceFilters(new URLSearchParams(query), DEC_17)
 
 function skip(id: string, number: number | null, reason: InvoiceFileSkip["reason"], message = ""): InvoiceFileSkip {
   return { billing_detail_id: id, invoice_number: number, reason, message }
 }
-
-test("filter body mirrors the list query: month, status code, Art, search, patient, Nur Rechnungen", () => {
-  const body = invoiceFilesFilter(filtersOf("monat=112026&status=ausgestellt&art=sgbxi&q=Beispiel&patient=pat_ab12"))
-  assert.deepEqual(body, {
-    abrechnungsmonat: "112026",
-    status: ["issued"],
-    art: "sgbxi",
-    q: "Beispiel",
-    patient_id: "pat_ab12",
-    nur_rechnungen: true,
-  })
-})
-
-test("filter body: defaults to last month, no status, Nur Rechnungen off when the URL says so", () => {
-  const body = invoiceFilesFilter(filtersOf("nur_rechnungen=nein"))
-  assert.deepEqual(body, {
-    abrechnungsmonat: "112026",
-    status: [],
-    art: null,
-    q: null,
-    patient_id: null,
-    nur_rechnungen: false,
-  })
-})
-
-test("filter body: a number search drops status and Art, exactly like GET /invoices", () => {
-  const filters = filtersOf("monat=alle&status=versendet&art=entlastung&q=900033")
-  const body = invoiceFilesFilter(filters)
-  assert.deepEqual(body.status, [])
-  assert.equal(body.art, null)
-  assert.equal(body.q, "900033")
-  assert.equal(body.abrechnungsmonat, "alle")
-  const params = invoiceApiParams(filters, { page: null })
-  assert.equal(params.get("status"), null)
-  assert.equal(params.get("art"), null)
-})
 
 test("skip message: the backend text wins, the local text is the fallback", () => {
   assert.equal(fileSkipMessage(skip("a", 1, "file_missing", "PDF-Datei nicht gefunden.")), "PDF-Datei nicht gefunden.")
@@ -106,7 +67,7 @@ test("dialog question, consequence and counts", () => {
   assert.equal(checkQuestion("zip", { included_count: 52 }), "52 Rechnungen als ZIP herunterladen?")
   assert.equal(checkQuestion("pdf", { included_count: 1 }), "1 Rechnung als Sammeldruck herunterladen?")
   assert.equal(checkQuestion("zip", { included_count: 0 }), "Keine dieser Rechnungen hat ein PDF")
-  assert.match(checkDescription("pdf", { included_count: 3 }), /bitte nicht verschicken/)
+  assert.match(checkDescription("pdf", { included_count: 3 }), /Zum Ausdrucken\. Die Datei enthält Rechnungen mehrerer Patienten: bitte nicht per E-Mail weitergeben\.$/)
   assert.match(checkDescription("zip", { included_count: 0 }), /werden nicht heruntergeladen/)
   assert.equal(checkCounts({ included_count: 1204, skipped_count: 2 }), "1.204 enthalten · 2 übersprungen")
   assert.equal(checkCounts({ included_count: 5, skipped_count: 0 }), "5 enthalten")
@@ -144,4 +105,74 @@ test("missing after download: the second check names the promised invoices it no
   assert.deepEqual(missingAfterDownload(promised, 2, { skipped: [] }), { named: [], unexplained: 1 })
   // Second check failed: still counted.
   assert.deepEqual(missingAfterDownload(promised, 1, null), { named: [], unexplained: 2 })
+})
+
+/** Same shape as api.ts `InvoiceFilesError` (that module can't load under node --test). */
+function filesError(message: string, status: number, skipped: InvoiceFileSkip[] = []): Error {
+  const error = new Error(message) as Error & { status: number; skipped: InvoiceFileSkip[] }
+  error.name = "InvoiceFilesError"
+  error.status = status
+  error.skipped = skipped
+  return error
+}
+
+const TOO_MANY = "Höchstens 500 Rechnungen auf einmal. Bitte grenzen Sie die Auswahl oder den Filter ein."
+const TOO_LARGE = "Das Sammel-PDF wäre zu groß. Bitte laden Sie die Rechnungen als ZIP herunter."
+
+test("download failure: a dropped connection or a 401/503 gets German text and a retry, never the raw message", () => {
+  for (const error of [
+    new TypeError("Failed to fetch"),
+    new TypeError("Load failed"),
+    filesError("Invalid or expired session", 401),
+    filesError("Backend initialization is incomplete", 503),
+    filesError("Internal Server Error", 500),
+    "network error",
+    null,
+  ]) {
+    const zip = downloadFailure("zip", error)
+    assert.equal(zip.title, "Die ZIP-Datei konnte nicht erstellt werden.")
+    assert.match(zip.description ?? "", /Bitte prüfen Sie die Verbindung und versuchen Sie es erneut\./)
+    assert.equal(zip.retry, true)
+    assert.deepEqual(zip.skipped, [])
+    assert.equal(downloadFailure("pdf", error).title, "Das Sammel-PDF konnte nicht erstellt werden.")
+  }
+})
+
+test("download failure: an ApiError that isn't an InvoiceFilesError never shows its message, even with status 422", () => {
+  const other = Object.assign(new Error("field required"), { name: "ApiError", status: 422 })
+  assert.equal(downloadFailure("zip", other).title, "Die ZIP-Datei konnte nicht erstellt werden.")
+})
+
+test("download failure 413/422: only the backend text, no description, no retry", () => {
+  assert.deepEqual(downloadFailure("pdf", filesError(TOO_LARGE, 413)), { title: TOO_LARGE, skipped: [], retry: false })
+  assert.deepEqual(downloadFailure("zip", filesError(TOO_MANY, 422)), { title: TOO_MANY, skipped: [], retry: false })
+})
+
+test("download failure 409: the backend text and the invoices without a PDF, no retry", () => {
+  const skipped = [skip("a", 900041, "pdf_outdated"), skip("b", null, "draft")]
+  const view = downloadFailure("zip", filesError("Keine dieser Rechnungen hat ein PDF.", 409, skipped))
+  assert.equal(view.title, "Keine dieser Rechnungen hat ein PDF.")
+  assert.equal(view.description, "Es wurde keine Datei gespeichert. Diese Rechnungen haben kein PDF:")
+  assert.deepEqual(view.skipped, skipped)
+  assert.equal(view.retry, false)
+  assert.equal(downloadFailure("zip", filesError("Keine dieser Rechnungen hat ein PDF.", 409)).description, "Es wurde keine Datei gespeichert.")
+})
+
+test("check failure: German fallback and retry for anything but 409/413/422", () => {
+  for (const error of [new TypeError("Failed to fetch"), filesError("Invalid or expired session", 401)]) {
+    assert.deepEqual(checkFailure(error), {
+      title: "Die Rechnungen konnten nicht geprüft werden.",
+      description: "Bitte prüfen Sie die Verbindung und versuchen Sie es erneut.",
+      retry: true,
+    })
+  }
+})
+
+test("check failure 413/422: only the backend text, no retry", () => {
+  assert.deepEqual(checkFailure(filesError(TOO_MANY, 422)), { title: TOO_MANY, retry: false })
+  assert.deepEqual(checkFailure(filesError(TOO_LARGE, 413)), { title: TOO_LARGE, retry: false })
+})
+
+test("an empty backend text falls back to the German default", () => {
+  assert.equal(checkFailure(filesError("  ", 422)).title, "Die Rechnungen konnten nicht geprüft werden.")
 })

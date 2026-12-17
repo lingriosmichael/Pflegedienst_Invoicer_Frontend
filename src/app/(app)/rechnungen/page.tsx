@@ -30,7 +30,6 @@ import {
   summaryLine,
   type InvoiceFilters,
 } from "@/lib/invoice-list";
-import { invoiceFilesFilter } from "@/lib/invoice-files";
 import type { InvoiceFileKind } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -45,7 +44,6 @@ import {
   FilesOutcomeAlert,
   InvoiceFilesDialog,
   useInvoiceFiles,
-  type FilesOrigin,
 } from "@/components/invoices/invoice-files";
 import { InvoiceTable, InvoiceTableSkeleton } from "@/components/invoices/invoice-table";
 import { MarkPaidDialog } from "@/components/invoices/mark-paid-dialog";
@@ -189,23 +187,13 @@ function InvoiceList() {
   const loading = (isPending && !data) || (rows.length === 0 && (totals?.count ?? 0) > 0);
   const listScope = data?.number_search ? "Rechnungsnummer, alle Monate" : scope;
 
-  // Bulk bar: the selected rows. Page buttons: every row the filters match ("alle gefilterten").
-  const openFiles = (kind: InvoiceFileKind, origin: FilesOrigin) =>
-    files.open(
-      origin === "selection"
-        ? {
-            kind,
-            origin,
-            source: { billing_detail_ids: selectedRows.map((row) => row.billing_detail_id) },
-            scope: `Auswahl: ${plural(selectedRows.length, "Rechnung", "Rechnungen")}`,
-          }
-        : {
-            kind,
-            origin,
-            source: { filter: invoiceFilesFilter(filters) },
-            scope: `Alle gefilterten Rechnungen · ${listScope} (${plural(filteredCount, "Zeile", "Zeilen")})`,
-          }
-    );
+  // ZIP and Sammeldruck take the selected rows only (spec flow 5); "Alle n gefilterten auswählen" takes every row.
+  const openFiles = (kind: InvoiceFileKind) =>
+    files.open({
+      kind,
+      source: { billing_detail_ids: selectedRows.map((row) => row.billing_detail_id) },
+      scope: `Auswahl: ${plural(selectedRows.length, "Rechnung", "Rechnungen")}`,
+    });
 
   return (
     <div className="flex flex-col gap-6">
@@ -213,30 +201,18 @@ function InvoiceList() {
         title="Rechnungen"
         description="Rechnungen eines Abrechnungsmonats finden, als versendet markieren, herunterladen und drucken."
         actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => exportCsv.mutate()}
-              disabled={exportCsv.isPending || !data || filteredCount === 0}
-            >
-              {exportCsv.isPending ? (
-                <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              ) : (
-                <FileSpreadsheet strokeWidth={1.75} aria-hidden="true" />
-              )}
-              Liste exportieren (CSV)
-            </Button>
-            {(["zip", "pdf"] as const).map((kind) => (
-              <FilesButton
-                key={kind}
-                kind={kind}
-                origin="filter"
-                job={files.jobs[kind]}
-                disabled={!data || filteredCount === 0}
-                onClick={() => openFiles(kind, "filter")}
-              />
-            ))}
-          </>
+          <Button
+            variant="outline"
+            onClick={() => exportCsv.mutate()}
+            disabled={exportCsv.isPending || !data || filteredCount === 0}
+          >
+            {exportCsv.isPending ? (
+              <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <FileSpreadsheet strokeWidth={1.75} aria-hidden="true" />
+            )}
+            Liste exportieren (CSV)
+          </Button>
         }
       />
 
@@ -339,10 +315,9 @@ function InvoiceList() {
                   <FilesButton
                     key={kind}
                     kind={kind}
-                    origin="selection"
                     size="sm"
                     job={files.jobs[kind]}
-                    onClick={() => openFiles(kind, "selection")}
+                    onClick={() => openFiles(kind)}
                   />
                 ))}
                 <Button size="sm" onClick={() => setDialogRows(selectedRows)}>

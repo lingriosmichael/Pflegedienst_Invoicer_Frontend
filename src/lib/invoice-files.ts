@@ -7,20 +7,19 @@ import type {
   InvoiceFileSkip,
   InvoiceFileSkipReason,
   InvoiceFilesCheck,
-  InvoiceFilesFilterBody,
   InvoiceFilesProgress,
 } from "./api"
-import { invoiceApiParams, plural, type InvoiceFilters } from "./invoice-list.ts"
+import { plural } from "./invoice-list.ts"
 
 /** Words per file kind (button, confirmation, progress). */
 export const FILE_KIND_WORDS: Record<
   InvoiceFileKind,
-  { button: string; confirm: string; file: string; building: string; loading: string; done: string }
+  { button: string; confirm: string; failed: string; building: string; loading: string; done: string }
 > = {
   zip: {
     button: "PDFs herunterladen (ZIP)",
     confirm: "ZIP herunterladen",
-    file: "ZIP-Datei",
+    failed: "Die ZIP-Datei konnte nicht erstellt werden.",
     building: "ZIP wird erstellt …",
     loading: "ZIP wird geladen …",
     done: "ZIP heruntergeladen",
@@ -28,27 +27,11 @@ export const FILE_KIND_WORDS: Record<
   pdf: {
     button: "Sammeldruck (PDF)",
     confirm: "Sammel-PDF herunterladen",
-    file: "Sammel-PDF",
+    failed: "Das Sammel-PDF konnte nicht erstellt werden.",
     building: "Sammel-PDF wird erstellt …",
     loading: "Sammel-PDF wird geladen …",
     done: "Sammel-PDF heruntergeladen",
   },
-}
-
-/**
- * The list's filter for `POST /invoices/files/*`. Built from the same query as `GET /invoices`, so the
- * file holds exactly the rows the list shows (a number search drops status and Art there, too).
- */
-export function invoiceFilesFilter(filters: InvoiceFilters): InvoiceFilesFilterBody {
-  const params = invoiceApiParams(filters, { page: null })
-  return {
-    abrechnungsmonat: params.get("abrechnungsmonat") ?? filters.month,
-    status: params.getAll("status"),
-    art: params.get("art"),
-    q: params.get("q"),
-    patient_id: params.get("patient_id"),
-    nur_rechnungen: params.get("nur_rechnungen") !== "false",
-  }
 }
 
 /** Same texts as the backend (`SKIP_MESSAGES`), for a row that comes without `message`. */
@@ -133,7 +116,7 @@ export function checkDescription(kind: InvoiceFileKind, check: Pick<InvoiceFiles
   }
   return kind === "zip"
     ? "Jede Rechnung als eigenes PDF in einer ZIP-Datei, nach Rechnungsnummer sortiert."
-    : "Alle Rechnungen in einer PDF-Datei zum Ausdrucken, nach Rechnungsnummer sortiert. Sie enthält Rechnungen mehrerer Patienten: bitte nicht verschicken."
+    : "Alle Rechnungen in einer PDF-Datei, nach Rechnungsnummer sortiert. Zum Ausdrucken. Die Datei enthält Rechnungen mehrerer Patienten: bitte nicht per E-Mail weitergeben."
 }
 
 /** "52 enthalten · 2 übersprungen". */
@@ -177,4 +160,76 @@ export function downloadMessage(kind: InvoiceFileKind, included: number, missing
   const done = `${FILE_KIND_WORDS[kind].done}: ${plural(included, "Rechnung", "Rechnungen")}`
   if (missing === 0) return `${done}.`
   return `${done}, ${countFormat.format(missing)} ${missing === 1 ? "fehlt" : "fehlen"}.`
+}
+
+/**
+ * Statuses whose `detail` the backend writes in German for these routes: 409 (no invoice has a PDF),
+ * 413 (Sammel-PDF too large) and 422 (more than 500). Anything else (a dropped connection's
+ * "Failed to fetch", a 401/503 from the auth middleware) is English or technical: never shown.
+ */
+const GERMAN_DETAIL_STATUSES = new Set([409, 413, 422])
+
+/** 413 and 422 fail the same way every time: no retry, no "versuchen Sie es erneut". */
+const FINAL_STATUSES = new Set([413, 422])
+
+/** Structural check for `InvoiceFilesError` (api.ts can't be loaded under `node --test`). */
+function filesErrorStatus(error: unknown): number | null {
+  if (!(error instanceof Error) || error.name !== "InvoiceFilesError") return null
+  const status = (error as { status?: unknown }).status
+  return typeof status === "number" ? status : null
+}
+
+function filesErrorSkipped(error: unknown): InvoiceFileSkip[] {
+  const skipped = (error as { skipped?: unknown } | null)?.skipped
+  return Array.isArray(skipped) ? skipped : []
+}
+
+/** The backend's German text for 409/413/422, else `fallback`. */
+export function filesErrorTitle(error: unknown, fallback: string): string {
+  const status = filesErrorStatus(error)
+  const message = error instanceof Error ? error.message.trim() : ""
+  return status !== null && GERMAN_DETAIL_STATUSES.has(status) && message ? message : fallback
+}
+
+export interface FilesFailureView {
+  title: string
+  /** Under the title; absent for 413/422 (the backend text says what to do). */
+  description?: string
+  /** 409: the invoices without a PDF, with the reason. */
+  skipped: InvoiceFileSkip[]
+  /** Offer "Erneut versuchen": only when trying again can help. */
+  retry: boolean
+}
+
+const RETRY_HINT = "Bitte prüfen Sie die Verbindung und versuchen Sie es erneut."
+const NOTHING_SAVED = "Es wurde keine Datei gespeichert."
+
+/** What the page shows after a failed ZIP or Sammel-PDF download. */
+export function downloadFailure(kind: InvoiceFileKind, error: unknown): FilesFailureView {
+  const status = filesErrorStatus(error)
+  const title = filesErrorTitle(error, FILE_KIND_WORDS[kind].failed)
+  if (status !== null && FINAL_STATUSES.has(status)) return { title, skipped: [], retry: false }
+  if (status === 409) {
+    const skipped = filesErrorSkipped(error)
+    return {
+      title,
+      description: skipped.length > 0 ? `${NOTHING_SAVED} Diese Rechnungen haben kein PDF:` : NOTHING_SAVED,
+      skipped,
+      retry: false,
+    }
+  }
+  return {
+    title,
+    description: `${NOTHING_SAVED} ${RETRY_HINT} Wenn es wieder passiert, wenden Sie sich an die Systembetreuung.`,
+    skipped: [],
+    retry: true,
+  }
+}
+
+/** What the dialog shows when `POST /invoices/files/check` fails. */
+export function checkFailure(error: unknown): Omit<FilesFailureView, "skipped"> {
+  const status = filesErrorStatus(error)
+  const title = filesErrorTitle(error, "Die Rechnungen konnten nicht geprüft werden.")
+  if (status !== null && GERMAN_DETAIL_STATUSES.has(status)) return { title, retry: false }
+  return { title, description: RETRY_HINT, retry: true }
 }
