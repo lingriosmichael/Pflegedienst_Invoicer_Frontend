@@ -176,14 +176,21 @@ export type CorrectionIssueState =
  * What the "Korrigierte Rechnung ausstellen?" dialog offers, from `GET /billing/detail/{id}/services`.
  * `regenerate-pdf` on a row that already has a number would render it again with a new date, so a set
  * `invoice_number` means "Bereits ausgestellt als Nr. X" and no button.
+ *
+ * "Ausstellen" needs a fresh read: the lines may sit in the cache from the lines editor or an earlier
+ * opening, and a cached copy without a number says nothing about another window that issued it since.
+ * So `ready` only once a fetch started after the dialog opened has finished (`isFetchedAfterMount`)
+ * and none is running (`isFetching`). A number in any copy, cached or not, already means `issued`.
  */
 export function correctionIssueState(lines: {
   data?: { invoice_number: number | null } | undefined
-  isError?: boolean
+  isError: boolean
+  isFetching: boolean
+  isFetchedAfterMount: boolean
 }): CorrectionIssueState {
-  if (lines.data) {
-    const number = numberOf(lines.data.invoice_number)
-    return number ? { kind: "issued", invoiceNumber: number } : { kind: "ready" }
-  }
-  return lines.isError ? { kind: "error" } : { kind: "loading" }
+  const number = lines.data ? numberOf(lines.data.invoice_number) : null
+  if (number) return { kind: "issued", invoiceNumber: number }
+  if (lines.isError) return { kind: "error" }
+  if (!lines.data || lines.isFetching || !lines.isFetchedAfterMount) return { kind: "loading" }
+  return { kind: "ready" }
 }
