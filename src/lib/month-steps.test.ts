@@ -6,7 +6,10 @@ import { DASHBOARD_FIXTURES, baseSummary } from "./dashboard-fixtures.ts"
 import { deriveMonthOverview, type StepState } from "./month-steps.ts"
 import {
   billingMonthOptions,
+  closingHref,
+  closingMonthOptions,
   defaultBillingMonth,
+  resolveClosingMonth,
   resolveBillingMonth,
   shiftBillingMonth,
 } from "./billing-month.ts"
@@ -17,8 +20,9 @@ const states = (key: keyof typeof DASHBOARD_FIXTURES): StepState[] =>
 test("A: new month points at the import", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.A())
   assert.deepEqual(o.steps.map((s) => s.state), ["open", "open", "open", "open"])
-  assert.equal(o.next?.label, "Abrechnungsdatei importieren")
-  assert.match(o.next!.href, /^\/abrechnungen\/neu\/upload\?monat=112026$/)
+  assert.equal(o.next?.label, "Monat abschließen")
+  assert.equal(o.next!.href, "/monatsabschluss?monat=112026#import")
+  assert.equal(o.steps[0].href, "/monatsabschluss?monat=112026#import")
   assert.equal(o.steps[1].details[0].text, "Nach dem Import")
   assert.equal(o.steps[3].details[0].text, "Nach dem Import")
   // Cross-month row stays visible in a new month.
@@ -39,9 +43,10 @@ test("A: no import and statement_registered null still waits for the import", ()
 test("B: failed sections block step 1", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.B())
   assert.equal(o.steps[0].state, "needs_attention")
-  assert.equal(o.steps[0].title, "2 Abschnitte nicht übernommen")
-  assert.equal(o.next?.label, "Abschnitte prüfen")
-  assert.match(o.next!.href, /file=RZH_11_2026\.pdf/)
+  assert.equal(o.steps[0].title, "2 Einträge nicht übernommen")
+  assert.equal(o.next!.href, "/monatsabschluss?monat=112026#import")
+  // No file name in the URL any more: the page finds the import by month.
+  assert.doesNotMatch(o.steps[0].href, /file=/)
 })
 
 test("step 1 needs SGB XI and Entlastungsleistung, SGB V and VP are hints", () => {
@@ -50,7 +55,7 @@ test("step 1 needs SGB XI and Entlastungsleistung, SGB V and VP are hints", () =
   let o = deriveMonthOverview(s)
   assert.equal(o.steps[0].state, "in_progress")
   assert.equal(o.steps[0].title, "Entlastungsleistung noch nicht importiert")
-  assert.equal(o.next?.label, "Import fortsetzen")
+  assert.equal(o.next?.step, "import")
 
   const t = baseSummary()
   t.import!.modes.sgbv = { imported: false, committed: 0, duplicates: 0, failed_open: 0 }
@@ -64,16 +69,16 @@ test("C: Absetzungen make step 2 the next step, with the 7-day reminder", () => 
   assert.deepEqual(o.steps.map((s) => s.state), ["done", "needs_attention", "done", "in_progress"])
   assert.equal(o.steps[1].title, "5 Absetzungen warten auf Ihre Entscheidung")
   assert.deepEqual(o.steps[1].details[0], { text: "davon 2 seit mehr als 7 Tagen", tone: "warning" })
-  assert.equal(o.next?.label, "Absetzungen prüfen")
-  assert.match(o.next!.href, /#pruefen$/)
+  assert.equal(o.next!.href, "/monatsabschluss?monat=112026#rzh")
+  assert.equal(o.steps[1].href, "/rzh-abgleich?monat=112026#pruefen")
   assert.ok(o.rows.some((r) => r.key === "issued-not-sent"))
 })
 
 test("C2: unregistered RZH file", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.C2())
   assert.equal(o.steps[1].state, "open")
-  assert.equal(o.next?.label, "RZH-Datei erfassen")
-  assert.match(o.next!.href, /#erfassen$/)
+  assert.equal(o.next?.step, "rzh")
+  assert.match(o.steps[1].href, /^\/rzh-abgleich\?monat=112026#erfassen$/)
   // Step 3 waits for drafts.
   assert.equal(o.steps[2].state, "in_progress")
 })
@@ -99,7 +104,8 @@ test("D: held-back late blocks, unfinished older month row", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.D())
   assert.equal(o.steps[2].state, "needs_attention")
   assert.equal(o.steps[2].title, "1 nachgereichte Leistung zurückgehalten")
-  assert.equal(o.next?.label, "Nachgereichte Leistungen prüfen")
+  assert.equal(o.next!.href, "/monatsabschluss?monat=112026#korrigieren")
+  assert.equal(o.steps[2].href, "/abrechnungen/generieren?monat=112026#nachgereicht")
   const row = o.rows.find((r) => r.key === "unfinished-months")
   assert.equal(row?.title, "Oktober 2026 ist noch nicht abgeschlossen")
   assert.equal(row?.href, "/dashboard?monat=102026")
@@ -112,7 +118,7 @@ test("E: issued invoices, failed issue is a blocker", () => {
 
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.E())
   assert.equal(o.steps[3].state, "needs_attention")
-  assert.equal(o.next?.label, "Fehlende Rechnungen ausstellen")
+  assert.equal(o.next!.href, "/monatsabschluss?monat=112026#ausstellen")
   assert.equal(o.rows[0].tone, "danger")
 })
 
@@ -122,7 +128,7 @@ test("E: new drafts after issuing put step 4 back to In Arbeit", () => {
   const o = deriveMonthOverview(s)
   assert.equal(o.steps[3].state, "in_progress")
   assert.equal(o.steps[3].details[0].text, "58 Rechnungen bereits ausgestellt")
-  assert.equal(o.next?.label, "Rechnungen ausstellen")
+  assert.equal(o.next?.step, "issue")
 })
 
 test("F: open Absetzungen do not block issuing, but step 2 comes first", () => {
@@ -191,11 +197,43 @@ test("V6: outdated PDFs get their own row, the month is not marked as failed", (
   assert.ok(row)
   assert.equal(row.title, "2 PDFs zeigen noch alte Beträge")
   assert.equal(row.tone, "warning")
-  assert.match(row.href!, /^\/rechnungsverwaltung/)
+  assert.equal(row.href, "/rechnungsverwaltung?monat=112026")
   assert.notEqual(o.steps[3].state, "needs_attention")
 
   s.invoices = { ...s.invoices!, pdf_outdated: 1 }
   assert.equal(deriveMonthOverview(s).rows.find((r) => r.key === "pdf-outdated")?.title, "1 PDF zeigt noch alte Beträge")
   s.invoices = { ...s.invoices!, pdf_outdated: 0 }
   assert.ok(!deriveMonthOverview(s).rows.some((r) => r.key === "pdf-outdated"))
+})
+
+test("Monat abschließen: last 12 months up to last month, never the current one (D4)", () => {
+  const now = new Date(2026, 11, 17)
+  const options = closingMonthOptions(now)
+  assert.equal(options.length, 12)
+  assert.equal(options[0], "112026")
+  assert.equal(options[11], "122025")
+  assert.ok(!options.includes("122026"))
+  // January: December of the previous year.
+  assert.equal(closingMonthOptions(new Date(2027, 0, 5))[0], "122026")
+  assert.equal(resolveClosingMonth(null, now), "112026")
+  assert.equal(resolveClosingMonth("122026", now), "112026") // current month
+  assert.equal(resolveClosingMonth("012027", now), "112026") // future
+  assert.equal(resolveClosingMonth("11/2026", now), "112026") // invalid
+  assert.equal(resolveClosingMonth("092026", now), "092026")
+  assert.equal(resolveClosingMonth("082024", now), "082024") // older deep link stays
+})
+
+test("closingHref keeps a valid month and the anchor", () => {
+  assert.equal(closingHref("112026", "import"), "/monatsabschluss?monat=112026#import")
+  assert.equal(closingHref("1126", "import"), "/monatsabschluss#import")
+  assert.equal(closingHref(null), "/monatsabschluss")
+})
+
+test("step 1: uploaded but no Pflegekonto run yet", () => {
+  const s = baseSummary()
+  for (const mode of Object.values(s.import!.modes)) Object.assign(mode, { imported: false, committed: 0 })
+  const o = deriveMonthOverview(s)
+  assert.equal(o.steps[0].state, "in_progress")
+  assert.equal(o.steps[0].title, "Abrechnungsdatei hochgeladen, noch nicht importiert")
+  assert.equal(o.steps[0].details[0].text, "Hochgeladen am 12.12.2026")
 })

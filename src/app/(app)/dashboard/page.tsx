@@ -3,12 +3,12 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CircleAlert, FileText, History, Plus, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CircleAlert, History, Upload } from "lucide-react";
 
 import type { DashboardSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { billingMonthLabel, resolveBillingMonth } from "@/lib/billing-month";
-import { deriveMonthOverview, euroFromCents, type StepKey } from "@/lib/month-steps";
+import { billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
+import { deriveMonthOverview, euroFromCents } from "@/lib/month-steps";
 import { previewFor, useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -18,13 +18,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MonthSwitcher } from "@/components/dashboard/month-switcher";
 import { TodoList, TodoListSkeleton } from "@/components/dashboard/todo-list";
-
-const NEXT_ICONS: Record<StepKey, LucideIcon> = {
-  import: Upload,
-  rzh: ShieldCheck,
-  corrections: FileText,
-  issue: Plus,
-};
 
 const countFormat = new Intl.NumberFormat("de-DE");
 const timestampFormat = new Intl.DateTimeFormat("de-DE", {
@@ -139,7 +132,6 @@ function Dashboard() {
 
   const standText = data && !isPlaceholderData ? stand(data.generated_at) : null;
   const next = overview?.next ?? null;
-  const NextIcon = next ? NEXT_ICONS[next.step] : null;
   const liveMessage = changedByUser && data && !isPlaceholderData && !showError ? `${monthLabel} geladen.` : "";
 
   return (
@@ -163,15 +155,15 @@ function Dashboard() {
                 Importierte Dateien
               </Link>
             ) : (
-              <Link href={`/abrechnungen/neu/upload?monat=${month}`} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "min-w-48")}>
+              <Link href={closingHref(month, "import")} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "min-w-48")}>
                 <Upload aria-hidden="true" strokeWidth={1.75} />
                 Datei importieren
               </Link>
             )}
             {loading && <Skeleton className="h-11 w-44 rounded-lg" />}
-            {next && NextIcon && (
+            {next && (
               <Link href={next.href} className={buttonVariants({ size: "lg" })}>
-                <NextIcon aria-hidden="true" strokeWidth={2} />
+                <CalendarCheck aria-hidden="true" strokeWidth={2} />
                 {next.label}
               </Link>
             )}

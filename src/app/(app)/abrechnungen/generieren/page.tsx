@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CheckCircle2, CircleCheck, FileText, Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import {
@@ -21,8 +22,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export default function GenerateInvoicesPage() {
-  const [abrechnungsmonat, setAbrechnungsmonat] = useState("");
+function GenerateInvoices() {
+  // Links from "Monat abschließen" and the Übersicht carry the month (spec U7).
+  const monatParam = useSearchParams().get("monat");
+  const [abrechnungsmonat, setAbrechnungsmonat] = useState(() => (monatParam && isValidBillingMonth(monatParam) ? monatParam : ""));
   const [markingReady, setMarkingReady] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [lastReadyCount, setLastReadyCount] = useState<number | null>(null);
@@ -209,5 +212,14 @@ export default function GenerateInvoicesPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function GenerateInvoicesPage() {
+  // useSearchParams needs a Suspense boundary for the static build.
+  return (
+    <Suspense fallback={null}>
+      <GenerateInvoices />
+    </Suspense>
   );
 }

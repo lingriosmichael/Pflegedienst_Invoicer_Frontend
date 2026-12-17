@@ -7,7 +7,13 @@
 // (the dashboard still points at it first); unfinished older months get a row.
 
 import type { DashboardSummary, ImportMode } from "./api"
-import { billingMonthLabel, compareBillingMonths, shiftBillingMonth } from "./billing-month.ts"
+import {
+  billingMonthLabel,
+  closingHref,
+  compareBillingMonths,
+  shiftBillingMonth,
+  type ClosingStepAnchor,
+} from "./billing-month.ts"
 
 export type StepKey = "import" | "rzh" | "corrections" | "issue"
 export type StepState = "open" | "in_progress" | "needs_attention" | "done" | "unavailable"
@@ -35,8 +41,9 @@ export interface MonthStep {
 
 export interface NextAction {
   step: StepKey
-  /** Label of the page's one primary button. */
+  /** Label of the dashboard's one primary button. */
   label: string
+  /** "Monat abschließen" at the first step that is not done. */
   href: string
 }
 
@@ -96,26 +103,34 @@ const MODE_LABELS: Record<ImportMode, string> = {
 }
 const MODE_ORDER: ImportMode[] = ["sgbxi", "sgbv", "verhinderungspflege", "entleistung"]
 /** Required for "Import erledigt" (project_context §5.6). */
-const REQUIRED_MODES: ImportMode[] = ["sgbxi", "entleistung"]
+export const REQUIRED_MODES: ImportMode[] = ["sgbxi", "entleistung"]
 
 // ---------- links ----------
 
+/** Anchor of each step on "Monat abschließen" (spec Feature 1, route). */
+export const STEP_ANCHORS: Record<StepKey, ClosingStepAnchor> = {
+  import: "import",
+  rzh: "rzh",
+  corrections: "korrigieren",
+  issue: "ausstellen",
+}
+
+// Every link carries the month (spec "Changes to existing screens", U7).
+// Step 1 lives on /monatsabschluss; steps 2–4 still point at today's pages
+// until their sections are built there (spec PR step 4).
 function links(summary: DashboardSummary) {
   const m = encodeURIComponent(summary.month)
-  const file = summary.import?.file_name
-  // The process page reads `month` and `file` today; `monat` is the name every
-  // step page will read after the phase 4 rework (billing-month-flow.md §5).
-  const process = `/abrechnungen/neu/process?monat=${m}&month=${m}${file ? `&file=${encodeURIComponent(file)}` : ""}`
+  const importStep = closingHref(summary.month, "import")
   return {
-    upload: `/abrechnungen/neu/upload?monat=${m}`,
-    process,
+    upload: importStep,
+    process: importStep,
     rzhRegister: `/rzh-abgleich?monat=${m}#erfassen`,
     rzhReview: `/rzh-abgleich?monat=${m}#pruefen`,
-    rzhReleased: `/rzh-abgleich#freigegeben`,
+    rzhReleased: `/rzh-abgleich?monat=${m}#freigegeben`,
     drafts: `/abrechnungen/generieren?monat=${m}`,
     lateBlocks: `/abrechnungen/generieren?monat=${m}#nachgereicht`,
     issue: `/abrechnungen/generieren?monat=${m}#ausstellen`,
-    billing: `/rechnungsverwaltung`,
+    billing: `/rechnungsverwaltung?monat=${m}`,
   }
 }
 
@@ -142,13 +157,25 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
   }
 
   const modes = MODE_ORDER.map((mode) => ({ mode, ...imp.modes[mode] }))
+  // Uploaded and prepared, but no Pflegekonto run yet.
+  if (!modes.some((m) => m.imported)) {
+    const uploaded = date(imp.last_import_at)
+    return {
+      ...base,
+      state: "in_progress",
+      title: "Abrechnungsdatei hochgeladen, noch nicht importiert",
+      details: uploaded ? [{ text: `Hochgeladen am ${uploaded}` }] : [],
+      href: href.process,
+      linkLabel: "Fortsetzen",
+    }
+  }
   const committed = modes.reduce((sum, m) => sum + (m.committed || 0), 0)
   const failed = modes.filter((m) => m.failed_open > 0)
   const failedTotal = failed.reduce((sum, m) => sum + m.failed_open, 0)
   const missingRequired = modes.filter((m) => REQUIRED_MODES.includes(m.mode) && !m.imported)
   const missingOptional = modes.filter((m) => !REQUIRED_MODES.includes(m.mode) && !m.imported)
   const when = date(imp.last_import_at)
-  const committedPart: DetailPart = { text: `${count(committed, "Abschnitt", "Abschnitte")} übernommen${when ? ` am ${when}` : ""}` }
+  const committedPart: DetailPart = { text: `${count(committed, "Eintrag", "Einträge")} übernommen${when ? ` am ${when}` : ""}` }
   const missingText = (list: typeof modes) =>
     `${listFormat.format(list.map((m) => MODE_LABELS[m.mode]))} noch nicht importiert`
 
@@ -158,7 +185,7 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
     return {
       ...base,
       state: "needs_attention",
-      title: `${count(failedTotal, "Abschnitt", "Abschnitte")} nicht übernommen`,
+      title: `${count(failedTotal, "Eintrag", "Einträge")} nicht übernommen`,
       details,
       href: href.process,
       linkLabel: "Prüfen",
@@ -352,15 +379,6 @@ function issueStep(
   return { ...base, state: "done", title: "Keine Rechnungen nötig", details: [], href: href.issue, linkLabel: "Ansehen" }
 }
 
-// ---------- next action (dashboard.md §3.3) ----------
-
-const NEXT_LABELS: Record<StepKey, Partial<Record<StepState, string>>> = {
-  import: { open: "Abrechnungsdatei importieren", in_progress: "Import fortsetzen", needs_attention: "Abschnitte prüfen" },
-  rzh: { open: "RZH-Datei erfassen", needs_attention: "Absetzungen prüfen" },
-  corrections: { open: "Leistungen prüfen", in_progress: "Rechnungsentwürfe anlegen", needs_attention: "Nachgereichte Leistungen prüfen" },
-  issue: { open: "Rechnungen ausstellen", in_progress: "Rechnungen ausstellen", needs_attention: "Fehlende Rechnungen ausstellen" },
-}
-
 // ---------- overview ----------
 
 export function deriveMonthOverview(summary: DashboardSummary): MonthOverview {
@@ -377,8 +395,10 @@ export function deriveMonthOverview(summary: DashboardSummary): MonthOverview {
   const nextIndex = raw.findIndex((step) => step.state !== "done" && step.state !== "unavailable")
   const steps: MonthStep[] = raw.map((step, i) => ({ ...step, isNext: i === nextIndex }))
   const nextStep = nextIndex >= 0 ? steps[nextIndex] : null
+  // Spec "Changes to existing screens": the primary action is "Monat
+  // abschließen" and lands on the first open step.
   const next: NextAction | null = nextStep
-    ? { step: nextStep.key, label: NEXT_LABELS[nextStep.key][nextStep.state] ?? nextStep.name, href: nextStep.href }
+    ? { step: nextStep.key, label: "Monat abschließen", href: closingHref(summary.month, STEP_ANCHORS[nextStep.key]) }
     : null
   const allDone = steps.every((step) => step.state === "done")
 

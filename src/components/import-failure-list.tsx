@@ -1,4 +1,5 @@
 import type { ImportFailure, ImportFailureReason } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 const REASON_LABELS: Record<ImportFailureReason, string> = {
   unsupported_care_account: "Pflegekonto wird nicht unterstützt",
@@ -14,14 +15,15 @@ const REASON_LABELS: Record<ImportFailureReason, string> = {
 
 function describe(failure: ImportFailure) {
   const reason = failure.reason ? REASON_LABELS[failure.reason] : undefined;
-  return reason ?? `Unbekannter Fehler (${failure.code})`;
+  return reason ?? failure.reason_text ?? `Unbekannter Fehler (${failure.code})`;
 }
 
 function period(failure: ImportFailure) {
   if (!failure.period_start) return null;
+  // glossary-de.md §7: always TT.MM.JJJJ on screen.
   return failure.period_end && failure.period_end !== failure.period_start
-    ? `${failure.period_start} – ${failure.period_end}`
-    : failure.period_start;
+    ? `${formatDate(failure.period_start)} – ${formatDate(failure.period_end)}`
+    : formatDate(failure.period_start);
 }
 
 export function ImportFailureList({ failures }: { failures: ImportFailure[] }) {

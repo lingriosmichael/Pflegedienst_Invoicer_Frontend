@@ -1,30 +1,6 @@
-"use client";
+import { redirectToImportStep } from "@/lib/closing-redirect";
 
-import Link from "next/link";
-import { Upload } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
-
-export default function AbrechnungenPage() {
-  return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Import"
-        description="Lesen Sie die monatliche Abrechnungsdatei ein und übernehmen Sie die Leistungen."
-        actions={
-          <Link href="/abrechnungen/neu/upload" className={buttonVariants()}>
-            <Upload strokeWidth={1.75} aria-hidden="true" />
-            Neue Abrechnung
-          </Link>
-        }
-      />
-
-      <EmptyState
-        icon={Upload}
-        title="Hier beginnt die Monatsabrechnung."
-        description="Mit „Neue Abrechnung“ wählen Sie den Abrechnungsmonat und laden die Abrechnungsdatei hoch."
-      />
-    </div>
-  );
+// Moved to "Monat abschließen", step 1 (spec Feature 1, I1/I7/I9).
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return redirectToImportStep(searchParams);
 }

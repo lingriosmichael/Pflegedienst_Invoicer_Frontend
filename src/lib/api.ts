@@ -74,7 +74,16 @@ export async function loginAPI(username: string, password: string): Promise<stri
 // Upload / import flow
 // ==============================
 
-export async function uploadPdfAPI(file: File, abrechnungsmonat?: string): Promise<{ status: string; filename: string }> {
+export interface UploadResult {
+  status: string;
+  /** Stored name on the server; use it for prepare and process. */
+  filename: string;
+  /** The original name, cleaned; shown to staff. */
+  display_name?: string;
+  size?: number;
+}
+
+export async function uploadPdfAPI(file: File, abrechnungsmonat?: string): Promise<UploadResult> {
   const form = new FormData();
   form.append("file", file, file.name);
   if (abrechnungsmonat) form.append("abrechnungsmonat", abrechnungsmonat);
@@ -82,11 +91,33 @@ export async function uploadPdfAPI(file: File, abrechnungsmonat?: string): Promi
   return ok(response, "Fehler bei /upload_pdf");
 }
 
+/** The Abrechnungsdatei registered and evaluated as RZH evidence at prepare (spec D2). No money effect. */
+export interface PrepareRzhResult {
+  batch_id: string | null;
+  status: "registered" | "already_registered" | "failed";
+  parse_status: "parsed" | "incomplete" | "registered" | "failed";
+  items: number;
+  financial_effects_applied: false;
+}
+
+export interface PrepareResult {
+  status: string;
+  import_id: string;
+  file_name: string;
+  display_name?: string;
+  prepared_chunks: number;
+  imported_chunks: number;
+  summary_available: boolean;
+  rzh?: PrepareRzhResult;
+}
+
 export async function preparePdfAPI(params: {
   file_name: string;
   abrechnungsmonat: string;
   mode?: "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
-}): Promise<{ status: string; file_name: string; imported_chunks: number }> {
+  /** The original file name from the upload; a label only. */
+  display_name?: string;
+}): Promise<PrepareResult> {
   const response = await apiFetch(`${API_BASE_URL}/prepare_pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -115,6 +146,8 @@ export interface ImportFailure {
   care_account?: string | null;
   period_start?: string | null;
   period_end?: string | null;
+  /** German reason from GET /imports/{id}/failures. */
+  reason_text?: string;
 }
 
 export interface ProcessResult {
@@ -149,10 +182,27 @@ export async function retryFailedImportAPI(
   return ok(response, "Fehler beim Wiederholen des Imports");
 }
 
+/**
+ * Sections the newest run of a care account did not take over (read-only).
+ * The patient name is re-read from the PDF on every request, never stored.
+ */
+export async function getImportFailuresAPI(
+  importId: string,
+  mode: "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung",
+): Promise<{ status: string; import_id: string; patient_names_available: boolean; failures: ImportFailure[] }> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/imports/${encodeURIComponent(importId)}/failures?mode=${encodeURIComponent(mode)}`,
+    { cache: "no-store" },
+  );
+  return ok(response, "Die nicht übernommenen Einträge konnten nicht geladen werden");
+}
+
 export async function processPdfAPI(params: {
   file_name: string;
   abrechnungsmonat: string;
   mode: "sgbxi" | "sgbv" | "verhinderungspflege" | "entleistung";
+  /** The prepared job; the backend checks it against the file and month. */
+  import_id?: string;
 }): Promise<ProcessResult> {
   const response = await apiFetch(`${API_BASE_URL}/process_pdf`, {
     method: "POST",
@@ -893,6 +943,11 @@ export interface DashboardImportModeSummary {
   committed: number;
   duplicates: number;
   failed_open: number;
+  /**
+   * The import job these counts come from (`GET /imports/{id}/failures?mode=`,
+   * `POST /retry_failed`). Null before any run of this account.
+   */
+  import_id?: string | null;
 }
 
 export interface DashboardRzhCounts {
@@ -919,7 +974,12 @@ export interface DashboardSummary {
   unfinished_months?: string[] | null;
   import: {
     last_import_at: string | null;
+    /** The newest job of the month, also one that was only prepared. */
+    import_id?: string | null;
+    /** Stored name of that job's file (for `process_pdf`). */
     file_name: string | null;
+    /** The original upload name, shown to staff. */
+    display_name?: string | null;
     modes: Record<ImportMode, DashboardImportModeSummary>;
   } | null;
   rzh: {
