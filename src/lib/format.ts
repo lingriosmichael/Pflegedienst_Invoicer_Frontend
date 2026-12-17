@@ -18,6 +18,9 @@ export function formatDate(value: string | null | undefined, empty = "–"): str
   const short = /^(\d{2})\.(\d{2})\.(\d{2})$/.exec(value)
   if (short) return `${short[1]}.${short[2]}.20${short[3]}`
   if (/^\d{2}\.\d{2}\.\d{4}$/.test(value)) return value
+  // A date without a time ("2026-05-01") is a calendar day: no time-zone shift.
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (iso) return `${iso[3]}.${iso[2]}.${iso[1]}`
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) return value
   return parsed.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })

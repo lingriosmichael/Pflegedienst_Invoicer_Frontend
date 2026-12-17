@@ -25,6 +25,7 @@ import {
   importErrorText,
   pendingRuns,
   queueRuns,
+  retryAction,
   runsForFile,
   type AccountRow,
   type AccountRun,
@@ -163,16 +164,12 @@ export function ImportStep({
     onActionDone();
   };
 
-  /** "Erneut versuchen" after a failed run: the files that failed, else what is still open for the account. */
+  /** "Erneut versuchen" on an account row after an error (see retryAction). */
   const retryRun = (row: AccountRow) => {
-    const run = runs[row.mode];
-    const ids = run?.status === "error" ? run.importIds ?? [] : [];
     const known = [...files, ...(preparedOnly ? [preparedOnly] : [])];
-    const again = ids
-      .map((id) => known.find((file) => file.importId === id))
-      .filter((file): file is PreparedFile => !!file)
-      .map((file) => ({ mode: row.mode, importId: file.importId, fileName: file.fileName }));
-    void runImports(again.length > 0 ? again : pendingRuns(files, [row.mode]));
+    const action = retryAction(runs[row.mode], row.mode, files, known);
+    if (action.kind === "retry-failed") void retryFailed(row.mode, action.importId);
+    else void runImports(action.runs);
   };
 
   const retryFailed = async (mode: ImportMode, importId: string) => {
@@ -186,7 +183,8 @@ export function ImportStep({
       setRetried((previous) => new Set(previous).add(retryKey(importId, mode)));
       setRun(mode, null);
     } catch (error) {
-      setRun(mode, { status: "error", message: importErrorText(error, "process"), importIds: [] });
+      // Shown at that file's failures, whose "Erneut versuchen" tries the same again.
+      setRun(mode, { status: "error", message: importErrorText(error, "process"), retryFailedId: importId });
     }
     setRunning(false);
     onBusyChange(false);
@@ -550,7 +548,12 @@ function FileFailures({
       ) : (
         <ImportFailureList failures={failures.data.failures} />
       )}
-      {retried && (
+      {file.error && (
+        <p className="text-label text-danger-foreground" role="alert">
+          {file.error}
+        </p>
+      )}
+      {retried && !file.error && (
         <p className="text-label text-text-secondary">
           Wenn ein Eintrag weiterhin nicht übernommen wird, wenden Sie sich an die Systembetreuung.
         </p>

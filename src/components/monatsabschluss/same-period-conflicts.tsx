@@ -12,7 +12,7 @@ import {
 } from "@/lib/api";
 import { messageOf } from "@/lib/error-text";
 import { formatCents } from "@/lib/invoice-list";
-import { conflictAccountLabel, entryFileName, keepBlockedText, lineKey } from "@/lib/same-period";
+import { conflictAccountLabel, conflictPeriod, entryFileName, keepBlockedText, lineKey } from "@/lib/same-period";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -115,7 +115,7 @@ function ConflictItem({
   disabled: boolean;
   onKeep: (entry: SamePeriodEntry) => void;
 }) {
-  const period = [conflict.period_start_date, conflict.period_end_date].filter(Boolean).join(" – ");
+  const period = conflictPeriod(conflict);
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-border-default px-4 py-3">
       <p className="text-table">

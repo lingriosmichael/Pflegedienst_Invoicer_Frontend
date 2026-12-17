@@ -3,7 +3,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import type { SamePeriodEntry } from "./api.ts"
-import { conflictAccountLabel, entryFileName, keepBlockedText, lineKey } from "./same-period.ts"
+import { conflictAccountLabel, conflictPeriod, entryFileName, keepBlockedText, lineKey } from "./same-period.ts"
 
 function entry(id: string, overrides: Partial<SamePeriodEntry> = {}): SamePeriodEntry {
   return {
@@ -45,4 +45,11 @@ test("an entry can only be kept when every other entry can be removed", () => {
   assert.equal(keepBlockedText(first, both), null)
   assert.equal(keepBlockedText(second, both), "Der Eintrag aus Abrechnung November Teil 1.pdf hat eine ausgestellte Rechnung und bleibt.")
   assert.equal(keepBlockedText(second, [entry("Teil 1"), second]), null)
+})
+
+test("period: German dates, never the ISO date the backend sends (review PR 15, N1)", () => {
+  assert.equal(conflictPeriod({ period_start_date: "2026-05-01", period_end_date: "2026-05-31" }), "01.05.2026 – 31.05.2026")
+  assert.equal(conflictPeriod({ period_start_date: "01.05.26", period_end_date: "31.05.26" }), "01.05.2026 – 31.05.2026")
+  assert.equal(conflictPeriod({ period_start_date: "2026-05-01", period_end_date: null }), "01.05.2026")
+  assert.equal(conflictPeriod({ period_start_date: null, period_end_date: null }), null)
 })

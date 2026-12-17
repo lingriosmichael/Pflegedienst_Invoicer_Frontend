@@ -2,7 +2,8 @@
 // patient, Pflegekonto and period differently. Pure helpers for step 1
 // (same-period-conflicts.tsx), covered by same-period.test.ts.
 
-import type { SamePeriodEntry } from "./api"
+import type { SamePeriodConflict, SamePeriodEntry } from "./api"
+import { formatDate } from "./format.ts"
 
 const ACCOUNT_BY_EVENT_TYPE: Record<string, string> = {
   SGBXI: "SGB\u00a0XI",
@@ -14,6 +15,13 @@ const ACCOUNT_BY_EVENT_TYPE: Record<string, string> = {
 /** "SGB XI", never the stored event type ("Entleistung"). */
 export function conflictAccountLabel(eventType: string | null): string {
   return (eventType && ACCOUNT_BY_EVENT_TYPE[eventType]) || "Pflegekonto unbekannt"
+}
+
+/** "01.05.2026 – 31.05.2026" (glossary-de.md §7: TT.MM.JJJJ, never the ISO date). Null without dates. */
+export function conflictPeriod(conflict: Pick<SamePeriodConflict, "period_start_date" | "period_end_date">): string | null {
+  const dates = [conflict.period_start_date, conflict.period_end_date].filter((d): d is string => !!d)
+  if (dates.length === 0) return null
+  return [...new Set(dates)].map((d) => formatDate(d)).join(" – ")
 }
 
 /** The file an entry came from; entries from before files were recorded on them have none. */

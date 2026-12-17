@@ -14,6 +14,7 @@ import {
   importResultLine,
   pendingRuns,
   queueRuns,
+  retryAction,
   runsForFile,
 } from "./import-step.ts"
 import { monthFiles } from "./month-files.ts"
@@ -50,7 +51,7 @@ test("rows: failed sections are danger, with each file that has them", () => {
   const row = accountRows(s, {})[1]
   assert.equal(row.tone, "danger")
   assert.equal(row.failedOpen, 2)
-  assert.deepEqual(row.failureFiles, [{ importId: FILE_1, displayName: "Abrechnung November.pdf", failedOpen: 2 }])
+  assert.deepEqual(row.failureFiles, [{ importId: FILE_1, displayName: "Abrechnung November.pdf", failedOpen: 2, error: null }])
   assert.deepEqual(row.parts[1], { text: "2 nicht übernommen", tone: "danger" })
 })
 
@@ -240,4 +241,49 @@ test("rows: the month count of failures (failed_open_month) wins over the newest
   assert.deepEqual(row.parts[1], { text: "2 nicht übernommen", tone: "danger" })
   assert.equal(row.failureFiles.length, 2)
   assert.match(importResultLine(s)!, /· 2 nicht übernommen$/)
+})
+
+test("retry: a failed 'Erneut versuchen' on a file's failures keeps its list and retries that file again (review PR 15, B1)", () => {
+  const s = DASHBOARD_FIXTURES.I()
+  s.import!.modes.sgbxi.failed_open = 2
+  s.import!.files![0].modes.sgbxi.failed_open = 1
+  s.import!.files![1].modes.sgbxi.failed_open = 1
+  const run = { status: "error" as const, message: "Das hat nicht geklappt.", retryFailedId: FILE_2 }
+  const row = accountRows(s, { sgbxi: run })[0]
+  // No row error, so the failure lists and their buttons stay; the message stands at the file that failed.
+  assert.equal(row.error, null)
+  assert.deepEqual(
+    row.failureFiles.map((f) => [f.importId, f.error]),
+    [
+      [FILE_1, null],
+      [FILE_2, "Das hat nicht geklappt."],
+    ]
+  )
+  assert.equal(row.tone, "danger")
+  assert.deepEqual(row.parts[1], { text: "2 nicht übernommen", tone: "danger" })
+  // Every file has run every account, so nothing is pending: the retry must not depend on that.
+  const files = monthFiles(s)
+  assert.deepEqual(pendingRuns(files, ["sgbxi"]), [])
+  assert.deepEqual(retryAction(run, "sgbxi", files), { kind: "retry-failed", importId: FILE_2 })
+})
+
+test("retry: a failed retry whose file has no listed failures any more shows at the row and still retries that file", () => {
+  const s = DASHBOARD_FIXTURES.I()
+  const run = { status: "error" as const, message: "Das hat nicht geklappt.", retryFailedId: FILE_1 }
+  const row = accountRows(s, { sgbxi: run })[0]
+  assert.equal(row.error, "Das hat nicht geklappt.")
+  assert.deepEqual(retryAction(run, "sgbxi", monthFiles(s)), { kind: "retry-failed", importId: FILE_1 })
+})
+
+test("retry: after a failed run, the files that failed run again, else what is still open", () => {
+  const { s } = secondFileUploaded()
+  const files = monthFiles(s)
+  assert.deepEqual(retryAction({ status: "error", message: "x", importIds: [FILE_2] }, "sgbv", files), {
+    kind: "process",
+    runs: [{ mode: "sgbv", importId: FILE_2, fileName: files[1].fileName }],
+  })
+  assert.deepEqual(retryAction({ status: "error", message: "x" }, "sgbv", files), {
+    kind: "process",
+    runs: pendingRuns(files, ["sgbv"]),
+  })
 })

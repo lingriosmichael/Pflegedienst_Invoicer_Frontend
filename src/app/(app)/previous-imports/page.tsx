@@ -37,16 +37,8 @@ export default function PreviousImportsPage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Importierte Dateien"
-        // History only (Michael, 17 Dec 2026: one place to upload, step 1 of "Monat abschließen").
-        description={
-          <>
-            Neue Dateien laden Sie unter{" "}
-            <Link href={closingHref(null, "import")} className="font-medium text-primary underline-offset-4 hover:underline">
-              Monat abschließen
-            </Link>{" "}
-            hoch.
-          </>
-        }
+        // History only (Michael, 17 Dec 2026: one place to upload, step 1 of "Monat abschließen";
+        // the empty state links there).
         actions={
           <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw

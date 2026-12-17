@@ -20,12 +20,14 @@ export const ACCOUNT_LABELS: Record<ImportMode, string> = {
 /**
  * What happens to an account on this visit; the counts always come from the
  * summary. An error names the files whose run failed, so "Erneut versuchen"
- * runs exactly those again.
+ * runs exactly those again. `retryFailedId`: the error came from a file's
+ * "Erneut versuchen" for its failed entries (POST /imports/{id}/retry_failed),
+ * so trying again retries that file's failed entries, not the whole account.
  */
 export type AccountRun =
   | { status: "queued" }
   | { status: "running" }
-  | { status: "error"; message: string; importIds?: string[] }
+  | { status: "error"; message: string; importIds?: string[]; retryFailedId?: string }
 
 export type AccountRuns = Partial<Record<ImportMode, AccountRun>>
 
@@ -52,6 +54,8 @@ export interface FailureFile {
   importId: string
   displayName: string
   failedOpen: number
+  /** Its "Erneut versuchen" failed: the message stands next to that file's button. */
+  error: string | null
 }
 
 export interface AccountRow {
@@ -115,6 +119,31 @@ export function pendingRuns(files: MonthFile[], modes: ImportMode[] = IMPORT_ORD
   return runs
 }
 
+/** What "Erneut versuchen" on an account row does after an error. */
+export type RetryAction =
+  | { kind: "retry-failed"; importId: string }
+  | { kind: "process"; runs: PendingRun[] }
+
+/**
+ * After a failed retry of a file's failed entries: that retry again. After a
+ * failed run: the files that failed, else what is still open for the account.
+ * `known` also holds a file prepared on this visit that the summary does not list yet.
+ */
+export function retryAction(
+  run: AccountRun | undefined,
+  mode: ImportMode,
+  files: MonthFile[],
+  known: Pick<MonthFile, "importId" | "fileName">[] = files
+): RetryAction {
+  if (run?.status === "error" && run.retryFailedId) return { kind: "retry-failed", importId: run.retryFailedId }
+  const ids = run?.status === "error" ? run.importIds ?? [] : []
+  const again = ids.flatMap((id) => {
+    const file = known.find((f) => f.importId === id)
+    return file ? [{ mode, importId: file.importId, fileName: file.fileName }] : []
+  })
+  return { kind: "process", runs: again.length > 0 ? again : pendingRuns(files, [mode]) }
+}
+
 /** The four accounts of a file (for a file that was just uploaded). */
 export function runsForFile(file: Pick<MonthFile, "importId" | "fileName">): PendingRun[] {
   return IMPORT_ORDER.map((mode) => ({ mode, importId: file.importId, fileName: file.fileName }))
@@ -132,14 +161,22 @@ export function accountRows(summary: DashboardSummary | undefined, runs: Account
     const run = runs[mode]
     const pending = files.length === 0 || !importedOnEveryFile(summary, mode)
     const failedOpen = monthFailedOpen(counts)
+    // A failed retry of a file's failed entries stays with that file: its list and button stay usable.
+    const retryError = run?.status === "error" && run.retryFailedId ? run : null
     const failureFiles = files
       .filter((file) => (file.modes[mode]?.failed_open ?? 0) > 0)
-      .map((file) => ({ importId: file.importId, displayName: file.displayName, failedOpen: file.modes[mode].failed_open }))
+      .map((file) => ({
+        importId: file.importId,
+        displayName: file.displayName,
+        failedOpen: file.modes[mode].failed_open,
+        error: retryError?.retryFailedId === file.importId ? retryError.message : null,
+      }))
     const base = { mode, label: ACCOUNT_LABELS[mode], pending, failedOpen, failureFiles, error: null }
+    const errorShownAtFile = failureFiles.some((file) => file.error !== null)
 
     if (run?.status === "running") return { ...base, tone: "running", parts: [{ text: "Wird importiert …" }] }
     if (run?.status === "queued") return { ...base, tone: "neutral", parts: [{ text: "Wartet …" }] }
-    if (run?.status === "error") {
+    if (run?.status === "error" && !errorShownAtFile) {
       return { ...base, tone: "danger", parts: [{ text: "Nicht importiert", tone: "danger" }], error: run.message }
     }
     if (!counts?.imported) return { ...base, tone: "neutral", parts: [{ text: "Noch nicht importiert" }] }
