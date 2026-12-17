@@ -228,6 +228,34 @@ export async function getImportFailuresAPI(
   return ok(response, "Die nicht übernommenen Einträge konnten nicht geladen werden");
 }
 
+/** Answer of POST /imports/{id}/failures/close. `also_closed`: the same section in another file of the month. */
+export interface CloseImportFailuresResult {
+  status: string;
+  import_id: string;
+  invoicing_month: string;
+  mode: ImportMode;
+  closed: string[];
+  already_closed: string[];
+  also_closed: { import_id: string; chunk_ids: string[] }[];
+}
+
+/**
+ * "Ohne Übernahme abschließen": the failed sections stop counting as open; no
+ * money or invoice effect. Reason required (3 to 500 characters). 409
+ * `not_open` / `import_changed` when the list is out of date.
+ */
+export async function closeImportFailuresAPI(
+  importId: string,
+  body: { mode: ImportMode; chunk_ids: string[]; reason: string },
+): Promise<CloseImportFailuresResult> {
+  const response = await apiFetch(`${API_BASE_URL}/imports/${encodeURIComponent(importId)}/failures/close`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return ok(response, "Der Eintrag konnte nicht abgeschlossen werden");
+}
+
 /** One entry of a same-period conflict: what one file bills for the period. Contains amounts; staff page only. */
 export interface SamePeriodEntry {
   care_event_id: string;

@@ -273,3 +273,34 @@ export function importErrorText(error: unknown, step: "upload" | "prepare" | "pr
   if (step === "failures") return "Die nicht übernommenen Einträge konnten nicht geladen werden."
   return GENERIC_ERROR
 }
+
+// ---------- "Ohne Übernahme abschließen" ----------
+
+/** One-click reasons in the dialog; staff can also write their own. */
+export const CLOSE_FAILURE_REASON_SUGGESTIONS = ["Nichts abzurechnen", "Abschnitt im RZH-PDF fehlerhaft"] as const
+
+/**
+ * Why closing a failed entry did not work. `reload`: the list is out of date
+ * (another window retried or closed it); the step reloads it and the dialog
+ * offers only "Schließen".
+ */
+export function closeFailureRefusal(error: unknown): { reload: boolean; message: string } {
+  const status = typeof error === "object" && error && "status" in error ? Number((error as { status: unknown }).status) : 0
+  const body = typeof error === "object" && error && "body" in error ? (error as { body: unknown }).body : null
+  const code = body && typeof body === "object" ? (body as Record<string, unknown>).code : undefined
+  if (status === 401) return { reload: false, message: "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an." }
+  if (status === 409 || status === 404) {
+    const message =
+      code === "not_open"
+        ? "Dieser Eintrag ist nicht mehr offen, zum Beispiel weil er in einem anderen Fenster übernommen oder abgeschlossen wurde."
+        : "Die Einträge wurden inzwischen neu eingelesen."
+    return { reload: true, message: `${message} Die Liste wird neu geladen.` }
+  }
+  if (status === 422) return { reload: false, message: "Bitte geben Sie einen Grund an (mindestens 3 Zeichen)." }
+  return { reload: false, message: "Der Eintrag konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut." }
+}
+
+/** Toast after closing: names the entry, never the reason. */
+export function closedFailureToast(patientName: string | null | undefined): string {
+  return patientName ? `Eintrag von ${patientName} ohne Übernahme abgeschlossen.` : "Eintrag ohne Übernahme abgeschlossen."
+}

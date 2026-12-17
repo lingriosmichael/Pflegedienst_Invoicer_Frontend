@@ -1,5 +1,6 @@
 import type { ImportFailure, ImportFailureReason } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 
 const REASON_LABELS: Record<ImportFailureReason, string> = {
   unsupported_care_account: "Pflegekonto wird nicht unterstützt",
@@ -18,7 +19,7 @@ function describe(failure: ImportFailure) {
   return reason ?? failure.reason_text ?? `Unbekannter Fehler (${failure.code})`;
 }
 
-function period(failure: ImportFailure) {
+export function failurePeriod(failure: ImportFailure) {
   if (!failure.period_start) return null;
   // glossary-de.md §7: always TT.MM.JJJJ on screen.
   return failure.period_end && failure.period_end !== failure.period_start
@@ -26,17 +27,31 @@ function period(failure: ImportFailure) {
     : formatDate(failure.period_start);
 }
 
-export function ImportFailureList({ failures }: { failures: ImportFailure[] }) {
+/** Pflegekonto, period and PDF section of a failed entry, for the list and the close dialog. */
+export function failureDetails(failure: ImportFailure): string[] {
+  return [
+    failure.care_account && `Pflegekonto ${failure.care_account}`,
+    failurePeriod(failure),
+    failure.section_number && `Abschnitt ${failure.section_number} im PDF`,
+  ].filter((part): part is string => Boolean(part));
+}
+
+export function ImportFailureList({
+  failures,
+  onCloseFailure,
+  disabled = false,
+}: {
+  failures: ImportFailure[];
+  /** Step 1: "Ohne Übernahme abschließen" on each entry (opens the confirm dialog). */
+  onCloseFailure?: (failure: ImportFailure) => void;
+  disabled?: boolean;
+}) {
   if (failures.length === 0) return null;
 
   return (
     <ul className="mt-3 flex flex-col gap-2" aria-label="Nicht übernommene Einträge">
       {failures.map((failure) => {
-        const details = [
-          failure.care_account && `Pflegekonto ${failure.care_account}`,
-          period(failure),
-          failure.section_number && `Abschnitt ${failure.section_number} im PDF`,
-        ].filter(Boolean);
+        const details = failureDetails(failure);
 
         return (
           <li key={failure.chunk_id} className="rounded-lg border border-red/25 bg-red-soft p-3">
@@ -46,6 +61,18 @@ export function ImportFailureList({ failures }: { failures: ImportFailure[] }) {
             <p className="mt-1 break-all font-mono text-caption text-text-secondary" title={failure.chunk_id}>
               Kennung {failure.chunk_id.slice(0, 12)}…
             </p>
+            {onCloseFailure && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 text-text-primary"
+                onClick={() => onCloseFailure(failure)}
+                disabled={disabled}
+              >
+                Ohne Übernahme abschließen
+                <span className="sr-only">: {failure.patient_name ?? `Abschnitt ${failure.section_number ?? ""}`}</span>
+              </Button>
+            )}
           </li>
         );
       })}

@@ -5,6 +5,8 @@ import assert from "node:assert/strict"
 import { DASHBOARD_FIXTURES, FILE_1, FILE_2, baseSummary, monthFile } from "./dashboard-fixtures.ts"
 import {
   accountRows,
+  closeFailureRefusal,
+  closedFailureToast,
   committedText,
   fileCountText,
   fileProblem,
@@ -286,4 +288,27 @@ test("retry: after a failed run, the files that failed run again, else what is s
     kind: "process",
     runs: pendingRuns(files, ["sgbv"]),
   })
+})
+
+test("closeFailureRefusal: out-of-date lists reload, input problems stay in the dialog", () => {
+  const notOpen = closeFailureRefusal({ status: 409, body: { detail: "x", code: "not_open", chunk_ids: ["a"] } })
+  assert.equal(notOpen.reload, true)
+  assert.match(notOpen.message, /nicht mehr offen.*Die Liste wird neu geladen\.$/)
+  const changed = closeFailureRefusal({ status: 409, body: { detail: "x", code: "import_changed" } })
+  assert.equal(changed.reload, true)
+  assert.match(changed.message, /neu eingelesen/)
+  assert.equal(closeFailureRefusal({ status: 404, body: null }).reload, true)
+  assert.deepEqual(closeFailureRefusal({ status: 422, body: null }), {
+    reload: false,
+    message: "Bitte geben Sie einen Grund an (mindestens 3 Zeichen).",
+  })
+  assert.equal(closeFailureRefusal({ status: 401 }).message, "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.")
+  const offline = closeFailureRefusal(new TypeError("Failed to fetch"))
+  assert.equal(offline.reload, false)
+  assert.match(offline.message, /Bitte versuchen Sie es erneut\.$/)
+})
+
+test("closedFailureToast names the patient, never the reason", () => {
+  assert.equal(closedFailureToast("Vorlage, Elfriede"), "Eintrag von Vorlage, Elfriede ohne Übernahme abgeschlossen.")
+  assert.equal(closedFailureToast(null), "Eintrag ohne Übernahme abgeschlossen.")
 })
