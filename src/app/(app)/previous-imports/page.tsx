@@ -7,7 +7,7 @@ import { History, Loader2, RefreshCw, CloudUpload } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { messageOf } from "@/lib/error-text";
 import { listPreviousImportsAPI, reimportPdfAPI, ImportedFile } from "@/lib/api";
-import { billingMonthLabel, billingMonthOptions, closingHref, defaultBillingMonth } from "@/lib/billing-month";
+import { billingMonthLabel, billingMonthOptions, closingHref } from "@/lib/billing-month";
 import { plural } from "@/lib/month-issue";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -49,8 +49,9 @@ const monthItems = Object.fromEntries(monthOptions.map((m) => [m, billingMonthLa
 export default function PreviousImportsPage() {
   const queryClient = useQueryClient();
   const [selectedFile, setSelectedFile] = useState<ImportedFile | null>(null);
-  // A month select, never a typed MMJJJJ code (audit X2, glossary §7).
-  const [abrechnungsmonat, setAbrechnungsmonat] = useState(() => defaultBillingMonth());
+  // A month select, never a typed MMJJJJ code (audit X2, glossary §7). It starts empty: duplicates are only
+  // recognised within the same month, so a preselected wrong month would copy every entry (review fe12 B1).
+  const [abrechnungsmonat, setAbrechnungsmonat] = useState<string | null>(null);
   const [importMode, setImportMode] = useState("sgbxi");
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
@@ -62,7 +63,7 @@ export default function PreviousImportsPage() {
     mutationFn: () =>
       reimportPdfAPI({
         filename: selectedFile!.filename,
-        abrechnungsmonat,
+        abrechnungsmonat: abrechnungsmonat!,
         import_mode: importMode,
       }),
     onSuccess: (result) => {
@@ -77,7 +78,7 @@ export default function PreviousImportsPage() {
 
   const closeDialog = () => {
     setSelectedFile(null);
-    setAbrechnungsmonat(defaultBillingMonth());
+    setAbrechnungsmonat(null);
     setImportMode("sgbxi");
     reimport.reset();
   };
@@ -86,7 +87,7 @@ export default function PreviousImportsPage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Importierte Dateien"
-        description="Bereits hochgeladene Abrechnungsdateien erneut importieren. Bereits übernommene Einträge werden erkannt und nicht doppelt angelegt."
+        description="Bereits hochgeladene Abrechnungsdateien erneut importieren. Bereits übernommene Einträge werden nur im selben Abrechnungsmonat erkannt und dort nicht doppelt angelegt."
         actions={
           <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw
@@ -192,7 +193,7 @@ export default function PreviousImportsPage() {
                 onValueChange={(value) => value && setAbrechnungsmonat(value)}
               >
                 <SelectTrigger aria-labelledby="reimport-month-label" className="w-full tabular-nums">
-                  <SelectValue />
+                  <SelectValue placeholder="Monat wählen" />
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false} className="max-h-72">
                   {monthOptions.map((m) => (
@@ -202,7 +203,10 @@ export default function PreviousImportsPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-label text-text-secondary">Der Monat der Abrechnungsdatei, in der Regel der Vormonat.</p>
+              <p className="text-label text-text-secondary">
+                Der Monat, für den die Datei abgerechnet wurde. In einem anderen Monat werden alle Einträge neu
+                angelegt.
+              </p>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -228,7 +232,7 @@ export default function PreviousImportsPage() {
             </Button>
             <Button
               onClick={() => reimport.mutate()}
-              disabled={reimport.isPending}
+              disabled={reimport.isPending || !abrechnungsmonat}
             >
               {reimport.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               Erneut importieren

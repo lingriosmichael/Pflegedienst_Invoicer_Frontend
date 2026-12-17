@@ -132,9 +132,9 @@ function links(summary: DashboardSummary) {
     lateBlocks: corrections,
     issue: closingHref(summary.month, "ausstellen"),
     billing: `/rechnungen?monat=${m}`,
-    // "noch nicht versendet" counts all months (receivables), so it lands on the issued invoices of
-    // all months; with the month filter the list showed fewer than the row promised (audit U5).
-    billingUnsent: "/rechnungen?monat=alle&status=ausgestellt",
+    // Michael, 17 Dec 2026: "noch nicht versendet" opens the issued invoices of this month only, although
+    // the count covers all months (the row says "alle Monate").
+    billingUnsent: `/rechnungen?monat=${m}&status=ausgestellt`,
   }
 }
 
