@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Loader2, TriangleAlert, X } from "lucide-react";
 
 import { createCorrectionAPI, getBillingDetailServicesAPI, regenerateBillingPdfAPI, type InvoiceListRow } from "@/lib/api";
@@ -167,24 +167,32 @@ function IssueCorrectionDialog({
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
 }) {
+  // While "Ausstellen" runs, Escape and outside clicks are ignored: the dialog shows how it ends.
+  const issuingNow = useIsMutating({ mutationKey: issueMutationKey(target?.billingDetailId ?? "") }) > 0;
   return (
-    <AlertDialog open={!!target} onOpenChange={onOpenChange}>
+    <AlertDialog open={!!target} onOpenChange={(open) => (open || !issuingNow) && onOpenChange(open)}>
       {target && <IssueCorrectionContent key={target.billingDetailId} target={target} onClose={() => onOpenChange(false)} onDone={onDone} />}
     </AlertDialog>
   );
 }
 
+const issueMutationKey = (billingDetailId: string) => ["issue-correction", billingDetailId] as const;
+
 function IssueCorrectionContent({ target, onClose, onDone }: { target: CorrectionTarget; onClose: () => void; onDone: () => void }) {
   const queryClient = useQueryClient();
   const cancelRef = useRef<HTMLButtonElement>(null);
-  // The amount after any edit in the lines editor.
+  // The amount after any edit in the lines editor. Read fresh on every opening, never from the cache
+  // alone: a stale draft may already be issued (another window), and regenerate-pdf would render it
+  // again with a new date. "Ausstellen" stays off until this fresh read is in.
   const lines = useQuery({
     queryKey: servicesQueryKey(target.billingDetailId),
     queryFn: () => getBillingDetailServicesAPI(target.billingDetailId),
+    staleTime: 0,
+    refetchOnMount: "always",
   });
-  // A stale draft row may already be issued: regenerate-pdf would render it again with a new date.
   const state = correctionIssueState(lines);
   const mutation = useMutation({
+    mutationKey: issueMutationKey(target.billingDetailId),
     mutationFn: () => regenerateBillingPdfAPI(target.billingDetailId),
     onSuccess: (result) => {
       toast.success(
@@ -219,7 +227,14 @@ function IssueCorrectionContent({ target, onClose, onDone }: { target: Correctio
         )}
         <dt className="text-text-secondary">Betrag</dt>
         <dd className="font-semibold text-text-primary">
-          {lines.data ? formatEuro(lines.data.patient_pays) : lines.isError ? "–" : <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-label="Wird geladen" />}
+          {/* The amount shown is the one from the fresh read, the one "Ausstellen" confirms. */}
+          {lines.data && (state.kind === "ready" || state.kind === "issued") ? (
+            formatEuro(lines.data.patient_pays)
+          ) : state.kind === "error" ? (
+            "–"
+          ) : (
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-label="Wird geladen" />
+          )}
         </dd>
       </dl>
       {mutation.isError && (

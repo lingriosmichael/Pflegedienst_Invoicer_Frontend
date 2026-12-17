@@ -188,12 +188,31 @@ test("409 correction_exists points to the existing korrigierte Rechnung", () => 
   assert.equal(existingCorrection(apiError(500, "…", { code: "correction_exists", billing_detail_id: "bd_2" })), null)
 })
 
-test("korrigierte Rechnung: Ausstellen only for a loaded draft without a number", () => {
-  assert.deepEqual(correctionIssueState({}), { kind: "loading" })
-  assert.deepEqual(correctionIssueState({ isError: true }), { kind: "error" })
-  assert.deepEqual(correctionIssueState({ data: { invoice_number: null } }), { kind: "ready" })
-  // A stale draft row whose korrigierte Rechnung was issued meanwhile (another window).
-  assert.deepEqual(correctionIssueState({ data: { invoice_number: 4802 } }), { kind: "issued", invoiceNumber: 4802 })
-  // Data wins over a later failed refetch.
-  assert.deepEqual(correctionIssueState({ data: { invoice_number: 4802 }, isError: true }), { kind: "issued", invoiceNumber: 4802 })
+test("korrigierte Rechnung: Ausstellen only for a freshly loaded draft without a number", () => {
+  const draft = { invoice_number: null }
+  const issued = { invoice_number: 4802 }
+  // Fresh: fetched after the dialog opened, nothing running.
+  const fresh = { isError: false, isFetching: false, isFetchedAfterMount: true }
+  // Opening the dialog: the refetch on open is running, the cache may already hold a copy.
+  const opening = { isError: false, isFetching: true, isFetchedAfterMount: false }
+
+  assert.deepEqual(correctionIssueState(opening), { kind: "loading" })
+  assert.deepEqual(correctionIssueState({ ...opening, isFetching: false, isError: true }), { kind: "error" })
+  assert.deepEqual(correctionIssueState({ ...fresh, data: draft }), { kind: "ready" })
+
+  // A cached copy without a number (lines editor, earlier opening) never enables Ausstellen:
+  // the korrigierte Rechnung may have been issued in another window since.
+  assert.deepEqual(correctionIssueState({ ...opening, data: draft }), { kind: "loading" })
+  // Fetch finished but nothing fetched since opening (e.g. a refetch that has not started).
+  assert.deepEqual(correctionIssueState({ ...fresh, isFetchedAfterMount: false, data: draft }), { kind: "loading" })
+  // A refetch running again (window focus) turns it off until it is in.
+  assert.deepEqual(correctionIssueState({ ...fresh, isFetching: true, data: draft }), { kind: "loading" })
+  // The refetch failed: the cached draft is not good enough.
+  assert.deepEqual(correctionIssueState({ ...fresh, isError: true, data: draft }), { kind: "error" })
+
+  // Issued meanwhile (another window): the fresh read has the number.
+  assert.deepEqual(correctionIssueState({ ...fresh, data: issued }), { kind: "issued", invoiceNumber: 4802 })
+  // A number in any copy is final, even while refetching or after a failed refetch.
+  assert.deepEqual(correctionIssueState({ ...opening, data: issued }), { kind: "issued", invoiceNumber: 4802 })
+  assert.deepEqual(correctionIssueState({ ...fresh, isError: true, data: issued }), { kind: "issued", invoiceNumber: 4802 })
 })
