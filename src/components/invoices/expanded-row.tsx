@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { Download, FileText, Loader2, Lock, RefreshCw, Save, Trash2, TriangleAlert } from "lucide-react";
 import {
-  BillingDetail,
+  type BillingDetail,
   PdfState,
   ServiceItem,
   getBillingDetailServicesAPI,
@@ -29,11 +29,30 @@ function lockedNote(status: string): string {
     : "Diese Rechnung ist versendet. Versendete Rechnungen können in der App nicht mehr geändert werden; das PDF wird nicht neu erstellt.";
 }
 
+/** What the lines panel needs of an invoice; a `BillingDetail` has all of it. */
+export type ExpandedRowInvoice = Pick<
+  BillingDetail,
+  | "billing_detail_id"
+  | "event_type"
+  | "billing_status"
+  | "invoice_number"
+  | "sum_covered"
+  | "patient_pays"
+  | "service_packet_amount"
+  | "pdf_state"
+  | "locked"
+>;
+
+/**
+ * The lines of one invoice under its row ("Rechnungen", spec Feature 2 flow 4):
+ * edit quantities and "Abgedeckter Betrag", save, create or recreate the PDF.
+ * Sent and paid invoices are read-only (V7).
+ */
 export function ExpandedRow({
   billingDetail,
   onSaved,
 }: {
-  billingDetail: BillingDetail;
+  billingDetail: ExpandedRowInvoice;
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();

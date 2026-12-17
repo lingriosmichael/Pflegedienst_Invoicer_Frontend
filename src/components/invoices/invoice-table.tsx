@@ -1,0 +1,352 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ChevronDown, Download, Eye, Loader2, MoreHorizontal, PencilLine, Send } from "lucide-react";
+
+import { openBillingPdfAPI, viewBillingPdfAPI, type InvoiceListRow } from "@/lib/api";
+import { formatBillingMonth, formatDate, formatPeriod } from "@/lib/format";
+import { ART_LABELS, EVENT_TYPE_BY_ART, billingStatusOf, formatCents, sendBlocker } from "@/lib/invoice-list";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { IconButton } from "@/components/ui/icon-button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { BILLING_STATUS, StatusBadge, type StatusDefinition } from "@/components/ui/status-badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ExpandedRow } from "./expanded-row";
+
+/** Rechnungsstatus label and tone (glossary §5.1). One map: status-badge.tsx. */
+const STATUS: Record<InvoiceListRow["status"], StatusDefinition> = {
+  draft: BILLING_STATUS.invoice_needed,
+  issued: BILLING_STATUS.issued,
+  issue_failed: BILLING_STATUS.issue_failed,
+  sent: BILLING_STATUS.sent,
+  overdue: { label: "Zahlung überfällig", tone: "warning" },
+  paid: BILLING_STATUS.paid,
+  covered_insurance: BILLING_STATUS.covered_insurance,
+  not_needed: BILLING_STATUS.not_needed,
+  awaiting_reconciliation: BILLING_STATUS.awaiting_reconciliation,
+  no_status: BILLING_STATUS[""],
+};
+
+function rowLabel(row: InvoiceListRow): string {
+  return row.invoice_number ? `Rechnung ${row.invoice_number}` : `Entwurf für ${row.patient_name ?? "unbekannten Patienten"}`;
+}
+
+export function InvoiceTableSkeleton() {
+  return (
+    <div className="flex flex-col gap-2 p-4" role="status" aria-label="Rechnungen werden geladen">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <Skeleton key={i} className="h-10 w-full" />
+      ))}
+    </div>
+  );
+}
+
+export function InvoiceTable({
+  rows,
+  showMonth,
+  selected,
+  expanded,
+  highlightId,
+  onToggleRow,
+  onTogglePage,
+  onToggleExpanded,
+  onMarkSent,
+  onSaved,
+}: {
+  rows: InvoiceListRow[];
+  /** "Alle Monate" or a number search: the Abrechnungsmonat gets its own column. */
+  showMonth: boolean;
+  selected: ReadonlySet<string>;
+  expanded: ReadonlySet<string>;
+  /** The row an exact number search found ("jumps to that row"). */
+  highlightId: string | null;
+  onToggleRow: (row: InvoiceListRow, checked: boolean) => void;
+  onTogglePage: (checked: boolean) => void;
+  onToggleExpanded: (id: string, open?: boolean) => void;
+  onMarkSent: (row: InvoiceListRow) => void;
+  onSaved: () => void;
+}) {
+  const selectedOnPage = rows.filter((row) => selected.has(row.billing_detail_id)).length;
+  const allOnPage = rows.length > 0 && selectedOnPage === rows.length;
+  const columns = showMonth ? 13 : 12;
+
+  return (
+    // Inner scroll area so the header can stay in view (spec: sticky header).
+    <Table containerClassName="@container max-h-[calc(100dvh-12rem)] overflow-auto" className="border-separate border-spacing-0">
+      <TableHeader className="sticky top-0 z-10 [&_th]:border-b [&_th]:border-border-default [&_th]:bg-surface-subtle">
+        <TableRow className="border-0">
+          <TableHead className="w-10 pr-0 pl-4">
+            <Checkbox
+              checked={allOnPage}
+              indeterminate={selectedOnPage > 0 && !allOnPage}
+              onCheckedChange={(checked) => onTogglePage(checked === true)}
+              aria-label="Alle Rechnungen dieser Seite auswählen"
+            />
+          </TableHead>
+          <TableHead className="w-8 px-1">
+            <span className="sr-only">Leistungen</span>
+          </TableHead>
+          <TableHead className="px-2" title="Rechnungsnummer">
+            Nr.
+          </TableHead>
+          <TableHead className="px-2">Patient</TableHead>
+          <TableHead className="px-2">Art</TableHead>
+          {showMonth && <TableHead className="px-2">Monat</TableHead>}
+          <TableHead className="px-2">Leistungszeitraum</TableHead>
+          <TableHead className="px-2 text-right" title="Rechnungsbetrag, wie auf dem PDF">
+            Betrag
+          </TableHead>
+          <TableHead className="px-2">Status</TableHead>
+          <TableHead className="px-2 text-right">Ausgestellt</TableHead>
+          <TableHead className="px-2 text-right">Versendet</TableHead>
+          <TableHead className="px-2 text-right">Bezahlt</TableHead>
+          <TableHead className="pr-4 pl-2 text-right">
+            <span className="sr-only">Aktionen</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <InvoiceRow
+            key={row.billing_detail_id}
+            row={row}
+            columns={columns}
+            showMonth={showMonth}
+            checked={selected.has(row.billing_detail_id)}
+            open={expanded.has(row.billing_detail_id)}
+            highlighted={highlightId === row.billing_detail_id}
+            onToggle={(checked) => onToggleRow(row, checked)}
+            onToggleOpen={(open) => onToggleExpanded(row.billing_detail_id, open)}
+            onMarkSent={() => onMarkSent(row)}
+            onSaved={onSaved}
+          />
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function InvoiceRow({
+  row,
+  columns,
+  showMonth,
+  checked,
+  open,
+  highlighted,
+  onToggle,
+  onToggleOpen,
+  onMarkSent,
+  onSaved,
+}: {
+  row: InvoiceListRow;
+  columns: number;
+  showMonth: boolean;
+  checked: boolean;
+  open: boolean;
+  highlighted: boolean;
+  onToggle: (checked: boolean) => void;
+  onToggleOpen: (open?: boolean) => void;
+  onMarkSent: () => void;
+  onSaved: () => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const panelId = `leistungen-${row.billing_detail_id}`;
+  const label = rowLabel(row);
+  const status = STATUS[row.status] ?? BILLING_STATUS[""];
+  const outdated = row.pdf_state === "outdated" && !row.locked;
+  const canMarkSent = sendBlocker(row) === null;
+
+  useEffect(() => {
+    if (!highlighted) return;
+    rowRef.current?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [highlighted, reduceMotion]);
+
+  const download = useMutation({
+    mutationFn: () => viewBillingPdfAPI(row.billing_detail_id, row.invoice_number),
+    onSuccess: () => toast.success(`${label} heruntergeladen.`),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht heruntergeladen werden."),
+  });
+
+  const view = useMutation({
+    mutationFn: (target: Window | null) => openBillingPdfAPI(row.billing_detail_id, target, row.invoice_number),
+    onSuccess: (how) => {
+      if (how === "downloaded") toast.success(`${label} heruntergeladen.`);
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht geöffnet werden."),
+  });
+
+  const pdfHint = row.pdf_available
+    ? null
+    : row.pdf_state === "outdated"
+      ? "Das PDF zeigt noch die alten Beträge. Erstellen Sie es unter „Leistungen bearbeiten“ neu."
+      : row.invoice_number
+        ? "Für diese Rechnung gibt es kein PDF."
+        : "Entwürfe haben noch kein PDF.";
+
+  const cellBg = highlighted ? "bg-primary-soft/60" : checked ? "bg-surface-selected" : undefined;
+
+  return (
+    <>
+      <TableRow
+        ref={rowRef}
+        data-state={checked ? "selected" : undefined}
+        aria-current={highlighted ? "true" : undefined}
+        className={cn("border-0 hover:bg-surface-hover [&>td]:border-b [&>td]:border-border-subtle", cellBg)}
+      >
+        <TableCell className="w-10 pr-0 pl-4">
+          <Checkbox checked={checked} onCheckedChange={(value) => onToggle(value === true)} aria-label={`${label} auswählen`} />
+        </TableCell>
+        <TableCell className="w-8 px-1">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-expanded={open}
+            aria-controls={panelId}
+            aria-label={`Leistungen von ${label} ${open ? "ausblenden" : "anzeigen"}`}
+            onClick={() => onToggleOpen()}
+          >
+            <ChevronDown
+              className={cn(
+                "size-4 text-text-secondary transition-transform duration-150 motion-reduce:transition-none",
+                open && "rotate-180"
+              )}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </Button>
+        </TableCell>
+        <TableCell className="px-2 font-medium text-text-primary tabular-nums">
+          {row.invoice_number ?? <span className="text-text-muted">–</span>}
+        </TableCell>
+        <TableCell className="max-w-56 truncate px-2 font-medium text-text-primary" title={row.patient_name ?? undefined}>
+          {row.patient_name ?? "–"}
+        </TableCell>
+        <TableCell className="px-2 text-text-secondary">{ART_LABELS[row.art] ?? row.art}</TableCell>
+        {showMonth && <TableCell className="px-2 tabular-nums">{formatBillingMonth(row.list_month)}</TableCell>}
+        <TableCell className="px-2 tabular-nums">{formatPeriod(row.period_start, row.period_end)}</TableCell>
+        <TableCell
+          className="px-2 text-right font-semibold text-text-primary tabular-nums"
+          title={row.service_packet_cents > 0 ? `inkl. ${formatCents(row.service_packet_cents)} Leistungspaket` : undefined}
+        >
+          {formatCents(row.amount_cents)}
+          {row.service_packet_cents > 0 && (
+            <span className="sr-only"> inkl. {formatCents(row.service_packet_cents)} Leistungspaket</span>
+          )}
+        </TableCell>
+        <TableCell className="px-2">
+          <div className="flex items-center gap-1.5">
+            <StatusBadge status={status} icon={row.status === "issue_failed"} />
+            {outdated && (
+              // V6: lines changed after the PDF was created.
+              <StatusBadge tone="warning" icon title="Das PDF zeigt noch die alten Beträge.">
+                PDF veraltet
+              </StatusBadge>
+            )}
+          </div>
+        </TableCell>
+        <TableCell className="px-2 text-right tabular-nums">{formatDate(row.issued_at)}</TableCell>
+        <TableCell className="px-2 text-right tabular-nums">{formatDate(row.sent_at)}</TableCell>
+        <TableCell className="px-2 text-right tabular-nums">{formatDate(row.paid_at)}</TableCell>
+        <TableCell className="pr-4 pl-2">
+          <div className="flex items-center justify-end gap-1">
+            <IconButton
+              label={pdfHint ?? "PDF herunterladen"}
+              variant="ghost"
+              size="icon-sm"
+              // Disabled buttons get no tooltip; keep it focusable and refuse the click instead.
+              aria-disabled={!row.pdf_available || download.isPending}
+              className={cn(!row.pdf_available && "cursor-not-allowed opacity-40 hover:bg-transparent")}
+              onClick={() => row.pdf_available && !download.isPending && download.mutate()}
+            >
+              {download.isPending ? (
+                <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
+                <Download strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </IconButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Weitere Aktionen für ${label}`} />}>
+                <MoreHorizontal strokeWidth={1.75} aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-52">
+                <DropdownMenuItem
+                  disabled={!row.pdf_available}
+                  onClick={() => {
+                    // Opened on the click itself, so the browser does not block it as a pop-up.
+                    const target = window.open("", "_blank");
+                    view.mutate(target);
+                  }}
+                >
+                  <Eye strokeWidth={1.75} aria-hidden="true" />
+                  PDF ansehen
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    onToggleOpen(true);
+                    window.setTimeout(() => {
+                      document.getElementById(panelId)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+                    }, reduceMotion ? 0 : 220);
+                  }}
+                >
+                  <PencilLine strokeWidth={1.75} aria-hidden="true" />
+                  {row.locked || row.art === "leistungspaket" ? "Leistungen ansehen" : "Leistungen bearbeiten"}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!canMarkSent} onClick={onMarkSent}>
+                  <Send strokeWidth={1.75} aria-hidden="true" />
+                  Als versendet markieren
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </TableCell>
+      </TableRow>
+
+      <TableRow className="border-0">
+        <TableCell colSpan={columns} className="h-auto p-0">
+          <AnimatePresence initial={false}>
+            {open && (
+              <motion.div
+                key="lines"
+                id={panelId}
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: reduceMotion ? 0 : 0.2, ease: [0.23, 1, 0.32, 1] }}
+                // Sized to the visible width, so its buttons stay in view if the table scrolls sideways.
+                className="sticky left-0 w-[100cqw] overflow-hidden border-b border-border-subtle"
+              >
+                <ExpandedRow
+                  billingDetail={{
+                    billing_detail_id: row.billing_detail_id,
+                    event_type: EVENT_TYPE_BY_ART[row.art] ?? "",
+                    billing_status: billingStatusOf(row.status),
+                    invoice_number: row.invoice_number,
+                    // Seeded from the lines request; the list does not carry it.
+                    sum_covered: 0,
+                    patient_pays: row.amount_cents / 100,
+                    service_packet_amount: row.service_packet_cents / 100,
+                    pdf_state: row.pdf_state,
+                    locked: row.locked,
+                  }}
+                  onSaved={onSaved}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </TableCell>
+      </TableRow>
+    </>
+  );
+}
