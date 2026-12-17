@@ -17,7 +17,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PatientCombobox } from "@/components/patient-combobox";
@@ -204,7 +204,7 @@ function AssignForm({
                       setPickedEvent({ patientId, careEventId: choice.careEventId });
                       setError(null);
                     }}
-                    className="mt-1 size-4 accent-[var(--color-primary)]"
+                    className="mt-1 size-4 accent-primary"
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex flex-wrap items-center gap-2 text-table font-medium text-text-primary tabular-nums">
@@ -229,7 +229,7 @@ function AssignForm({
         </Alert>
       )}
 
-      <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
+      <DialogFooter>
         <Button variant="outline" onClick={onClose} disabled={assign.isPending}>
           Abbrechen
         </Button>
@@ -237,7 +237,7 @@ function AssignForm({
           {assign.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           Zuordnen
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }

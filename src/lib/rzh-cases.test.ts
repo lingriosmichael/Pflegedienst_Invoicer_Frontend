@@ -79,7 +79,7 @@ test("private share: the question and the main button name patient, amount and m
   const card = caseCard(rzhCase())
   assert.equal(nbsp(card.title), "Zahlt Beispiel, Erika 31,50 € für August 2026 selbst?")
   assert.equal(card.primary.kind, "confirm")
-  assert.equal(nbsp(card.primary.label), "Ja, Beispiel, Erika zahlt 31,50 € für August 2026 selbst")
+  assert.equal(nbsp(card.primary.label), "Ja, zahlt selbst")
   assert.equal(card.primary.careEventId, "evt_1")
   assert.equal(card.primary.requiresMatch, false)
   assert.deepEqual(card.secondary.map((a) => a.label), ["Ohne Rechnung abschließen"])
@@ -137,7 +137,7 @@ test("Direktzahlung is billed to the patient: never closed without an invoice wh
   const open = direct(true)
   assert.equal(open.primary.kind, "confirm")
   assert.equal(open.primary.enabled, true)
-  assert.equal(nbsp(open.primary.label), "Ja, Beispiel, Erika zahlt 31,50 € für August 2026 selbst")
+  assert.equal(nbsp(open.primary.label), "Ja, zahlt selbst")
   assert.deepEqual(open.secondary.map((a) => a.label), ["Ohne Rechnung abschließen"])
   // Backend cannot confirm yet: no way to close it without an invoice, the case stays open.
   const waiting = direct(false)
@@ -268,7 +268,7 @@ test("name differs: the name in the file is a fact, any patient can be picked", 
       { patient_name_raw: "BEISPIEL-NEU, ERIKA", name_check: "differs" }
     )
   )
-  assert.equal(nbsp(card.primary.label), "Ja, das ist Beispiel, Erika: zahlt 31,50 € für August 2026 selbst")
+  assert.equal(nbsp(card.primary.label), "Ja, das ist Beispiel, Erika: zahlt selbst")
   assert.deepEqual(card.facts.at(-1), { label: "Name in der RZH-Datei", value: "Beispiel-Neu, Erika" })
   assert.deepEqual(card.secondary.map((a) => a.label), ["Anderen Patienten wählen", "Ohne Rechnung abschließen"])
   assert.deepEqual(card.secondary[0].patients, [])

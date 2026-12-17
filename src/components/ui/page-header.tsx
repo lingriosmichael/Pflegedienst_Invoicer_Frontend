@@ -35,9 +35,11 @@ function PageHeader({
         </Link>
       )}
       {/* Title and actions share a row; when both don't fit, the actions wrap below (right-aligned). */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+      {/* items-start + a fixed min height: the title sits at the same y on every page,
+          with or without header buttons (review G4). */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-x-6">
         <div className="flex max-w-full min-w-0 flex-col gap-1">
-          <h1 className="font-heading text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-text-primary sm:text-page">{title}</h1>
+          <h1 className="flex min-h-10 items-center font-heading text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-text-primary sm:text-page">{title}</h1>
           {description && <p className="max-w-prose text-body text-text-secondary">{description}</p>}
         </div>
         {actions && (

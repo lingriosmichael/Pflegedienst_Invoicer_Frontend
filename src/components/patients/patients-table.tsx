@@ -46,7 +46,7 @@ export function PacketCell({ patient }: { patient: Patient }) {
   return <span className="text-text-secondary">Nein</span>;
 }
 
-function formatAddress(patient: Patient): string {
+export function formatAddress(patient: Patient): string {
   const streetLine = [patient.street_name, patient.street_number].filter(Boolean).join(" ");
   const cityLine = [patient.postal_code, patient.city].filter(Boolean).join(" ");
   const combined = [streetLine, cityLine].filter(Boolean).join(", ");
@@ -61,7 +61,14 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
         header: "Name",
         cell: ({ row }) => (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-medium text-foreground">{row.original.name}</span>
+            {/* P1: the name opens "Patient ansehen". */}
+            <button
+              type="button"
+              onClick={() => onView(row.original)}
+              className="rounded-sm text-left font-medium text-text-primary underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              {row.original.name}
+            </button>
             {row.original.needs_review && <StatusBadge tone="warning">Angaben prüfen</StatusBadge>}
           </span>
         ),
@@ -84,16 +91,20 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
       {
         id: "address",
         header: "Adresse",
-        cell: ({ row }) => (
-          <span className="block max-w-[240px] text-wrap text-text-secondary">{formatAddress(row.original)}</span>
-        ),
+        cell: ({ row }) => {
+          // P2: one line; the full address in the tooltip.
+          const address = formatAddress(row.original);
+          return (
+            <span className="block max-w-64 truncate whitespace-nowrap text-text-secondary" title={address}>
+              {address}
+            </span>
+          );
+        },
       },
       {
         id: "actions",
-        header: () => <span className="block text-right">Aktionen</span>,
-        cell: ({ row }) => (
-          <PatientActions patient={row.original} onEdit={onEdit} onView={onView} onDelete={onDelete} />
-        ),
+        header: () => <span className="sr-only">Aktionen</span>,
+        cell: ({ row }) => <PatientActions patient={row.original} onEdit={onEdit} onDelete={onDelete} />,
       },
     ],
     [onEdit, onView, onDelete]
@@ -108,9 +119,9 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
   });
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="overflow-x-auto">
-        <Table>
+    <div className="flex flex-col">
+      {/* G3: flush to the card's edges; the card's own border closes it on every side. */}
+      <Table flush containerClassName="border-y-0">
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -133,7 +144,7 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
               table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="whitespace-normal align-middle">
+                    <TableCell key={cell.id} className="align-middle">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}
@@ -141,9 +152,12 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
               ))
             )}
           </TableBody>
-        </Table>
-      </div>
-      <PatientsPagination table={table} />
+      </Table>
+      {table.getPageCount() > 1 && (
+        <div className="border-t border-border-subtle py-3">
+          <PatientsPagination table={table} />
+        </div>
+      )}
     </div>
   );
 }

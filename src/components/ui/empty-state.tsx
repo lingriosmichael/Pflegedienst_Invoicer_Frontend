@@ -39,7 +39,7 @@ function EmptyState({
         </span>
       )}
       <div className="flex max-w-[48ch] flex-col gap-1">
-        <p className="text-title font-semibold text-text-primary">{title}</p>
+        <p className="text-section font-semibold text-text-primary">{title}</p>
         {description && <p className="text-body text-text-secondary">{description}</p>}
       </div>
       {action && <div className="mt-1 flex items-center justify-center">{action}</div>}

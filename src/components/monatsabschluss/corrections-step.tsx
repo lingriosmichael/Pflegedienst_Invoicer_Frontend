@@ -122,7 +122,7 @@ export function CorrectionsStep({
           <p className="text-body text-text-primary">
             {draftsHeadline(candidates.length, month, drafts.created)}
           </p>
-          <Table containerClassName="rounded-lg border border-border-default">
+          <Table flush rows="tall">
             <TableHeader>
               <TableRow>
                 <TableHead>Patient</TableHead>
@@ -205,9 +205,11 @@ function DraftRow({
         {packetOnly ? (
           <span className="sr-only">Keine Leistungen zu bearbeiten</span>
         ) : (
+          // M6: a quiet row action, so the amounts carry the weight.
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
+            className="text-primary"
             disabled={locked}
             onClick={() =>
               onEdit({
@@ -235,9 +237,9 @@ function DraftsSkeleton({ preparing }: { preparing: boolean }) {
   return (
     <div className="flex flex-col gap-3" role="status" aria-label={preparing ? "Rechnungsentwürfe werden angelegt" : "Rechnungsentwürfe werden geladen"}>
       <Skeleton className="h-5 w-72 max-w-full" />
-      <div className="overflow-hidden rounded-lg border border-border-default">
+      <div className="table-flush">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center gap-4 border-b border-border-subtle px-4 py-3 last:border-0">
+          <div key={i} className="flex h-14 items-center gap-4 border-b border-border-subtle pr-[max(1rem,var(--flush-right))] pl-[max(1rem,var(--flush-left))] last:border-0">
             <Skeleton className="h-4 w-40" />
             <Skeleton className="h-4 w-44" />
             <Skeleton className="ml-auto h-4 w-20" />

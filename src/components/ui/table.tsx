@@ -4,15 +4,36 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * One table frame for the app (components.md §4, review G3).
+ * - `flush`: the table runs to the edges of its panel or card (header
+ *   `bg-surface-subtle` `h-10`, a top border, no second bordered box). The
+ *   parent's padding comes from `--flush-x` or a Card's `--card-spacing`.
+ *   `flush="end"` also reaches the bottom edge of the panel.
+ * - `rows="tall"`: every body row is 56 px, for tables where some rows carry a
+ *   second line ("inkl. 40,00 € Leistungspaket"), so rows stay even.
+ */
 function Table({
   className,
   containerClassName,
+  flush = false,
+  rows = "default",
   ...props
-}: React.ComponentProps<"table"> & { containerClassName?: string }) {
+}: React.ComponentProps<"table"> & {
+  containerClassName?: string
+  flush?: boolean | "end"
+  rows?: "default" | "tall"
+}) {
   return (
     <div
       data-slot="table-container"
-      className={cn("relative w-full overflow-x-auto", containerClassName)}
+      data-rows={rows}
+      className={cn(
+        "group/table relative overflow-x-auto",
+        flush ? "table-flush" : "w-full",
+        flush === "end" && "table-flush-end",
+        containerClassName
+      )}
     >
       <table
         data-slot="table"
@@ -87,7 +108,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "h-12 px-4 py-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "h-12 px-4 py-2 align-middle whitespace-nowrap group-data-[rows=tall]/table:h-14 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

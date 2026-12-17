@@ -221,7 +221,7 @@ function PatientsPageContent() {
           }
         />
       ) : (
-        <Card>
+        <Card className="gap-0 py-0">
           <CardContent>
             <PatientsTable
               patients={filtered}
@@ -255,6 +255,10 @@ function PatientsPageContent() {
         patient={viewingPatient}
         open={!!viewingPatient}
         onOpenChange={(open) => !open && setViewingPatient(null)}
+        onEdit={(patient) => {
+          setViewingPatient(null);
+          openForm(patient);
+        }}
       />
 
       <AlertDialog
@@ -284,7 +288,7 @@ function PatientsPageContent() {
             <Button
               onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
               disabled={deleteMutation.isPending}
-              className="border-red bg-red text-white hover:bg-red/90"
+              className="border-red bg-red text-text-inverse hover:bg-red/90"
             >
               {deleteMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               Patient löschen

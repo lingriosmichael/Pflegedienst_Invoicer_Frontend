@@ -317,11 +317,14 @@ function DraftsSkeleton() {
   return (
     <div className="flex flex-col items-start gap-3" aria-busy="true">
       <span className="sr-only" role="status">Freigegebene Privatanteile werden geladen …</span>
-      <div className="flex w-full flex-col gap-2 rounded-lg border border-border-default p-3">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-4 w-48 self-end" />
+      <div className="table-flush">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex h-12 items-center gap-4 border-b border-border-subtle pr-[max(1rem,var(--flush-right))] pl-[max(1rem,var(--flush-left))] last:border-0">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="ml-auto h-4 w-20" />
+          </div>
+        ))}
       </div>
       <Skeleton className="h-9 w-56" />
     </div>
@@ -330,7 +333,7 @@ function DraftsSkeleton() {
 
 function DraftTable({ drafts, cents }: { drafts: EntlastungDraft[]; cents: number }) {
   return (
-    <Table containerClassName="w-full rounded-lg border border-border-default" aria-label="Freigegebene Privatanteile">
+    <Table flush aria-label="Freigegebene Privatanteile">
       <TableHeader>
         <TableRow>
           <TableHead>Patient</TableHead>
@@ -388,7 +391,7 @@ function ResultTable({
   onDownload: (row: EntlastungResultRow) => void;
 }) {
   return (
-    <Table containerClassName="rounded-lg border border-border-default" aria-label="Ausgestellte Rechnungen">
+    <Table flush aria-label="Ausgestellte Rechnungen">
       <TableHeader>
         <TableRow>
           <TableHead className="w-24">Nr.</TableHead>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
 
-import { billingMonthLabel, resolveClosingMonth } from "@/lib/billing-month";
+import { billingMonthLabel, closingMonthOptions, resolveClosingMonth } from "@/lib/billing-month";
 import { importResultLine } from "@/lib/import-step";
 import { isMonthDone, monthDoneLines } from "@/lib/month-issue";
 import {
@@ -21,8 +21,8 @@ import { useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { PageHeader } from "@/components/ui/page-header";
-import { ClosingMonthSelect } from "@/components/monatsabschluss/closing-month-select";
 import { CorrectionsStep } from "@/components/monatsabschluss/corrections-step";
 import { ImportStep } from "@/components/monatsabschluss/import-step";
 import { invoiceListHref, IssueStep } from "@/components/monatsabschluss/issue-step";
@@ -202,16 +202,22 @@ function MonthClosing() {
   return (
     <div className="flex flex-col gap-8" aria-busy={isFetching}>
       {/* Labels and steps only, no intro text (Michael, 17 Dec 2026; QA M2). */}
-      <PageHeader title="Monat abschließen" />
+      {/* G5: the same month switcher as on the Übersicht, at the header right (spec BR-1). */}
+      <PageHeader
+        title="Monat abschließen"
+        description={`Abrechnungsmonat ${monthLabel}`}
+        actions={
+          <MonthSwitcher
+            month={month}
+            options={closingMonthOptions()}
+            note={(m) => (data?.months_with_import && !data.months_with_import.includes(m) ? "noch keine Datei" : null)}
+            onChange={changeMonth}
+            disabled={busy}
+          />
+        }
+      />
 
       <UnavailableMonthNote requested={requestedMonth} shown={month} />
-
-      <ClosingMonthSelect
-        month={month}
-        monthsWithImport={data?.months_with_import}
-        onChange={changeMonth}
-        disabled={busy}
-      />
 
       {monthDone && doneLines && !showError && (
         <Alert variant="success">

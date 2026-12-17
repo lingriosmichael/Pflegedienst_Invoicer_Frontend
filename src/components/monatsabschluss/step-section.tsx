@@ -103,7 +103,8 @@ export function StepSection({
       <div
         id={bodyId}
         hidden={!isOpen}
-        className="flex flex-col gap-5 border-t border-border-subtle px-4 py-5 sm:px-6 sm:pl-18"
+        // --flush-*: tables in a step run to the card's edges (G3).
+        className="flex flex-col gap-5 border-t border-border-subtle px-4 py-5 [--flush-l:--spacing(4)] [--flush-r:--spacing(4)] sm:px-6 sm:pl-18 sm:[--flush-l:--spacing(18)] sm:[--flush-r:--spacing(6)]"
       >
         {children}
         {footer && <div className="flex flex-wrap items-center justify-end gap-3">{footer}</div>}

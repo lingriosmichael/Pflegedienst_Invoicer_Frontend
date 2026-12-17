@@ -70,21 +70,24 @@
   --color-red: var(--red);
   --color-red-soft: var(--red-soft);
 
+  /* Dialog and drawer backdrop: ink at 40 %, no blur (no glass, brand rule). */
+  --color-overlay: var(--overlay);
+
   /* Status text on white or on its own soft tint (brand-to-code §1.3). */
   --color-success-foreground: var(--success-foreground);
   --color-warning-foreground: var(--warning-foreground);
   --color-danger-foreground: var(--danger-foreground);
 
-  --shadow-xs: 0 1px 2px rgba(28, 33, 38, 0.04);
+  --shadow-xs: 0 1px 2px var(--shadow-tint-4);
   --shadow-sm:
-    0 1px 2px rgba(28, 33, 38, 0.04),
-    0 5px 16px rgba(28, 33, 38, 0.04);
+    0 1px 2px var(--shadow-tint-4),
+    0 5px 16px var(--shadow-tint-4);
   --shadow-md:
-    0 2px 4px rgba(28, 33, 38, 0.05),
-    0 8px 24px rgba(28, 33, 38, 0.08);
+    0 2px 4px var(--shadow-tint-5),
+    0 8px 24px var(--shadow-tint-8);
   --shadow-lg:
-    0 4px 8px rgba(28, 33, 38, 0.06),
-    0 16px 40px rgba(28, 33, 38, 0.12);
+    0 4px 8px var(--shadow-tint-6),
+    0 16px 40px var(--shadow-tint-12);
 
   /* Radius scale (brand-to-code §3): fixed values, no multipliers. */
   --radius-sm: 6px;
@@ -125,6 +128,12 @@
 
 :root {
   color-scheme: light;
+
+  /*
+   * Every colour of the staff app is defined in this block. Components use the
+   * Tailwind names from @theme above (bg-primary, text-text-secondary, …), never
+   * a hex value, so a new palette is a change to this block only.
+   */
 
   /* Main backgrounds — Cloud */
   --background: #f6f7f7;
@@ -212,6 +221,14 @@
   --text-muted: #8a9793;
   --text-disabled: #b3bdb9;
   --text-inverse: #ffffff;
+
+  /* Overlays and shadows (derived from the ink colour). */
+  --overlay: color-mix(in srgb, var(--text-primary) 40%, transparent);
+  --shadow-tint-4: rgba(28, 33, 38, 0.04);
+  --shadow-tint-5: rgba(28, 33, 38, 0.05);
+  --shadow-tint-6: rgba(28, 33, 38, 0.06);
+  --shadow-tint-8: rgba(28, 33, 38, 0.08);
+  --shadow-tint-12: rgba(28, 33, 38, 0.12);
 }
 
 @layer base {
@@ -234,6 +251,37 @@
 
 @utility bg-app-radial {
   background: var(--background);
+}
+
+/*
+ * One table frame (components.md §4, review G3): the table runs flush to the
+ * edges of the panel or card it sits in, without a second bordered box. The
+ * parent's horizontal padding comes from --flush-x (cards set --card-spacing),
+ * and the first and last cells keep that padding so text lines up with the
+ * rest of the panel.
+ */
+@utility table-flush {
+  --flush: var(--flush-x, var(--card-spacing, 0px));
+  --flush-left: var(--flush-l, var(--flush));
+  --flush-right: var(--flush-r, var(--flush));
+  margin-left: calc(var(--flush-left) * -1);
+  margin-right: calc(var(--flush-right) * -1);
+  width: calc(100% + var(--flush-left) + var(--flush-right));
+  max-width: none;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
+  & :is(th, td):first-child {
+    padding-left: max(1rem, var(--flush-left));
+  }
+  & :is(th, td):last-child {
+    padding-right: max(1rem, var(--flush-right));
+  }
+}
+
+/* A flush table that ends its panel: no bottom border (the panel has one). */
+@utility table-flush-end {
+  margin-bottom: calc(var(--flush-b, var(--flush-x, var(--card-spacing, 0px))) * -1);
+  border-bottom: 0;
 }
 
 @utility panel {

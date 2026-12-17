@@ -39,7 +39,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DecisionCardSkeleton } from "@/components/ui/decision-card";
 import { ImportFailureList } from "@/components/import-failure-list";
 import { PdfDropZone } from "@/components/pdf-uploader";
 import { SamePeriodConflicts } from "@/components/monatsabschluss/same-period-conflicts";
@@ -559,7 +559,7 @@ function FileFailures({
       {failures.isPending ? (
         <div className="flex flex-col gap-2" aria-hidden="true">
           {Array.from({ length: Math.min(file.failedOpen, 3) }).map((_, i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-lg" />
+            <DecisionCardSkeleton key={i} />
           ))}
         </div>
       ) : failures.isError ? (

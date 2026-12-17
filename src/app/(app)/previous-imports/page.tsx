@@ -77,7 +77,7 @@ export default function PreviousImportsPage() {
             }
           />
         ) : (
-          <Table>
+          <Table flush="end">
             <TableHeader>
               <TableRow>
                 <TableHead>Dateiname</TableHead>

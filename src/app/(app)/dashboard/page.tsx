@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck, CircleAlert } from "lucide-react";
 
 import { listInvoicesAPI, type DashboardSummary } from "@/lib/api";
-import { billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
+import { billingMonthLabel, billingMonthOptions, closingHref, resolveBillingMonth } from "@/lib/billing-month";
 import { invoiceApiParams, parseInvoiceFilters } from "@/lib/invoice-list";
 import { deriveMonthOverview, euroFromCents, openAbsetzungen } from "@/lib/month-steps";
 import { previewFor, useDashboardSummary } from "@/lib/use-dashboard-summary";
@@ -17,7 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { NumberPanel, type NumberPanelItem } from "@/components/ui/number-panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MonthSwitcher } from "@/components/dashboard/month-switcher";
+import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { TodoList, TodoListSkeleton } from "@/components/dashboard/todo-list";
 import { UnavailableMonthNote } from "@/components/unavailable-month-note";
 
@@ -204,13 +204,18 @@ function Dashboard() {
         description={standText ? `Stand ${standText}` : undefined}
         actions={
           <>
-            <MonthSwitcher month={month} monthsWithImport={data?.months_with_import ?? undefined} onChange={changeMonth} />
+            <MonthSwitcher
+              month={month}
+              options={billingMonthOptions()}
+              note={(m) => (data?.months_with_import?.includes(m) ? "importiert" : null)}
+              onChange={changeMonth}
+            />
             {/* One place to upload (Michael, 17 Dec 2026): files are added in step 1 of
                 "Monat abschließen", which this button opens at the next open step. */}
             {loading ? (
-              <Skeleton className="h-11 w-44 rounded-lg" />
+              <Skeleton className="h-10 w-44 rounded-lg" />
             ) : (
-              <Link href={next?.href ?? closingHref(month)} className={buttonVariants({ size: "lg" })}>
+              <Link href={next?.href ?? closingHref(month)} className={buttonVariants()}>
                 <CalendarCheck aria-hidden="true" strokeWidth={2} />
                 Monat abschließen
               </Link>
