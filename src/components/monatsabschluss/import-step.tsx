@@ -319,25 +319,27 @@ export function ImportStep({
               </li>
             )}
           </ul>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-subtle px-4 py-2">
-            {line && <span className="flex-1 text-label text-text-secondary tabular-nums">{line}</span>}
-            {!adding && (
-              <Button
-                variant="link"
-                size="sm"
-                className="ml-auto h-auto px-0"
-                disabled={busy}
-                onClick={() => {
-                  setAdding(true);
-                  setFileError(null);
-                  setNotice(null);
-                }}
-              >
-                <Plus aria-hidden="true" />
-                Weitere Datei hochladen
-              </Button>
-            )}
-          </div>
+          {(line || !adding) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-subtle px-4 py-2">
+              {line && <span className="flex-1 text-label text-text-secondary tabular-nums">{line}</span>}
+              {!adding && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="ml-auto h-auto px-0"
+                  disabled={busy}
+                  onClick={() => {
+                    setAdding(true);
+                    setFileError(null);
+                    setNotice(null);
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  Weitere Datei hochladen
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
