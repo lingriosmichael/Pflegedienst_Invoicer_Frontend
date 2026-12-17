@@ -9,8 +9,8 @@ import { Loader2, TriangleAlert } from "lucide-react";
 import type { Patient, PatientWrite } from "@/lib/api";
 import { billingMonthLabel, shiftBillingMonth } from "@/lib/billing-month";
 import {
-  birthdateFromInput,
   birthdateToInput,
+  birthdateToSave,
   defaultLastChargedMonth,
   defaultStartMonth,
   lastChargedMonthOptions,
@@ -18,6 +18,7 @@ import {
   reasonRequired,
   startOptionsFor,
   wasOn,
+  unreadableBirthdate,
   type PacketAction,
 } from "@/lib/service-packet";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -169,7 +170,13 @@ export function PatientFormDialog({
   );
   // A stored month outside the list (older than three years) stays selectable.
   const monthOptions = month && !options.includes(month) ? [...options, month] : options;
-  const items = Object.fromEntries(monthOptions.map((m) => [m, billingMonthLabel(m)]));
+  // Off, and the last charged month is the one before the start: nothing is charged at all (pr6 #4).
+  const noneMonth = !enabled && since ? shiftBillingMonth(since, -1) : null;
+  const items = Object.fromEntries(
+    monthOptions.map((m) => [m, m === noneMonth ? "gar nicht berechnen" : billingMonthLabel(m)])
+  );
+  const unreadable = unreadableBirthdate(patient);
+  const birthdateMissing = !!patient?.needs_review && birthdateToInput(patient?.birthdate) === "";
   const input = { enabled, month, reason };
   const needsReason = showMonth && reasonRequired(patient, input);
 
@@ -179,11 +186,10 @@ export function PatientFormDialog({
       setError("packet_reason", { message: "Bitte geben Sie einen Grund an." }, { shouldFocus: true });
       return;
     }
-    const original = patient?.birthdate ?? "";
     const body: PatientWrite = {
       name: values.name,
-      // Unchanged dates go back as stored; a changed one in the import's format.
-      birthdate: values.birthdate === birthdateToInput(original) ? original : birthdateFromInput(values.birthdate),
+      // Unchanged dates go back as stored, a changed one in the import's format; see birthdateToSave.
+      birthdate: birthdateToSave(values.birthdate, patient),
       insurance_number: values.insurance_number,
       care_level: values.care_level,
       street_name: values.street_name,
@@ -200,7 +206,7 @@ export function PatientFormDialog({
     onSubmit(body, action);
   };
 
-  const monthLabel = enabled ? "ab" : "bis einschließlich";
+  const monthLabel = enabled ? "ab" : month === noneMonth ? null : "bis einschließlich";
   let hint: string | null = null;
   if (enabled && undecided) {
     hint = "Für diesen Patienten ist noch kein Startmonat festgelegt. Ohne Startmonat können die Rechnungen nicht ausgestellt werden.";
@@ -208,6 +214,8 @@ export function PatientFormDialog({
     hint = `Berechnet ab ${billingMonthLabel(since)}. Der Startmonat lässt sich nur vorverlegen.`;
   } else if (enabled && !before) {
     hint = "Vorgeschlagen ist der Monat, der gerade abgerechnet wird.";
+  } else if (!enabled && before && month && month === noneMonth) {
+    hint = "Das Leistungspaket wird für diesen Patienten gar nicht berechnet.";
   } else if (!enabled && before && month) {
     hint = `Ab ${billingMonthLabel(shiftBillingMonth(month, 1))} wird kein Leistungspaket mehr berechnet.`;
   }
@@ -240,6 +248,13 @@ export function PatientFormDialog({
                       {...register(key)}
                     />
                     {errors[key] && <p className="text-label text-danger-foreground">{errors[key]?.message}</p>}
+                    {key === "birthdate" && birthdateMissing && !errors[key] && (
+                      // pr6 #6: the flag only clears once a real date is entered.
+                      <p className="text-label text-warning-foreground">
+                        {unreadable ? `Gespeichert ist „${unreadable}“, das ist kein gültiges Datum. ` : "Das Geburtsdatum fehlt. "}
+                        Bis Sie es eintragen, bleibt „Angaben prüfen“.
+                      </p>
+                    )}
                   </div>
                 )
               )}
@@ -270,9 +285,11 @@ export function PatientFormDialog({
                 </div>
                 {showMonth && (
                   <div className="flex items-center gap-2">
-                    <span id="patient-packet-month-label" className="text-body text-text-secondary">
-                      {monthLabel}
-                    </span>
+                    {monthLabel && (
+                      <span id="patient-packet-month-label" className="text-body text-text-secondary">
+                        {monthLabel}
+                      </span>
+                    )}
                     <Controller
                       control={control}
                       name="packet_month"

@@ -84,6 +84,8 @@ export function IssueStep({
   const [run, setRun] = useState<{ month: string; run: IssueRun } | null>(null);
   const [runBlock, setRunBlock] = useState<{ month: string; block: PacketBlock } | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
+  /** Rows a parallel run (another window) issued first: the backend skipped them (review PR 9, nit 3). */
+  const [skipped, setSkipped] = useState<{ month: string; count: number } | null>(null);
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
   const [retryFailedIds, setRetryFailedIds] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -114,6 +116,7 @@ export function IssueStep({
     setConfirmOpen(false);
     setRunError(null);
     setRunBlock(null);
+    setSkipped(null);
     // Busy until the lists are refreshed: no second confirm against the old drafts (Nit 2).
     await runThenRefresh(
       setBusy,
@@ -125,6 +128,7 @@ export function IssueStep({
           const latest: IssueRun = { rows: resultRows(result), issued, failed };
           setRun((current) => ({ month, run: nextRun(current?.month === month ? current.run : null, latest) }));
           if (issued > 0 || failed > 0) setRetryFailedIds(new Set());
+          if ((result.skipped ?? 0) > 0) setSkipped({ month, count: result.skipped ?? 0 });
           if (failed === 0) toast.success(issueMessage(issued, 0));
         } catch (error) {
           const packet = packetBlockFromError(error);
@@ -148,8 +152,11 @@ export function IssueStep({
       const result = await regenerateBillingPdfAPI(id);
       ok = true;
       invoiceNumber = result.invoice_number ?? invoiceNumber;
-    } catch {
+    } catch (error) {
       ok = false;
+      // The Leistungspaket check also runs on a retry: name the patients, as for the run (review PR 9, nit 7).
+      const packet = packetBlockFromError(error);
+      if (packet) setRunBlock({ month, block: packet });
     }
     // Functional update: "Alle … erneut ausstellen" runs several retries in a row.
     setRun((current) => {
@@ -220,6 +227,17 @@ export function IssueStep({
         <Alert variant="destructive" role="alert">
           <CircleAlert aria-hidden="true" />
           <AlertDescription>{runError}</AlertDescription>
+        </Alert>
+      )}
+
+      {skipped?.month === month && (
+        <Alert role="status">
+          <Info aria-hidden="true" />
+          <AlertDescription>
+            {skipped.count === 1
+              ? "1 Rechnung war schon ausgestellt, zum Beispiel in einem anderen Fenster. Sie wurde nicht noch einmal ausgestellt."
+              : `${plural(skipped.count, "Rechnung", "Rechnungen")} waren schon ausgestellt, zum Beispiel in einem anderen Fenster. Sie wurden nicht noch einmal ausgestellt.`}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -295,7 +313,7 @@ export function IssueStep({
             <p className="text-label text-text-secondary">Erst wenn die Angaben zum Leistungspaket vollständig sind, können Sie ausstellen.</p>
           )}
         </div>
-      ) : done ? (
+      ) : done && !monthDone ? (
         <div className="flex flex-col items-start gap-3">
           <p className="flex items-center gap-2 text-body text-text-primary">
             <CircleCheck className="size-4 text-green" strokeWidth={1.75} aria-hidden="true" />
@@ -307,7 +325,7 @@ export function IssueStep({
             </Link>
           )}
         </div>
-      ) : rows.length === 0 ? (
+      ) : done ? null : rows.length === 0 ? (
         <p className="text-body text-text-secondary">Für {monthLabel} gibt es keine Rechnungsentwürfe zum Ausstellen.</p>
       ) : null}
 

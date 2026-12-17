@@ -2,6 +2,7 @@ import { API_BASE_URL } from "./config";
 import { getToken, clearToken } from "./auth";
 import { errorText } from "./error-text.ts";
 import { fileNameFromContentDisposition, invoiceFileName } from "./invoice-file-name.ts";
+import { readInvoiceFilesFailure, readInvoiceFilesResponse, type InvoiceFilesProgress } from "./invoice-files-download.ts";
 
 /**
  * fetch() wrapper that attaches the session token to every backend request.
@@ -845,22 +846,8 @@ export class InvoiceFilesError extends ApiError {
 }
 
 async function invoiceFilesFailure(response: Response, fallback: string): Promise<InvoiceFilesError> {
-  // 413/422 carry a German string; 409 an object with `message` and `skipped`. FastAPI's own
-  // validation body (a list) and anything else fall back to the generic text.
-  let message = fallback;
-  let skipped: InvoiceFileSkip[] = [];
-  try {
-    const detail = (await response.json())?.detail;
-    if (typeof detail === "string") {
-      message = detail;
-    } else if (detail && typeof detail === "object" && typeof detail.message === "string") {
-      message = detail.message;
-      if (Array.isArray(detail.skipped)) skipped = detail.skipped;
-    }
-  } catch {
-    // Not JSON: keep the fallback.
-  }
-  return new InvoiceFilesError(message, response.status, skipped);
+  const { message, skipped } = await readInvoiceFilesFailure(response, fallback);
+  return new InvoiceFilesError(message, response.status, skipped as InvoiceFileSkip[]);
 }
 
 function invoiceFilesRequest(path: string, source: InvoiceFilesSource, signal?: AbortSignal): Promise<Response> {
@@ -879,28 +866,13 @@ export async function checkInvoiceFilesAPI(source: InvoiceFilesSource, signal?: 
   return response.json();
 }
 
-export type InvoiceFilesProgress = { phase: "building" } | { phase: "loading"; percent: number | null };
+export type { InvoiceFilesProgress };
 
 export interface InvoiceFilesDownload {
   fileName: string;
   /** From `X-Invoice-Files-Included` / `-Skipped`; null when the header is missing. */
   included: number | null;
   skipped: number | null;
-}
-
-const SAFE_FILE_NAME: Record<InvoiceFileKind, RegExp> = {
-  zip: /^[A-Za-z0-9._-]+\.zip$/,
-  pdf: /^[A-Za-z0-9._-]+\.pdf$/,
-};
-const FALLBACK_FILE_NAME: Record<InvoiceFileKind, string> = {
-  zip: "Rechnungen.zip",
-  pdf: "Sammeldruck_Rechnungen.pdf",
-};
-
-function headerCount(response: Response, name: string): number | null {
-  const value = response.headers.get(name);
-  const n = value === null ? NaN : Number(value);
-  return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
 /**
@@ -920,35 +892,9 @@ export async function downloadInvoiceFilesAPI(
       kind === "zip" ? "Die ZIP-Datei konnte nicht erstellt werden." : "Das Sammel-PDF konnte nicht erstellt werden."
     );
   }
-  const size = headerCount(response, "Content-Length");
-  const chunks: BlobPart[] = [];
-  if (response.body) {
-    const reader = response.body.getReader();
-    let received = 0;
-    let lastPercent = -1;
-    onProgress?.({ phase: "loading", percent: size ? 0 : null });
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      received += value.byteLength;
-      const percent = size ? Math.min(100, Math.floor((received / size) * 100)) : null;
-      if (percent !== null && percent !== lastPercent) {
-        lastPercent = percent;
-        onProgress?.({ phase: "loading", percent });
-      }
-    }
-  } else {
-    chunks.push(await response.blob());
-  }
-  const fromServer = fileNameFromContentDisposition(response.headers.get("Content-Disposition"));
-  const fileName = fromServer && SAFE_FILE_NAME[kind].test(fromServer) ? fromServer : FALLBACK_FILE_NAME[kind];
-  saveBlob(new Blob(chunks, { type: kind === "zip" ? "application/zip" : "application/pdf" }), fileName);
-  return {
-    fileName,
-    included: headerCount(response, "X-Invoice-Files-Included"),
-    skipped: headerCount(response, "X-Invoice-Files-Skipped"),
-  };
+  const file = await readInvoiceFilesResponse(kind, response, onProgress);
+  saveBlob(file.blob, file.fileName);
+  return { fileName: file.fileName, included: file.included, skipped: file.skipped };
 }
 
 // ==============================

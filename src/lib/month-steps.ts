@@ -132,8 +132,8 @@ function links(summary: DashboardSummary) {
     lateBlocks: corrections,
     issue: closingHref(summary.month, "ausstellen"),
     billing: `/rechnungen?monat=${m}`,
-    // Michael, 17 Dec 2026: "noch nicht versendet" opens the issued invoices of this month only, although
-    // the count covers all months (the row says "alle Monate").
+    // Michael, 17 Dec 2026: "noch nicht versendet" is about this month only; the row counts what this
+    // link lists (see MonthOverviewOptions).
     billingUnsent: `/rechnungen?monat=${m}&status=ausgestellt`,
   }
 }
@@ -393,7 +393,16 @@ function issueStep(
 
 // ---------- overview ----------
 
-export function deriveMonthOverview(summary: DashboardSummary): MonthOverview {
+export interface MonthOverviewOptions {
+  /**
+   * Issued, unsent invoices of this month: `totals.count` of `GET /invoices` for the month with the
+   * "Ausgestellt" chip, the list the row opens. The summary's `receivables.issued_not_sent` covers
+   * all months, so it is not used here. `null`/missing while unknown: no row.
+   */
+  issuedNotSentThisMonth?: number | null
+}
+
+export function deriveMonthOverview(summary: DashboardSummary, options: MonthOverviewOptions = {}): MonthOverview {
   const href = links(summary)
   const s1 = importStep(summary, href)
   const importStarted = !!summary.import?.last_import_at
@@ -414,7 +423,7 @@ export function deriveMonthOverview(summary: DashboardSummary): MonthOverview {
     : null
   const allDone = steps.every((step) => step.state === "done")
 
-  return { steps, next, allDone, rows: buildRows(summary, steps, allDone) }
+  return { steps, next, allDone, rows: buildRows(summary, steps, allDone, options.issuedNotSentThisMonth ?? 0) }
 }
 
 function stepTone(step: MonthStep): RowTone {
@@ -440,7 +449,7 @@ function stepRow(step: MonthStep): TodoRow {
  * "Zu erledigen": open steps in billing order (the next step first), then
  * items across months, then the steps that are done (grey).
  */
-function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boolean): TodoRow[] {
+function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boolean, notSent: number): TodoRow[] {
   const rows: TodoRow[] = []
   const href = links(summary)
 
@@ -495,18 +504,21 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
       tone: "warning",
       title: `${count(outdated, "PDF zeigt", "PDFs zeigen")} noch alte Beträge`,
       details: [{ text: "Unter „Rechnungen“ neu erstellen; die Rechnungsnummern bleiben" }],
-      href: href.billing,
+      // Outdated PDFs are issued, unsent invoices: only those rows (fe10 N8).
+      href: `${href.billing}&status=ausgestellt`,
       linkLabel: "Öffnen",
     })
   }
 
-  const notSent = summary.receivables?.issued_not_sent ?? 0
   if (notSent > 0) {
     rows.push({
       key: "issued-not-sent",
       tone: "neutral",
       title: `${count(notSent, "Rechnung", "Rechnungen")} ausgestellt, noch nicht versendet`,
-      details: [{ text: "alle Monate" }, { text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" }],
+      details: [
+        { text: `für ${billingMonthLabel(summary.month)}` },
+        { text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" },
+      ],
       href: href.billingUnsent,
       linkLabel: "Öffnen",
     })
@@ -514,4 +526,47 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
 
   rows.push(...steps.filter((step) => step.state === "done").map(stepRow))
   return rows
+}
+
+// ---------- "Monat abschließen": which step can be opened (spec BR-3) ----------
+
+/**
+ * Hard dependencies only (spec BR-3): step 2 and 3 need the import, step 4
+ * needs drafts. Step 2 itself is soft: it never blocks step 3 or 4. Returns
+ * what the step waits for ("Nach dem Import"), or null when it can be opened.
+ */
+export function blockedBy(key: StepKey, summary: DashboardSummary): string | null {
+  const imp = summary.import
+  const importStarted = !!imp?.last_import_at
+  const sgbxiImported = !!imp?.modes.sgbxi?.imported
+  const drafts = summary.corrections?.drafts ?? 0
+  const issued = summary.invoices?.issued ?? 0
+  const failed = summary.invoices?.issue_failed ?? 0
+  if (key === "rzh") return importStarted ? null : "Nach dem Import"
+  if (key === "corrections") {
+    if (drafts + issued > 0) return null
+    if (!importStarted) return "Nach dem Import"
+    return sgbxiImported ? null : "Nach Schritt 1"
+  }
+  if (key === "issue") {
+    if (drafts + issued + failed > 0) return null
+    return importStarted ? "Nach Schritt 3" : "Nach dem Import"
+  }
+  return null
+}
+
+/**
+ * "Weiter" under step 1 only once SGB XI and Entlastungsleistung have run:
+ * right after the upload, "Alle importieren" is the one next action, and the
+ * RZH check needs the Entlastung run to have matched Absetzungen (spec §6 Q3).
+ */
+export function canLeaveStep(key: StepKey, summary: DashboardSummary): boolean {
+  if (key !== "import") return true
+  return REQUIRED_MODES.every((mode) => !!summary.import?.modes[mode]?.imported)
+}
+
+/** First step that is not done and can be worked on; step 1 when nothing is open. */
+export function firstOpenStep(steps: Pick<MonthStep, "key" | "state">[], summary: DashboardSummary): StepKey {
+  const step = steps.find((s) => s.state !== "done" && s.state !== "unavailable" && !blockedBy(s.key, summary))
+  return step?.key ?? "import"
 }

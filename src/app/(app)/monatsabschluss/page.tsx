@@ -5,11 +5,18 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
 
-import type { DashboardSummary } from "@/lib/api";
 import { billingMonthLabel, resolveClosingMonth } from "@/lib/billing-month";
 import { importResultLine } from "@/lib/import-step";
 import { isMonthDone, monthDoneLines } from "@/lib/month-issue";
-import { deriveMonthOverview, REQUIRED_MODES, STEP_ANCHORS, type MonthStep, type StepKey } from "@/lib/month-steps";
+import {
+  blockedBy,
+  canLeaveStep,
+  deriveMonthOverview,
+  firstOpenStep,
+  STEP_ANCHORS,
+  type MonthStep,
+  type StepKey,
+} from "@/lib/month-steps";
 import { useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -52,46 +59,6 @@ function oneLine(step: MonthStep): string {
   return [step.title, ...step.details.map((part) => part.text)].join(" · ");
 }
 
-/**
- * Hard dependencies only (spec BR-3): step 2 and 3 need the import, step 4
- * needs drafts. Step 2 itself is soft: it never blocks step 3 or 4.
- */
-function blockedBy(key: StepKey, summary: DashboardSummary): string | null {
-  const imp = summary.import;
-  const importStarted = !!imp?.last_import_at;
-  const sgbxiImported = !!imp?.modes.sgbxi?.imported;
-  const drafts = summary.corrections?.drafts ?? 0;
-  const issued = summary.invoices?.issued ?? 0;
-  const failed = summary.invoices?.issue_failed ?? 0;
-  if (key === "rzh") return importStarted ? null : "Nach dem Import";
-  if (key === "corrections") {
-    if (drafts + issued > 0) return null;
-    if (!importStarted) return "Nach dem Import";
-    return sgbxiImported ? null : "Nach Schritt 1";
-  }
-  if (key === "issue") {
-    if (drafts + issued + failed > 0) return null;
-    return importStarted ? "Nach Schritt 3" : "Nach dem Import";
-  }
-  return null;
-}
-
-/**
- * "Weiter" under step 1 only once SGB XI and Entlastungsleistung have run:
- * right after the upload, "Alle importieren" is the one next action, and the
- * RZH check needs the Entlastung run to have matched Absetzungen (spec §6 Q3).
- */
-function canLeaveStep(key: StepKey, summary: DashboardSummary): boolean {
-  if (key !== "import") return true;
-  return REQUIRED_MODES.every((mode) => !!summary.import?.modes[mode]?.imported);
-}
-
-/** First step that is not done and can be worked on; step 1 when nothing is open. */
-function firstOpenStep(steps: MonthStep[], summary: DashboardSummary): StepKey {
-  const step = steps.find((s) => s.state !== "done" && s.state !== "unavailable" && !blockedBy(s.key, summary));
-  return step?.key ?? "import";
-}
-
 function readHashStep(): StepKey | null {
   return ANCHOR_TO_STEP[window.location.hash.slice(1)] ?? null;
 }
@@ -121,7 +88,11 @@ function MonthClosing() {
 
   // Open steps: derived from the data until staff open or close one (BR-3).
   // #import, #rzh, #korrigieren, #ausstellen (links from the Übersicht).
-  const hashStep = useSyncExternalStore(subscribeHash, readHashStep, () => null);
+  const landingHash = useSyncExternalStore(subscribeHash, readHashStep, () => null);
+  // The anchor only chooses the step of the month the link was for. router.replace drops "#…"
+  // without a hashchange, so after a month change the stale anchor is ignored (review PR 8, N5).
+  const [anchorMonth, setAnchorMonth] = useState<string | null>(month);
+  const hashStep = anchorMonth === month ? landingHash : null;
   const [openState, setOpenState] = useState<{ month: string; open: StepKey[] } | null>(null);
   const [focusTarget, setFocusTarget] = useState<StepKey | null>(null);
   const [importBusy, setImportBusy] = useState(false);
@@ -155,6 +126,7 @@ function MonthClosing() {
     const open = () => {
       const step = readHashStep();
       if (!step) return;
+      setAnchorMonth(month);
       setOpenState((previous) => ({ month, open: Array.from(new Set([...(previous?.month === month ? previous.open : []), step])) }));
       setFocusTarget(step);
     };
@@ -197,6 +169,7 @@ function MonthClosing() {
     const params = new URLSearchParams(searchParams.toString());
     params.set("monat", next);
     setOpenState(null);
+    setAnchorMonth(null);
     scrolledToHash.current = true;
     // replace: Back leaves the page instead of stepping through months (BR-1).
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
@@ -223,6 +196,8 @@ function MonthClosing() {
   const onImportActionDone = async () => {
     const before = stateBeforeAction.current;
     stateBeforeAction.current = null;
+    // New entries become drafts without a reload when step 3 or 4 was already open (review PR 9, nit 8).
+    drafts.refreshAfterImport();
     await onActionDone("import", before);
   };
 

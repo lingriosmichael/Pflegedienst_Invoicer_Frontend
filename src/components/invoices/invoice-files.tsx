@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, FileArchive, Info, Loader2, Printer, TriangleAlert, X } from "lucide-react";
 
@@ -67,9 +67,41 @@ const ICONS = { zip: FileArchive, pdf: Printer } as const;
 export function useInvoiceFiles() {
   const [request, setRequest] = useState<FilesRequest | null>(null);
   const [jobs, setJobs] = useState<Partial<Record<InvoiceFileKind, FilesJob>>>({});
-  const [outcome, setOutcome] = useState<FilesOutcome | null>(null);
+  // One result per kind, so a Sammeldruck result never hides a ZIP failure (fe11 N6).
+  const [outcomes, setOutcomes] = useState<Partial<Record<InvoiceFileKind, FilesOutcome>>>({});
   const [announcement, setAnnouncement] = useState("");
   const running = useRef<Partial<Record<InvoiceFileKind, boolean>>>({});
+  // The job keeps running when staff leave the page; then its warning or failure becomes a toast (fe11 N5).
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const setOutcome = useCallback((kind: InvoiceFileKind, outcome: FilesOutcome | null) => {
+    setOutcomes((current) => {
+      const next = { ...current };
+      if (outcome) next[kind] = outcome;
+      else delete next[kind];
+      return next;
+    });
+  }, []);
+
+  const report = useCallback(
+    (outcome: FilesOutcome) => {
+      if (mounted.current) {
+        setOutcome(outcome.kind, outcome);
+        return;
+      }
+      const numbers = outcome.missing.flatMap((skip) => (skip.invoice_number === null ? [] : [skip.invoice_number]));
+      const description = numbers.length > 0 ? `Fehlt: ${numbers.join(", ")}` : outcome.description;
+      if (outcome.tone === "error") toast.error(outcome.title, { description });
+      else toast.warning(outcome.title, { description });
+    },
+    [setOutcome]
+  );
 
   const open = useCallback((next: FilesRequest) => {
     if (running.current[next.kind]) return;
@@ -80,15 +112,16 @@ export function useInvoiceFiles() {
     const { kind, source } = job;
     if (running.current[kind]) return;
     running.current[kind] = true;
-    setOutcome((current) => (current?.kind === kind ? null : current));
+    setOutcome(kind, null);
     setAnnouncement(FILE_KIND_WORDS[kind].building);
     const setProgress = (progress: InvoiceFilesProgress) =>
       setJobs((current) => ({ ...current, [kind]: { progress } }));
     try {
       const result = await downloadInvoiceFilesAPI(kind, source, setProgress);
-      const received = result.included ?? check.included_count;
+      // No count header (a proxy may strip it): say it was saved, but claim no number (fe11 N8).
+      const received = result.included;
       let missing: ReturnType<typeof missingAfterDownload> = { named: [], unexplained: 0 };
-      if (received < check.included_count) {
+      if (received !== null && received < check.included_count) {
         // Fewer than promised (a file went missing meanwhile): a second check names them.
         const recheck = await checkInvoiceFilesAPI(source).catch(() => null);
         missing = missingAfterDownload(check.included, received, recheck);
@@ -99,7 +132,7 @@ export function useInvoiceFiles() {
       if (missingCount === 0) {
         toast.success(message, { description: result.fileName });
       } else {
-        setOutcome({
+        report({
           kind,
           tone: "warning",
           title: message,
@@ -112,7 +145,7 @@ export function useInvoiceFiles() {
       // Only the backend's German 409/413/422 text is shown; a dropped connection gets German text.
       const failure = downloadFailure(kind, error);
       setAnnouncement(failure.title);
-      setOutcome({
+      report({
         kind,
         tone: "error",
         title: failure.title,
@@ -129,12 +162,12 @@ export function useInvoiceFiles() {
         return next;
       });
     }
-  }, []);
+  }, [report, setOutcome]);
 
   return {
     request,
     jobs,
-    outcome,
+    outcomes,
     announcement,
     open,
     close: () => setRequest(null),
@@ -142,9 +175,9 @@ export function useInvoiceFiles() {
       setRequest(null);
       void run(job, check);
     },
-    dismissOutcome: () => setOutcome(null),
+    dismissOutcome: (kind: InvoiceFileKind) => setOutcome(kind, null),
     retry: (job: FilesRequest) => {
-      setOutcome(null);
+      setOutcome(job.kind, null);
       open(job);
     },
   };

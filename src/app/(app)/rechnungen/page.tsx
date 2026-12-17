@@ -27,6 +27,7 @@ import {
   parseInvoiceFilters,
   plural,
   skipReasonLabel,
+  skipRowLabel,
   summaryLine,
   type InvoiceFilters,
 } from "@/lib/invoice-list";
@@ -245,7 +246,7 @@ function InvoiceList() {
             <ul className="mt-1 flex flex-col gap-0.5">
               {result.skipped.map((skip) => (
                 <li key={skip.billing_detail_id} className="tabular-nums">
-                  {skip.invoice_number ? `Rechnung ${skip.invoice_number}` : "Entwurf"}: {skipReasonLabel(skip.reason)}
+                  {skipRowLabel(skip)}: {skipReasonLabel(skip.reason)}
                 </li>
               ))}
             </ul>
@@ -278,9 +279,12 @@ function InvoiceList() {
         </Alert>
       )}
 
-      {files.outcome && (
-        <FilesOutcomeAlert outcome={files.outcome} onDismiss={files.dismissOutcome} onRetry={files.retry} />
-      )}
+      {(["zip", "pdf"] as const).map((kind) => {
+        const outcome = files.outcomes[kind];
+        return outcome ? (
+          <FilesOutcomeAlert key={kind} outcome={outcome} onDismiss={() => files.dismissOutcome(kind)} onRetry={files.retry} />
+        ) : null;
+      })}
 
       {showError ? (
         <Alert variant="destructive" role="alert">
@@ -361,6 +365,11 @@ function InvoiceList() {
                 variant="inline"
                 icon={SearchX}
                 title="Keine Rechnungen mit diesem Filter."
+                description={
+                  filters.onlyInvoices
+                    ? "„Nur Rechnungen“ blendet Einträge aus, die keine Rechnung brauchen (zum Beispiel „Von der Kasse gedeckt“)."
+                    : undefined
+                }
                 action={
                   <Button variant="outline" onClick={resetFilters}>
                     Filter zurücksetzen

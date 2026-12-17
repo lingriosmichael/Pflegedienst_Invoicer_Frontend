@@ -6,8 +6,8 @@ import { buttonVariants } from "@/components/ui/button";
 export const metadata: Metadata = { title: "Seite nicht gefunden" };
 
 /**
- * Fallback for addresses outside the app frame. Inside the app, unknown
- * addresses show `(app)/not-found.tsx` with the sidebar (audit X1).
+ * Framework fallback (`/_not-found`). Unknown addresses go to the catch-all
+ * `[...missing]`, which shows the German 404 in the app frame (audit X1).
  */
 export default function NotFound() {
   return (

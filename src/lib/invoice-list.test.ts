@@ -17,6 +17,7 @@ import {
   parseInvoiceFilters,
   reasonSummary,
   rowPdfAction,
+  skipRowLabel,
   sendBlocker,
   summaryLine,
 } from "./invoice-list.ts"
@@ -184,20 +185,34 @@ test("an outdated, unlocked PDF offers 'PDF neu erstellen' on the row (B2)", () 
   assert.equal(rowPdfAction(row({ status: "sent", pdf_state: "outdated", locked: true })), null)
 })
 
+test("only issued invoices get a new PDF; failed ones are issued again with their number (money-trust N1, fe10 N7)", () => {
+  // A numbered row that became covered: the backend refuses the PDF, so no button leads there.
+  assert.equal(rowPdfAction(row({ status: "covered_insurance", pdf_state: "outdated" })), null)
+  assert.equal(rowPdfAction(row({ status: "issue_failed", pdf_state: "none" })), "retry_issue")
+  assert.equal(rowPdfAction(row({ status: "issue_failed", pdf_state: "none", locked: true })), null)
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "outdated", locked: false, billing_status: "covered_insurance" }), null)
+})
+
 test("a draft is never issued from the list; it links to step 4 instead (B3)", () => {
   assert.equal(rowPdfAction(row({ status: "draft", invoice_number: null, pdf_state: "none" })), "issue_in_closing")
   // Rows without a number that are no invoice ("Nur Rechnungen" off) get nothing.
   assert.equal(rowPdfAction(row({ status: "covered_insurance", invoice_number: null, pdf_state: "none" })), null)
   // The lines panel has no "PDF erstellen" without a number: that click would allocate one.
-  assert.equal(panelPdfAction({ invoice_number: null, pdf_state: "none", locked: false }), null)
-  assert.equal(panelPdfAction({ invoice_number: undefined, pdf_state: "none", locked: false }), null)
+  assert.equal(panelPdfAction({ invoice_number: null, pdf_state: "none", locked: false, billing_status: "invoice_needed" }), null)
+  assert.equal(panelPdfAction({ invoice_number: undefined, pdf_state: "none", locked: false, billing_status: "invoice_needed" }), null)
 })
 
 test("with a number the panel creates or recreates the PDF; the number stays", () => {
   // "Ausstellung fehlgeschlagen": the number exists, the PDF does not.
-  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "none", locked: false }), "create")
-  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "missing", locked: false }), "create")
-  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "current", locked: false }), "recreate")
-  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "outdated", locked: false }), "recreate")
-  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "current", locked: true }), null)
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "none", locked: false, billing_status: "invoice_needed" }), "create")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "missing", locked: false, billing_status: "invoice_needed" }), "create")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "current", locked: false, billing_status: "invoice_needed" }), "recreate")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "outdated", locked: false, billing_status: "invoice_needed" }), "recreate")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "current", locked: true, billing_status: "invoice_needed" }), null)
+})
+
+test("a left-out row without a number is a draft only when that is the reason (fe10 N11)", () => {
+  assert.equal(skipRowLabel({ invoice_number: 900033, reason: "already_sent" }), "Rechnung 900033")
+  assert.equal(skipRowLabel({ invoice_number: null, reason: "draft" }), "Entwurf")
+  assert.equal(skipRowLabel({ invoice_number: null, reason: "not_found" }), "Eintrag")
 })

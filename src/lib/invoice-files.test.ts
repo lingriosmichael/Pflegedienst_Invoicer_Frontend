@@ -83,6 +83,8 @@ test("progress in the button", () => {
 test("result message", () => {
   assert.equal(downloadMessage("zip", 52, 0), "ZIP heruntergeladen: 52 Rechnungen.")
   assert.equal(downloadMessage("pdf", 1, 1), "Sammel-PDF heruntergeladen: 1 Rechnung, 1 fehlt.")
+  // No count header: no number, no promise (fe11 N8).
+  assert.equal(downloadMessage("zip", null, 0), "ZIP heruntergeladen.")
   assert.equal(downloadMessage("zip", 50, 2), "ZIP heruntergeladen: 50 Rechnungen, 2 fehlen.")
 })
 
@@ -175,4 +177,12 @@ test("check failure 413/422: only the backend text, no retry", () => {
 
 test("an empty backend text falls back to the German default", () => {
   assert.equal(checkFailure(filesError("  ", 422)).title, "Die Rechnungen konnten nicht geprüft werden.")
+})
+
+test("busy (429, two builds running): the backend's German text and a retry", () => {
+  const busy = filesError("Es wird gerade schon eine Datei erstellt. Bitte versuchen Sie es gleich noch einmal.", 429)
+  const view = downloadFailure("zip", busy)
+  assert.equal(view.title, "Es wird gerade schon eine Datei erstellt. Bitte versuchen Sie es gleich noch einmal.")
+  assert.equal(view.retry, true)
+  assert.equal(view.description, "Es wurde keine Datei gespeichert.")
 })

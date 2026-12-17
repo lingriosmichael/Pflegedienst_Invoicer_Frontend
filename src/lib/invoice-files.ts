@@ -156,7 +156,9 @@ export function missingAfterDownload(
 }
 
 /** Result line: "ZIP heruntergeladen: 52 Rechnungen." / "… 50 Rechnungen, 2 fehlen." */
-export function downloadMessage(kind: InvoiceFileKind, included: number, missing: number): string {
+export function downloadMessage(kind: InvoiceFileKind, included: number | null, missing: number): string {
+  // Without the count header the number is unknown: no promise of a full file (fe11 N8).
+  if (included === null) return `${FILE_KIND_WORDS[kind].done}.`
   const done = `${FILE_KIND_WORDS[kind].done}: ${plural(included, "Rechnung", "Rechnungen")}`
   if (missing === 0) return `${done}.`
   return `${done}, ${countFormat.format(missing)} ${missing === 1 ? "fehlt" : "fehlen"}.`
@@ -164,10 +166,11 @@ export function downloadMessage(kind: InvoiceFileKind, included: number, missing
 
 /**
  * Statuses whose `detail` the backend writes in German for these routes: 409 (no invoice has a PDF),
- * 413 (Sammel-PDF too large) and 422 (more than 500). Anything else (a dropped connection's
+ * 413 (Sammel-PDF too large), 422 (more than 500) and 429 (two builds already running, backend PR #11:
+ * "Es wird gerade schon eine Datei erstellt …"). Anything else (a dropped connection's
  * "Failed to fetch", a 401/503 from the auth middleware) is English or technical: never shown.
  */
-const GERMAN_DETAIL_STATUSES = new Set([409, 413, 422])
+const GERMAN_DETAIL_STATUSES = new Set([409, 413, 422, 429])
 
 /** 413 and 422 fail the same way every time: no retry, no "versuchen Sie es erneut". */
 const FINAL_STATUSES = new Set([413, 422])
@@ -184,7 +187,7 @@ function filesErrorSkipped(error: unknown): InvoiceFileSkip[] {
   return Array.isArray(skipped) ? skipped : []
 }
 
-/** The backend's German text for 409/413/422, else `fallback`. */
+/** The backend's German text for 409/413/422/429, else `fallback`. */
 export function filesErrorTitle(error: unknown, fallback: string): string {
   const status = filesErrorStatus(error)
   const message = error instanceof Error ? error.message.trim() : ""
@@ -209,6 +212,8 @@ export function downloadFailure(kind: InvoiceFileKind, error: unknown): FilesFai
   const status = filesErrorStatus(error)
   const title = filesErrorTitle(error, FILE_KIND_WORDS[kind].failed)
   if (status !== null && FINAL_STATUSES.has(status)) return { title, skipped: [], retry: false }
+  // Busy: the backend's sentence already says to try again shortly.
+  if (status === 429) return { title, description: NOTHING_SAVED, skipped: [], retry: true }
   if (status === 409) {
     const skipped = filesErrorSkipped(error)
     return {
@@ -230,6 +235,7 @@ export function downloadFailure(kind: InvoiceFileKind, error: unknown): FilesFai
 export function checkFailure(error: unknown): Omit<FilesFailureView, "skipped"> {
   const status = filesErrorStatus(error)
   const title = filesErrorTitle(error, "Die Rechnungen konnten nicht geprüft werden.")
+  if (status === 429) return { title, retry: true }
   if (status !== null && GERMAN_DETAIL_STATUSES.has(status)) return { title, retry: false }
   return { title, description: RETRY_HINT, retry: true }
 }

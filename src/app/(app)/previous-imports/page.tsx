@@ -28,6 +28,8 @@ const IMPORT_MODES = [
   { value: "verhinderungspflege", label: "Verhinderungspflege (Pflegekonto 4050)" },
   { value: "entleistung", label: "Entlastungsleistung (Pflegekonto 4064)" },
 ];
+// Base UI shows the raw value ("sgbxi") in the trigger unless the Select knows the labels.
+const IMPORT_MODE_ITEMS: Record<string, string> = Object.fromEntries(IMPORT_MODES.map((m) => [m.value, m.label]));
 
 function formatFileSize(bytes: number) {
   const size = (value: number) => value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
@@ -211,7 +213,7 @@ export default function PreviousImportsPage() {
 
             <div className="flex flex-col gap-2">
               <Label id="reimport-mode-label">Pflegekonto</Label>
-              <Select value={importMode} onValueChange={(value) => value && setImportMode(value)}>
+              <Select items={IMPORT_MODE_ITEMS} value={importMode} onValueChange={(value) => value && setImportMode(value)}>
                 <SelectTrigger aria-labelledby="reimport-mode-label" className="w-full">
                   <SelectValue />
                 </SelectTrigger>

@@ -220,25 +220,33 @@ type RowState = {
 /**
  * The PDF action a row offers besides downloading it:
  * - `regenerate`: issued, lines changed since the PDF (V6), not locked: "PDF neu erstellen (Nummer … bleibt)".
+ * - `retry_issue`: "Ausstellung fehlgeschlagen": "Erneut ausstellen (Nummer bleibt)".
  * - `issue_in_closing`: a draft. Issuing gives it a permanent number, so it only happens in step 4 of
  *   "Monat abschließen", behind its confirmation (spec A4, A10), never with one click from the list.
  */
-export function rowPdfAction(row: RowState): "regenerate" | "issue_in_closing" | null {
+export function rowPdfAction(row: RowState): "regenerate" | "retry_issue" | "issue_in_closing" | null {
   if (row.invoice_number === null) return row.status === "draft" ? "issue_in_closing" : null
-  if (!row.locked && row.pdf_state === "outdated") return "regenerate"
+  if (row.locked) return null
+  // fe10 N7: the number exists, the PDF failed; creating it again keeps the number.
+  if (row.status === "issue_failed") return "retry_issue"
+  // money-trust N1: only an issued invoice can get a new PDF; the backend refuses covered rows.
+  if (row.status === "issued" && row.pdf_state === "outdated") return "regenerate"
   return null
 }
 
 /**
  * The PDF button in the lines panel. Without an invoice number there is none (creating the PDF would
- * issue the invoice); a number that already exists stays when the PDF is created again.
+ * issue the invoice); a number that already exists stays when the PDF is created again. Only an invoice
+ * the patient pays (`invoice_needed`) gets a PDF: the backend refuses covered rows (money-trust N1).
  */
 export function panelPdfAction(invoice: {
   invoice_number: number | null | undefined
   pdf_state: PdfState
   locked: boolean
+  billing_status: string
 }): "create" | "recreate" | null {
   if (invoice.locked || invoice.invoice_number === null || invoice.invoice_number === undefined) return null
+  if (invoice.billing_status !== "invoice_needed") return null
   return invoice.pdf_state === "current" || invoice.pdf_state === "outdated" ? "recreate" : "create"
 }
 
@@ -290,6 +298,12 @@ export const SKIP_REASON_LABELS: Record<InvoiceSkipReason, string> = {
 
 export function skipReasonLabel(reason: string): string {
   return SKIP_REASON_LABELS[reason as InvoiceSkipReason] ?? SKIP_REASON_LABELS.changed
+}
+
+/** Who a left-out row is: its number, a draft, or (gone or not an invoice) just "Eintrag" (fe10 N11). */
+export function skipRowLabel(skip: { invoice_number: number | null; reason: string }): string {
+  if (skip.invoice_number) return `Rechnung ${skip.invoice_number}`
+  return skip.reason === "draft" ? "Entwurf" : "Eintrag"
 }
 
 /** "2 noch nicht ausgestellt, 1 bereits versendet": counts per reason, most frequent first. */

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CircleAlert, Loader2 } from "lucide-react";
+import { CircleAlert, ExternalLink, Loader2 } from "lucide-react";
 
 import {
   getPatientPendingBillingAPI,
@@ -144,8 +144,15 @@ function AssignForm({
           </p>
         )}
         {!byInsurance && !patientsQuery.isPending && (
-          <Link href="/patients" className="w-fit text-label font-medium text-primary underline-offset-4 hover:underline">
-            Patienten öffnen
+          // A new tab: the dialog and the RZH page stay as they are (fe9 #12).
+          <Link
+            href="/patients"
+            target="_blank"
+            rel="noopener"
+            className="inline-flex w-fit items-center gap-1 text-label font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Patienten in neuem Tab öffnen
+            <ExternalLink className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         )}
         {insuranceMismatch && (

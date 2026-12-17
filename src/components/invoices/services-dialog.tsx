@@ -13,8 +13,10 @@ import {
 import { formatEuro, formatPeriod } from "@/lib/format";
 import {
   coveredProblem,
+  formatQuantity,
   isValidQuantity,
   lineTotal,
+  parseQuantity,
   previewAmounts,
   refreshSavedLines,
   servicesQueryKey,
@@ -103,6 +105,8 @@ function ServicesEditor({
   const [lines, setLines] = useState<ServiceItem[] | null>(null);
   const [covered, setCovered] = useState<number | null | undefined>(undefined);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // What staff typed into Menge, per line, so "1," can stay on screen while they type "1,5".
+  const [quantityText, setQuantityText] = useState<Record<number, string>>({});
 
   const currentLines = lines ?? stored?.services ?? [];
   const currentCovered = covered === undefined ? (stored?.sum_covered ?? 0) : covered;
@@ -145,7 +149,8 @@ function ServicesEditor({
   });
 
   const updateQuantity = (index: number, raw: string) => {
-    const quantity = raw === "" ? Number.NaN : Number(raw.replace(",", "."));
+    const quantity = parseQuantity(raw);
+    setQuantityText((prev) => ({ ...prev, [index]: raw }));
     setLines(
       currentLines.map((line, i) =>
         i === index
@@ -158,6 +163,8 @@ function ServicesEditor({
 
   const removeLine = (index: number) => {
     setLines(currentLines.filter((_, i) => i !== index));
+    // Indexes shift: show the remaining quantities from their numbers again.
+    setQuantityText({});
     setSaveError(null);
   };
 
@@ -237,13 +244,13 @@ function ServicesEditor({
                         </Label>
                         <Input
                           id={inputId}
-                          type="number"
+                          // Text, not type="number": some browsers drop "1,5" there (fe9 #12).
+                          type="text"
                           inputMode="decimal"
-                          min={0}
-                          step={0.5}
+                          autoComplete="off"
                           disabled={readOnly}
                           aria-invalid={invalid || undefined}
-                          value={Number.isNaN(line.quantity_value) ? "" : line.quantity_value}
+                          value={quantityText[index] ?? formatQuantity(line.quantity_value)}
                           onChange={(event) => updateQuantity(index, event.target.value)}
                           className="h-8 w-24 tabular-nums"
                         />
@@ -270,7 +277,7 @@ function ServicesEditor({
             </TableBody>
           </Table>
           {quantityError && (
-            <p className="text-label text-danger-foreground">Bitte geben Sie bei jeder Leistung eine Menge von 0 oder mehr ein.</p>
+            <p className="text-label text-danger-foreground">Bitte geben Sie bei jeder Leistung eine Menge wie 1 oder 1,5 ein (0 ist erlaubt).</p>
           )}
 
           <dl className="grid gap-y-2 text-table sm:grid-cols-[1fr_auto] [&>dd]:sm:pl-6">
