@@ -11,6 +11,7 @@ import {
   retryFailedImportAPI,
   uploadPdfAPI,
   type DashboardSummary,
+  type ImportFailure,
   type ImportMode,
   type UploadResult,
 } from "@/lib/api";
@@ -42,6 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ImportFailureList } from "@/components/import-failure-list";
 import { PdfDropZone } from "@/components/pdf-uploader";
 import { SamePeriodConflicts } from "@/components/monatsabschluss/same-period-conflicts";
+import { CloseFailureDialog } from "@/components/monatsabschluss/close-failure-dialog";
 
 type Phase = "idle" | "uploading" | "preparing";
 type Notice = "same" | "added" | null;
@@ -188,6 +190,18 @@ export function ImportStep({
     }
     setRunning(false);
     onBusyChange(false);
+    onActionDone();
+  };
+
+  /** An entry was closed "ohne Übernahme" (or the list was out of date): counts and that file's list change. */
+  const failureClosed = async (importId: string, mode: ImportMode) => {
+    onBusyChange(true);
+    try {
+      await onRefresh();
+      await queryClient.invalidateQueries({ queryKey: ["import-failures", importId, mode] });
+    } finally {
+      onBusyChange(false);
+    }
     onActionDone();
   };
 
@@ -414,6 +428,7 @@ export function ImportStep({
                 busy={busy}
                 onRetryFailed={(importId) => retryFailed(row.mode, importId)}
                 onRetryRun={() => retryRun(row)}
+                onFailureClosed={(importId) => failureClosed(importId, row.mode)}
               />
             ))}
           </ul>
@@ -449,6 +464,7 @@ function AccountRowItem({
   busy,
   onRetryFailed,
   onRetryRun,
+  onFailureClosed,
 }: {
   row: AccountRow;
   /** Two or more files: each failures list under its file's name. */
@@ -457,6 +473,7 @@ function AccountRowItem({
   busy: boolean;
   onRetryFailed: (importId: string) => void;
   onRetryRun: () => void;
+  onFailureClosed: (importId: string) => Promise<void>;
 }) {
   const { icon: Icon, className } = ROW_ICONS[row.tone];
   return (
@@ -494,13 +511,17 @@ function AccountRowItem({
             retried={retried.has(retryKey(file.importId, row.mode))}
             busy={busy}
             onRetry={() => onRetryFailed(file.importId)}
+            onClosed={() => onFailureClosed(file.importId)}
           />
         ))}
     </li>
   );
 }
 
-/** The failed sections of one account on one file, with "Erneut versuchen" for that file. */
+/**
+ * The failed sections of one account on one file, with "Erneut versuchen" for
+ * that file and "Ohne Übernahme abschließen" for each entry.
+ */
 function FileFailures({
   row,
   file,
@@ -508,6 +529,7 @@ function FileFailures({
   retried,
   busy,
   onRetry,
+  onClosed,
 }: {
   row: AccountRow;
   file: FailureFile;
@@ -515,7 +537,9 @@ function FileFailures({
   retried: boolean;
   busy: boolean;
   onRetry: () => void;
+  onClosed: () => Promise<void>;
 }) {
+  const [closing, setClosing] = useState<ImportFailure | null>(null);
   const failures = useQuery({
     queryKey: ["import-failures", file.importId, row.mode, file.failedOpen],
     queryFn: () => getImportFailuresAPI(file.importId, row.mode),
@@ -546,7 +570,7 @@ function FileFailures({
           </Button>
         </p>
       ) : (
-        <ImportFailureList failures={failures.data.failures} />
+        <ImportFailureList failures={failures.data.failures} onCloseFailure={setClosing} disabled={busy} />
       )}
       {file.error && (
         <p className="text-label text-danger-foreground" role="alert">
@@ -566,6 +590,13 @@ function FileFailures({
           {showFileName ? `, ${file.displayName}` : ""}
         </span>
       </Button>
+      <CloseFailureDialog
+        importId={file.importId}
+        mode={row.mode}
+        failure={closing}
+        onOpenChange={(open) => !open && setClosing(null)}
+        onDone={onClosed}
+      />
     </div>
   );
 }
