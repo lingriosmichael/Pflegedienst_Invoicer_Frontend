@@ -19,13 +19,19 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
   return response;
 }
 
-/** A failed backend call: `message` is the German `detail` or a generic fallback. */
+/**
+ * A failed backend call: `message` is the German `detail` or a generic fallback.
+ * `body` keeps the structured fields some errors carry next to `detail` (for
+ * example the Leistungspaket 409: `code`, `patients`).
+ */
 export class ApiError extends Error {
   readonly status: number
-  constructor(message: string, status: number) {
+  readonly body: Record<string, unknown> | null
+  constructor(message: string, status: number, body: Record<string, unknown> | null = null) {
     super(message)
     this.name = "ApiError"
     this.status = status
+    this.body = body
   }
 }
 
@@ -37,15 +43,17 @@ async function ok<T>(response: Response, context: string): Promise<T> {
     // page, etc. — must not be shown verbatim to staff, so it falls back to
     // a generic message instead of leaking backend internals.
     let detail: string | undefined;
+    let structured: Record<string, unknown> | null = null;
     try {
       const body = await response.json();
       if (typeof body?.detail === "string") {
         detail = body.detail;
+        structured = body;
       }
     } catch {
       // Response body wasn't JSON; use the generic fallback below.
     }
-    throw new ApiError(detail ?? `${context} (${response.status})`, response.status);
+    throw new ApiError(detail ?? `${context} (${response.status})`, response.status, structured);
   }
   return response.json() as Promise<T>;
 }
@@ -242,13 +250,30 @@ export async function reimportPdfAPI(params: {
 // Invoice generation
 // ==============================
 
-interface GenerateResult {
+/** One row of an issue-all run, read back after rendering. */
+export interface IssueRow {
+  billing_detail_id: string;
+  /** Null only when numbering itself failed. */
+  invoice_number: number | null;
+  patient_name: string;
+  /** Rechnungsbetrag: amount owed plus the Leistungspaket, as on the PDF. */
+  amount_cents: number;
+}
+
+/**
+ * POST /sgbxi-invoices/issue-all. Only rows without a PDF are rendered
+ * (drafts and failed issues); `issued` and `failed_rows` list them.
+ */
+export interface IssueAllResult {
   status: string;
   message: string;
-  abrechnungsmonat: string;
+  invoicing_month: string;
   generated: number;
   total_cases: number;
   failed: number;
+  skipped?: number;
+  issued?: IssueRow[];
+  failed_rows?: IssueRow[];
 }
 
 /**
@@ -280,9 +305,20 @@ export interface SgbxiInvoiceCandidate extends InvoiceView {
   sum_covered: number;
   investment_cost: number;
   amount_owed: number;
+  /** Set on a failed issue: "Erneut ausstellen" keeps this number. */
   invoice_number: number | null;
   /** Older name of `patient_pays`. */
   invoice_total: number;
+  /** Rechnungsbetrag in cents (GET /sgbxi-invoices/drafts). */
+  amount_cents?: number;
+  /** Number allocated, PDF never rendered (GET /sgbxi-invoices/drafts). */
+  issue_failed?: boolean;
+}
+
+/** A patient named by the Leistungspaket 409 or by `packet_start_missing`. */
+export interface PacketBlockPatient {
+  patient_id: string | number;
+  patient_name: string;
 }
 
 /** A late-submitted SGB XI block held back because its service month already
@@ -313,7 +349,27 @@ export async function prepareSgbxiInvoicesAPI(invoicingMonth: string): Promise<{
   return ok(response, "Fehler beim Vorbereiten der SGB-XI-Rechnungen");
 }
 
-export async function issueAllSgbxiInvoicesAPI(invoicingMonth: string): Promise<GenerateResult> {
+export interface SgbxiDrafts {
+  status: string;
+  invoicing_month: string;
+  /** Rows still to issue: drafts and failed issues. */
+  candidates: SgbxiInvoiceCandidate[];
+  count: number;
+  total_cents: number;
+  late_block_conflicts: LateBlockConflict[];
+  /** Patients whose undecided Leistungspaket start month blocks the month (empty when nothing blocks). */
+  packet_start_missing: PacketBlockPatient[];
+}
+
+/** Read-only list of the month's SGB XI rows still to issue (step 3 reload, no writes). */
+export async function listSgbxiDraftsAPI(invoicingMonth: string): Promise<SgbxiDrafts> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/sgbxi-invoices/drafts?abrechnungsmonat=${encodeURIComponent(invoicingMonth)}`
+  );
+  return ok(response, "Die Rechnungsentwürfe konnten nicht geladen werden");
+}
+
+export async function issueAllSgbxiInvoicesAPI(invoicingMonth: string): Promise<IssueAllResult> {
   const response = await apiFetch(`${API_BASE_URL}/sgbxi-invoices/issue-all`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -116,20 +116,22 @@ export const STEP_ANCHORS: Record<StepKey, ClosingStepAnchor> = {
 }
 
 // Every link carries the month (spec "Changes to existing screens", U7).
-// Step 1 lives on /monatsabschluss; steps 2–4 still point at today's pages
-// until their sections are built there (spec PR step 4).
+// Steps 1, 3 and 4 live on /monatsabschluss; Absetzungen are decided in the
+// RZH-Abgleich; the invoice list is the Rechnungsverwaltung until "Rechnungen"
+// ships (spec Feature 2).
 function links(summary: DashboardSummary) {
   const m = encodeURIComponent(summary.month)
   const importStep = closingHref(summary.month, "import")
+  const corrections = closingHref(summary.month, "korrigieren")
   return {
     upload: importStep,
     process: importStep,
     rzhRegister: `/rzh-abgleich?monat=${m}#erfassen`,
     rzhReview: `/rzh-abgleich?monat=${m}#pruefen`,
     rzhReleased: `/rzh-abgleich?monat=${m}#freigegeben`,
-    drafts: `/abrechnungen/generieren?monat=${m}`,
-    lateBlocks: `/abrechnungen/generieren?monat=${m}#nachgereicht`,
-    issue: `/abrechnungen/generieren?monat=${m}#ausstellen`,
+    drafts: corrections,
+    lateBlocks: corrections,
+    issue: closingHref(summary.month, "ausstellen"),
     billing: `/rechnungsverwaltung?monat=${m}`,
   }
 }
@@ -228,7 +230,15 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
     let title: string
     if (counts.decision_needed > 0) {
       title = `${count(counts.decision_needed, "Absetzung wartet", "Absetzungen warten")} auf Ihre Entscheidung`
-      if (counts.overdue > 0) details.push({ text: `davon ${n(counts.overdue)} seit mehr als 7 Tagen`, tone: "warning" })
+      // "davon" only for a subset: the overdue count can include Absetzungen still waiting for an import.
+      if (counts.overdue > 0) {
+        details.push({
+          text: counts.overdue <= counts.decision_needed
+            ? `davon ${n(counts.overdue)} seit mehr als 7 Tagen`
+            : `${n(counts.overdue)} seit mehr als 7 Tagen offen`,
+          tone: "warning",
+        })
+      }
     } else if (counts.overdue > 0) {
       title = `${count(counts.overdue, "Absetzung", "Absetzungen")} seit mehr als 7 Tagen offen`
     } else {
@@ -339,7 +349,7 @@ function issueStep(
     return {
       ...base,
       state: "needs_attention",
-      title: `${count(inv.issue_failed, "Rechnung konnte", "Rechnungen konnten")} nicht erstellt werden`,
+      title: `${count(inv.issue_failed, "Rechnung konnte", "Rechnungen konnten")} nicht ausgestellt werden`,
       details: [{ text: "Die Rechnungsnummern bleiben erhalten." }],
       href: href.issue,
       linkLabel: "Ausstellen",

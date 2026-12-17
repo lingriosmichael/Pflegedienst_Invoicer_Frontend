@@ -105,7 +105,7 @@ test("D: held-back late blocks, unfinished older month row", () => {
   assert.equal(o.steps[2].state, "needs_attention")
   assert.equal(o.steps[2].title, "1 nachgereichte Leistung zurückgehalten")
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#korrigieren")
-  assert.equal(o.steps[2].href, "/abrechnungen/generieren?monat=112026#nachgereicht")
+  assert.equal(o.steps[2].href, "/monatsabschluss?monat=112026#korrigieren")
   const row = o.rows.find((r) => r.key === "unfinished-months")
   assert.equal(row?.title, "Oktober 2026 ist noch nicht abgeschlossen")
   assert.equal(row?.href, "/dashboard?monat=102026")
@@ -236,4 +236,12 @@ test("step 1: uploaded but no Pflegekonto run yet", () => {
   assert.equal(o.steps[0].state, "in_progress")
   assert.equal(o.steps[0].title, "Abrechnungsdatei hochgeladen, noch nicht importiert")
   assert.equal(o.steps[0].details[0].text, "Hochgeladen am 12.12.2026")
+})
+
+test("C: more overdue than waiting (some wait for an import) is not 'davon'", () => {
+  const s = DASHBOARD_FIXTURES.C()
+  s.rzh!.month.decision_needed = 1
+  s.rzh!.month.overdue = 2
+  const o = deriveMonthOverview(s)
+  assert.deepEqual(o.steps[1].details[0], { text: "2 seit mehr als 7 Tagen offen", tone: "warning" })
 })
