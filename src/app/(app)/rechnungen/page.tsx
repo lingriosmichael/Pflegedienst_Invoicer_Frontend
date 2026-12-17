@@ -30,6 +30,7 @@ import {
   summaryLine,
   type InvoiceFilters,
 } from "@/lib/invoice-list";
+import type { InvoiceFileKind } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -38,6 +39,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InvoiceFilterBar } from "@/components/invoices/invoice-filters";
+import {
+  FilesButton,
+  FilesOutcomeAlert,
+  InvoiceFilesDialog,
+  useInvoiceFiles,
+} from "@/components/invoices/invoice-files";
 import { InvoiceTable, InvoiceTableSkeleton } from "@/components/invoices/invoice-table";
 import { MarkPaidDialog } from "@/components/invoices/mark-paid-dialog";
 import { MarkSentDialog } from "@/components/invoices/mark-sent-dialog";
@@ -136,6 +143,8 @@ function InvoiceList() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Die Liste konnte nicht exportiert werden."),
   });
 
+  const files = useInvoiceFiles();
+
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["invoices"] });
     void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
@@ -176,12 +185,21 @@ function InvoiceList() {
   const showError = isError && !data;
   // Rows but none on this page: the effect above moves to the last page.
   const loading = (isPending && !data) || (rows.length === 0 && (totals?.count ?? 0) > 0);
+  const listScope = data?.number_search ? "Rechnungsnummer, alle Monate" : scope;
+
+  // ZIP and Sammeldruck take the selected rows only (spec flow 5); "Alle n gefilterten auswählen" takes every row.
+  const openFiles = (kind: InvoiceFileKind) =>
+    files.open({
+      kind,
+      source: { billing_detail_ids: selectedRows.map((row) => row.billing_detail_id) },
+      scope: `Auswahl: ${plural(selectedRows.length, "Rechnung", "Rechnungen")}`,
+    });
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Rechnungen"
-        description="Rechnungen eines Abrechnungsmonats finden, als versendet markieren und exportieren."
+        description="Rechnungen eines Abrechnungsmonats finden, als versendet markieren, herunterladen und drucken."
         actions={
           <Button
             variant="outline"
@@ -235,6 +253,10 @@ function InvoiceList() {
         </Alert>
       )}
 
+      {files.outcome && (
+        <FilesOutcomeAlert outcome={files.outcome} onDismiss={files.dismissOutcome} onRetry={files.retry} />
+      )}
+
       {showError ? (
         <Alert variant="destructive" role="alert">
           <CircleAlert aria-hidden="true" />
@@ -256,7 +278,7 @@ function InvoiceList() {
               <p className="text-body font-medium text-text-primary tabular-nums" aria-live="polite">
                 {data?.number_search
                   ? // A number search ignores the status chip (N4), so the breakdown shows.
-                    summaryLine({ scope: "Rechnungsnummer, alle Monate", totals, statusFiltered: false })
+                    summaryLine({ scope: listScope, totals, statusFiltered: false })
                   : summaryLine({ scope, totals, statusFiltered: !!filters.status })}
               </p>
             )}
@@ -289,6 +311,15 @@ function InvoiceList() {
                 <Button variant="ghost" size="sm" onClick={() => setSelection({ key: filterKey, rows: new Map() })}>
                   Auswahl aufheben
                 </Button>
+                {(["zip", "pdf"] as const).map((kind) => (
+                  <FilesButton
+                    key={kind}
+                    kind={kind}
+                    size="sm"
+                    job={files.jobs[kind]}
+                    onClick={() => openFiles(kind)}
+                  />
+                ))}
                 <Button size="sm" onClick={() => setDialogRows(selectedRows)}>
                   <Send strokeWidth={1.75} aria-hidden="true" />
                   Als versendet markieren
@@ -403,6 +434,14 @@ function InvoiceList() {
         outdatedHint="Erstellen Sie es in der Zeile mit „PDF neu erstellen“ neu; die Nummer bleibt."
       />
       <MarkPaidDialog row={paidRow} onOpenChange={(open) => !open && setPaidRow(null)} onDone={refresh} />
+      <InvoiceFilesDialog
+        request={files.request}
+        onOpenChange={(open) => !open && files.close()}
+        onConfirm={files.confirm}
+      />
+      <p className="sr-only" aria-live="polite">
+        {files.announcement}
+      </p>
       <MarkSentDialog rows={dialogRows} onOpenChange={(open) => !open && setDialogRows(null)} onDone={onMarked} />
     </div>
   );

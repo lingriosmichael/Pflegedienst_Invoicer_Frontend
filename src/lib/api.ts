@@ -772,6 +772,171 @@ export async function markInvoicesSentAPI(billingDetailIds: string[], date: stri
   return ok(response, "Die Rechnungen konnten nicht als versendet markiert werden.");
 }
 
+// ---------- ZIP and Sammeldruck (spec Feature 2, flow 5; PR step 7) ----------
+
+/** `zip`: one ZIP of the PDFs. `pdf`: one Sammel-PDF for printing. */
+export type InvoiceFileKind = "zip" | "pdf";
+
+/** Why a row is not in the file (`app/invoice_files.py` SKIP_REASONS). */
+export type InvoiceFileSkipReason =
+  | "not_found"
+  | "not_an_invoice"
+  | "draft"
+  | "issue_failed"
+  | "pdf_outdated"
+  | "no_stored_path"
+  | "file_missing"
+  | "file_unreadable";
+
+export interface InvoiceFileSkip {
+  billing_detail_id: string;
+  invoice_number: number | null;
+  reason: InvoiceFileSkipReason;
+  /** German text from the backend, shown as is. */
+  message: string;
+}
+
+/** The list's filter as `POST /invoices/files/*` takes it (every matching row, no paging). */
+export interface InvoiceFilesFilterBody {
+  abrechnungsmonat: string;
+  status: string[];
+  art: string | null;
+  q: string | null;
+  patient_id: string | null;
+  nur_rechnungen: boolean;
+}
+
+/** Exactly one: the selection (≤ 500 ids) or "alle gefilterten". */
+export type InvoiceFilesSource = { billing_detail_ids: string[] } | { filter: InvoiceFilesFilterBody };
+
+export interface InvoiceFilesCheck {
+  status: string;
+  included_count: number;
+  skipped_count: number;
+  /** In invoice-number order, as in the file. */
+  included: { billing_detail_id: string; invoice_number: number }[];
+  skipped: InvoiceFileSkip[];
+  zip_file_name: string;
+  pdf_file_name: string;
+}
+
+/** A refused file request. On 409 (no invoice has a PDF) `skipped` names every row and why. */
+export class InvoiceFilesError extends ApiError {
+  readonly skipped: InvoiceFileSkip[];
+  constructor(message: string, status: number, skipped: InvoiceFileSkip[] = []) {
+    super(message, status);
+    this.name = "InvoiceFilesError";
+    this.skipped = skipped;
+  }
+}
+
+async function invoiceFilesFailure(response: Response, fallback: string): Promise<InvoiceFilesError> {
+  // 413/422 carry a German string; 409 an object with `message` and `skipped`. FastAPI's own
+  // validation body (a list) and anything else fall back to the generic text.
+  let message = fallback;
+  let skipped: InvoiceFileSkip[] = [];
+  try {
+    const detail = (await response.json())?.detail;
+    if (typeof detail === "string") {
+      message = detail;
+    } else if (detail && typeof detail === "object" && typeof detail.message === "string") {
+      message = detail.message;
+      if (Array.isArray(detail.skipped)) skipped = detail.skipped;
+    }
+  } catch {
+    // Not JSON: keep the fallback.
+  }
+  return new InvoiceFilesError(message, response.status, skipped);
+}
+
+function invoiceFilesRequest(path: string, source: InvoiceFilesSource, signal?: AbortSignal): Promise<Response> {
+  return apiFetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(source),
+    signal,
+  });
+}
+
+/** Which invoices a ZIP or Sammel-PDF would contain and which are skipped (with the German reason). */
+export async function checkInvoiceFilesAPI(source: InvoiceFilesSource, signal?: AbortSignal): Promise<InvoiceFilesCheck> {
+  const response = await invoiceFilesRequest("/invoices/files/check", source, signal);
+  if (!response.ok) throw await invoiceFilesFailure(response, "Die Rechnungen konnten nicht geprüft werden.");
+  return response.json();
+}
+
+export type InvoiceFilesProgress = { phase: "building" } | { phase: "loading"; percent: number | null };
+
+export interface InvoiceFilesDownload {
+  fileName: string;
+  /** From `X-Invoice-Files-Included` / `-Skipped`; null when the header is missing. */
+  included: number | null;
+  skipped: number | null;
+}
+
+const SAFE_FILE_NAME: Record<InvoiceFileKind, RegExp> = {
+  zip: /^[A-Za-z0-9._-]+\.zip$/,
+  pdf: /^[A-Za-z0-9._-]+\.pdf$/,
+};
+const FALLBACK_FILE_NAME: Record<InvoiceFileKind, string> = {
+  zip: "Rechnungen.zip",
+  pdf: "Sammeldruck_Rechnungen.pdf",
+};
+
+function headerCount(response: Response, name: string): number | null {
+  const value = response.headers.get(name);
+  const n = value === null ? NaN : Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Builds and saves the ZIP (`kind: "zip"`) or the Sammel-PDF (`"pdf"`). The server builds the file
+ * first ("building"), then it streams; `onProgress` gets the received share when the size is known.
+ */
+export async function downloadInvoiceFilesAPI(
+  kind: InvoiceFileKind,
+  source: InvoiceFilesSource,
+  onProgress?: (progress: InvoiceFilesProgress) => void
+): Promise<InvoiceFilesDownload> {
+  onProgress?.({ phase: "building" });
+  const response = await invoiceFilesRequest(kind === "zip" ? "/invoices/zip" : "/invoices/merged-pdf", source);
+  if (!response.ok) {
+    throw await invoiceFilesFailure(
+      response,
+      kind === "zip" ? "Die ZIP-Datei konnte nicht erstellt werden." : "Das Sammel-PDF konnte nicht erstellt werden."
+    );
+  }
+  const size = headerCount(response, "Content-Length");
+  const chunks: BlobPart[] = [];
+  if (response.body) {
+    const reader = response.body.getReader();
+    let received = 0;
+    let lastPercent = -1;
+    onProgress?.({ phase: "loading", percent: size ? 0 : null });
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+      const percent = size ? Math.min(100, Math.floor((received / size) * 100)) : null;
+      if (percent !== null && percent !== lastPercent) {
+        lastPercent = percent;
+        onProgress?.({ phase: "loading", percent });
+      }
+    }
+  } else {
+    chunks.push(await response.blob());
+  }
+  const fromServer = fileNameFromContentDisposition(response.headers.get("Content-Disposition"));
+  const fileName = fromServer && SAFE_FILE_NAME[kind].test(fromServer) ? fromServer : FALLBACK_FILE_NAME[kind];
+  saveBlob(new Blob(chunks, { type: kind === "zip" ? "application/zip" : "application/pdf" }), fileName);
+  return {
+    fileName,
+    included: headerCount(response, "X-Invoice-Files-Included"),
+    skipped: headerCount(response, "X-Invoice-Files-Skipped"),
+  };
+}
+
 // ==============================
 // RZH reconciliation (Entlastungsleistung)
 // ==============================
