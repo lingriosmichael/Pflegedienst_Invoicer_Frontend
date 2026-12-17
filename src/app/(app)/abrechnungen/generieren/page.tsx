@@ -10,6 +10,8 @@ import {
   type SgbxiInvoiceCandidate,
 } from "@/lib/api";
 import { LateBlockConflictList } from "@/components/late-block-conflict-list";
+import { ServicePacketBlockAlert } from "@/components/invoices/service-packet-block-alert";
+import { parsePacketBlock, type PacketBlock } from "@/lib/service-packet";
 import { isValidBillingMonth } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,6 +29,15 @@ export default function GenerateInvoicesPage() {
   const [lastGeneratedCount, setLastGeneratedCount] = useState<number | null>(null);
   const [candidates, setCandidates] = useState<SgbxiInvoiceCandidate[]>([]);
   const [lateBlockConflicts, setLateBlockConflicts] = useState<LateBlockConflict[]>([]);
+  // A Leistungspaket decision is missing: stays on the page until the next successful run.
+  const [packetBlock, setPacketBlock] = useState<{ block: PacketBlock; month: string } | null>(null);
+
+  /** True when the error was the Leistungspaket block (shown inline, not as a toast). */
+  const showPacketBlock = (e: unknown): boolean => {
+    const block = parsePacketBlock(e instanceof Error ? e.message : null);
+    setPacketBlock(block ? { block, month: abrechnungsmonat } : null);
+    return !!block;
+  };
 
   const monthOk = isValidBillingMonth(abrechnungsmonat);
 
@@ -42,8 +53,10 @@ export default function GenerateInvoicesPage() {
       setCandidates(data.candidates);
       setLateBlockConflicts(data.late_block_conflicts ?? []);
       setLastReadyCount(data.created);
+      setPacketBlock(null);
       toast.success(`${data.candidates.length} SGB-XI-Rechnungen bereit.`);
     } catch (e) {
+      if (showPacketBlock(e)) return;
       toast.error(e instanceof Error ? e.message : "Die Rechnungsentwürfe konnten nicht angelegt werden.");
     } finally {
       setMarkingReady(false);
@@ -61,6 +74,7 @@ export default function GenerateInvoicesPage() {
       const data = await issueAllSgbxiInvoicesAPI(abrechnungsmonat);
       setLastGeneratedCount(data.generated ?? 0);
       setLastFailedCount(data.failed ?? 0);
+      setPacketBlock(null);
       if (data.failed) {
         toast.warning(`${data.generated} Rechnungen erstellt, ${data.failed} von ${data.total_cases} nicht.`);
       } else {
@@ -70,6 +84,7 @@ export default function GenerateInvoicesPage() {
         setCandidates([]);
       }
     } catch (e) {
+      if (showPacketBlock(e)) return;
       toast.error(e instanceof Error ? e.message : "Die SGB-XI-Rechnungen konnten nicht erstellt werden.");
     } finally {
       setGenerating(false);
@@ -132,6 +147,8 @@ export default function GenerateInvoicesPage() {
               }
             />
           )}
+
+          {packetBlock && <ServicePacketBlockAlert block={packetBlock.block} month={packetBlock.month} />}
 
           <LateBlockConflictList conflicts={lateBlockConflicts} />
 

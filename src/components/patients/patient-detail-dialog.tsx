@@ -1,12 +1,13 @@
 "use client";
 
 import type { Patient } from "@/lib/api";
+import { formatBirthdate } from "@/lib/service-packet";
+import { PacketCell } from "./patients-table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const FIELD_LABELS: { key: keyof Patient; label: string }[] = [
-  { key: "birthdate", label: "Geburtsdatum" },
   { key: "insurance_number", label: "Versicherungsnummer" },
-  { key: "care_level", label: "Pflegestufe" },
+  { key: "care_level", label: "Pflegegrad" },
   { key: "street_name", label: "Straße" },
   { key: "street_number", label: "Hausnummer" },
   { key: "postal_code", label: "Postleitzahl" },
@@ -29,6 +30,10 @@ export function PatientDetailDialog({ patient, open, onOpenChange }: PatientDeta
         </DialogHeader>
         {patient && (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-table">
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-label text-text-secondary">Geburtsdatum</dt>
+              <dd className="text-text-primary tabular-nums">{formatBirthdate(patient.birthdate)}</dd>
+            </div>
             {FIELD_LABELS.map(({ key, label }) => (
               <div key={key} className="flex flex-col gap-0.5">
                 <dt className="text-label text-text-secondary">{label}</dt>
@@ -37,7 +42,9 @@ export function PatientDetailDialog({ patient, open, onOpenChange }: PatientDeta
             ))}
             <div className="flex flex-col gap-0.5">
               <dt className="text-label text-text-secondary">Leistungspaket</dt>
-              <dd className="text-text-primary">{patient.include_service_packet ? "Ja" : "Nein"}</dd>
+              <dd className="text-text-primary">
+                <PacketCell patient={patient} />
+              </dd>
             </div>
           </dl>
         )}

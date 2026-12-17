@@ -18,6 +18,16 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
   return response;
 }
 
+/** A failed backend call: `message` is the German `detail` or a generic fallback. */
+export class ApiError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = "ApiError"
+    this.status = status
+  }
+}
+
 async function ok<T>(response: Response, context: string): Promise<T> {
   if (!response.ok) {
     // FastAPI errors we raise deliberately (HTTPException) have a plain
@@ -34,7 +44,7 @@ async function ok<T>(response: Response, context: string): Promise<T> {
     } catch {
       // Response body wasn't JSON; use the generic fallback below.
     }
-    throw new Error(detail ?? `${context} (${response.status})`);
+    throw new ApiError(detail ?? `${context} (${response.status})`, response.status);
   }
   return response.json() as Promise<T>;
 }
@@ -272,6 +282,34 @@ export interface Patient {
   city?: string;
   debtor_number: string;
   include_service_packet: boolean;
+  /** Start month (`MMYYYY`) of the current packet period; null while off or undecided. */
+  service_packet_since?: string | null;
+  /** Toggle and history disagree: staff must set the start (or stop) month. */
+  service_packet_start_needed?: boolean;
+  /** Flagged at import, e.g. no valid birthdate. */
+  needs_review?: boolean;
+  review_reasons?: string[];
+}
+
+/** Body of POST /patient and PUT /patient/{id}. */
+export interface PatientWrite {
+  name: string;
+  birthdate: string;
+  insurance_number: string;
+  care_level: string;
+  street_name: string;
+  street_number: string;
+  postal_code: string;
+  city: string;
+  debtor_number: string;
+  include_service_packet: boolean;
+  /**
+   * Only when the toggle changes: start month (on) or stop month, the first
+   * month without the packet (off). Omitted: the backend default.
+   */
+  service_packet_month?: string;
+  /** Needed when `service_packet_month` is earlier than the default. */
+  service_packet_reason?: string;
 }
 
 export async function listPatientsAPI(): Promise<{ status: string; patients: Patient[] }> {
@@ -279,7 +317,7 @@ export async function listPatientsAPI(): Promise<{ status: string; patients: Pat
   return ok(response, "Fehler bei /patients");
 }
 
-export async function createPatientAPI(patient: Partial<Patient>): Promise<{ status: string; patient_id: string }> {
+export async function createPatientAPI(patient: PatientWrite): Promise<{ status: string; patient_id: string }> {
   const response = await apiFetch(`${API_BASE_URL}/patient`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -288,13 +326,30 @@ export async function createPatientAPI(patient: Partial<Patient>): Promise<{ sta
   return ok(response, "Fehler bei /patient POST");
 }
 
-export async function updatePatientAPI(patientId: number | string, patient: Partial<Patient>): Promise<{ status: string }> {
+export async function updatePatientAPI(patientId: number | string, patient: PatientWrite): Promise<{ status: string }> {
   const response = await apiFetch(`${API_BASE_URL}/patient/${patientId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patient),
   });
   return ok(response, "Fehler bei /patient PUT");
+}
+
+/**
+ * Set a missing Leistungspaket start month, or move it earlier. The packet
+ * must be on; the reason is logged with the change.
+ */
+export async function setServicePacketStartAPI(
+  patientId: number | string,
+  startMonth: string,
+  reason: string
+): Promise<{ status: string; service_packet_since: string; previous_start_month: string | null }> {
+  const response = await apiFetch(`${API_BASE_URL}/patient/${encodeURIComponent(String(patientId))}/service-packet-start`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ start_month: startMonth, reason }),
+  });
+  return ok(response, "Der Startmonat des Leistungspakets konnte nicht gespeichert werden");
 }
 
 export async function deletePatientAPI(patientId: number | string): Promise<{ status: string; deleted: boolean }> {
