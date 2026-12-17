@@ -60,3 +60,31 @@ const longMonth = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numer
 export function billingMonthLabel(month: string): string {
   return longMonth.format(new Date(Number(month.slice(2)), Number(month.slice(0, 2)) - 1, 1))
 }
+
+/**
+ * Months offered on "Monat abschließen" (spec D4): the last `count` months up
+ * to last month, newest first. The current month is never offered: its
+ * Abrechnungsdatei does not exist yet.
+ */
+export function closingMonthOptions(now: Date = new Date(), count = 12): string[] {
+  const last = defaultBillingMonth(now)
+  return Array.from({ length: count }, (_, i) => shiftBillingMonth(last, -i))
+}
+
+/**
+ * The month for "Monat abschließen" from `?monat=`: a valid month up to last
+ * month (older deep links stay valid), else last month (spec BR-1).
+ */
+export function resolveClosingMonth(param: string | null | undefined, now: Date = new Date()): string {
+  const last = defaultBillingMonth(now)
+  if (isBillingMonth(param) && compareBillingMonths(param, last) <= 0) return param
+  return last
+}
+
+export type ClosingStepAnchor = "import" | "rzh" | "korrigieren" | "ausstellen"
+
+/** `/monatsabschluss?monat=112026#import`; without a valid month the page opens last month. */
+export function closingHref(month: string | null | undefined, anchor?: ClosingStepAnchor): string {
+  const query = isBillingMonth(month) ? `?monat=${month}` : ""
+  return `/monatsabschluss${query}${anchor ? `#${anchor}` : ""}`
+}

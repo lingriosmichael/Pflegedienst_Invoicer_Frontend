@@ -1,6 +1,6 @@
 import {
   House,
-  Upload,
+  CalendarCheck,
   ShieldCheck,
   FileText,
   ReceiptText,
@@ -35,7 +35,9 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Abrechnung",
     items: [
-      { href: "/abrechnungen", label: "Import", icon: Upload },
+      // Spec D1: "Import" moved into "Monat abschließen" (step 1). "Rechnungen
+      // ausstellen" and "Rechnungsverwaltung" go with the later steps.
+      { href: "/monatsabschluss", label: "Monat abschließen", icon: CalendarCheck },
       { href: "/rzh-abgleich", label: "RZH-Abgleich", icon: ShieldCheck, badge: "rzhOpen" },
       { href: "/abrechnungen/generieren", label: "Rechnungen ausstellen", icon: FileText },
       { href: "/rechnungsverwaltung", label: "Rechnungsverwaltung", icon: ReceiptText },
