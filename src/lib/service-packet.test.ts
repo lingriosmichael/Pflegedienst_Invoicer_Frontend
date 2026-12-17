@@ -181,3 +181,10 @@ test("packet block from the structured 409: names travel with it", async () => {
   assert.equal(packetBlockFromPatients([]), null)
   assert.deepEqual(packetBlockFromPatients([{ patient_id: "pat_a", patient_name: "Beispiel, Erika" }])?.names, { pat_a: "Beispiel, Erika" })
 })
+
+test("only a 409 is read as a Leistungspaket block (review PR 6, nit 5)", async () => {
+  const { packetBlockFromError } = await import("./service-packet.ts")
+  const sentence = "Leistungspaket: Startmonat fehlt … Patienten-IDs: pat_c. Bitte"
+  assert.equal(packetBlockFromError(Object.assign(new Error(sentence), { status: 422 })), null)
+  assert.deepEqual(packetBlockFromError(Object.assign(new Error(sentence), { status: 409 })), { kind: "start_missing", patientIds: ["pat_c"] })
+})

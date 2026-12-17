@@ -17,7 +17,7 @@ export function PatientFilters({ search, onSearchChange }: PatientFiltersProps) 
           <Search className="size-4 text-text-muted" />
         </InputGroupAddon>
         <InputGroupInput
-          placeholder="Suche nach Name, ID oder Adresse…"
+          placeholder="Name, Versicherungsnummer oder Adresse"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           aria-label="Patienten durchsuchen"

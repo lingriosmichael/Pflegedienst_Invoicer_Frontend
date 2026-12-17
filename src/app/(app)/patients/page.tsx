@@ -4,7 +4,8 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { Plus, Search, TriangleAlert, Users } from "lucide-react";
+import { messageOf } from "@/lib/error-text";
+import { Loader2, Plus, Search, TriangleAlert, Users } from "lucide-react";
 import {
   listPatientsAPI,
   createPatientAPI,
@@ -31,7 +32,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -48,7 +48,8 @@ function matchesSearch(patient: Patient, query: string): boolean {
   if (!query.trim()) return true;
   const haystack = [
     patient.name,
-    String(patient.id),
+    // P4: "ID" means the Versicherungsnummer to staff, not the internal pat_… id.
+    patient.insurance_number,
     patient.address,
     patient.street_name,
     patient.city,
@@ -113,7 +114,7 @@ function PatientsPageContent() {
       setFormOpen(false);
       invalidate();
     },
-    onError: (e) => setSubmitError(e instanceof Error ? e.message : "Der Patient konnte nicht angelegt werden."),
+    onError: (e) => setSubmitError(messageOf(e, "Der Patient konnte nicht angelegt werden.")),
   });
 
   const updateMutation = useMutation({
@@ -128,7 +129,7 @@ function PatientsPageContent() {
     onError: (e) => {
       // The start month is saved: the list must show it even though the dialog stays open.
       if (e instanceof PartialSaveError) invalidate();
-      setSubmitError(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden.");
+      setSubmitError(messageOf(e, "Die Änderungen konnten nicht gespeichert werden."));
     },
   });
 
@@ -139,7 +140,6 @@ function PatientsPageContent() {
       setDeleteTarget(null);
       invalidate();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Der Patient konnte nicht gelöscht werden."),
   });
 
   const filtered = useMemo(() => {
@@ -260,23 +260,38 @@ function PatientsPageContent() {
         onOpenChange={(open) => !open && setViewingPatient(null)}
       />
 
-      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (open) return;
+          setDeleteTarget(null);
+          deleteMutation.reset();
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Patient löschen</AlertDialogTitle>
+            <AlertDialogTitle>„{deleteTarget?.name}“ löschen?</AlertDialogTitle>
             <AlertDialogDescription>
-              Wollen Sie den Patienten &quot;{deleteTarget?.name}&quot; wirklich löschen? Diese Aktion kann nicht
-              rückgängig gemacht werden.
+              Der Patient wird aus der Patientenliste entfernt. Das lässt sich nicht rückgängig machen.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {/* X4: the error stays in the dialog, next to the action, instead of a toast. */}
+          {deleteMutation.isError && (
+            <Alert variant="destructive" role="alert">
+              <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+              <AlertDescription>{messageOf(deleteMutation.error, "Der Patient konnte nicht gelöscht werden.")}</AlertDescription>
+            </Alert>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction
+            <Button
               onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+              disabled={deleteMutation.isPending}
               className="border-red bg-red text-white hover:bg-red/90"
             >
-              Löschen
-            </AlertDialogAction>
+              {deleteMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              Patient löschen
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

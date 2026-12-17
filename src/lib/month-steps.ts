@@ -132,8 +132,9 @@ function links(summary: DashboardSummary) {
     lateBlocks: corrections,
     issue: closingHref(summary.month, "ausstellen"),
     billing: `/rechnungen?monat=${m}`,
-    // "noch nicht versendet" lands on the issued invoices of the month (spec Feature 2, flow 1).
-    billingUnsent: `/rechnungen?monat=${m}&status=ausgestellt`,
+    // "noch nicht versendet" counts all months (receivables), so it lands on the issued invoices of
+    // all months; with the month filter the list showed fewer than the row promised (audit U5).
+    billingUnsent: "/rechnungen?monat=alle&status=ausgestellt",
   }
 }
 
@@ -505,7 +506,7 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
       key: "issued-not-sent",
       tone: "neutral",
       title: `${count(notSent, "Rechnung", "Rechnungen")} ausgestellt, noch nicht versendet`,
-      details: [{ text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" }],
+      details: [{ text: "alle Monate" }, { text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" }],
       href: href.billingUnsent,
       linkLabel: "Öffnen",
     })

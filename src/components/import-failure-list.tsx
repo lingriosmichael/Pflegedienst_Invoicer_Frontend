@@ -30,7 +30,7 @@ export function ImportFailureList({ failures }: { failures: ImportFailure[] }) {
   if (failures.length === 0) return null;
 
   return (
-    <ul className="mt-3 flex flex-col gap-2" aria-label="Fehlgeschlagene Abschnitte">
+    <ul className="mt-3 flex flex-col gap-2" aria-label="Nicht übernommene Einträge">
       {failures.map((failure) => {
         const details = [
           failure.care_account && `Pflegekonto ${failure.care_account}`,

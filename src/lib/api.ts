@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "./config";
 import { getToken, clearToken } from "./auth";
+import { errorText } from "./error-text.ts";
 import { fileNameFromContentDisposition, invoiceFileName } from "./invoice-file-name.ts";
 
 /**
@@ -20,28 +21,41 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
 }
 
 /**
- * A failed backend call: `message` is the German `detail` or a generic fallback.
- * `body` keeps the structured fields some errors carry next to `detail` (for
- * example the Leistungspaket 409: `code`, `patients`).
+ * A failed backend call: `message` is the German `detail` or a generic German
+ * fallback (error-text.ts, glossary §8). `detail` keeps the backend's own text
+ * for code that maps known English refusals to German (rzh-review.ts); it is
+ * never shown as is. `body` keeps the structured fields some errors carry next
+ * to `detail` (for example the Leistungspaket 409: `code`, `patients`).
  */
 export class ApiError extends Error {
   readonly status: number
   readonly body: Record<string, unknown> | null
-  constructor(message: string, status: number, body: Record<string, unknown> | null = null) {
+  readonly detail: string | null
+  /** Which call failed, for developers (never shown). */
+  readonly call: string | null
+  constructor(
+    message: string,
+    status: number,
+    body: Record<string, unknown> | null = null,
+    detail: string | null = null,
+    call: string | null = null
+  ) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.body = body
+    this.detail = detail
+    this.call = call
   }
 }
 
+// `context` names the call for developers (ApiError.call); it never reaches the screen.
 async function ok<T>(response: Response, context: string): Promise<T> {
   if (!response.ok) {
     // FastAPI errors we raise deliberately (HTTPException) have a plain
-    // string `detail` meant for the user. Anything else — FastAPI's default
-    // 422 validation body (a list of field/type internals), an HTML error
-    // page, etc. — must not be shown verbatim to staff, so it falls back to
-    // a generic message instead of leaking backend internals.
+    // string `detail`; German ones are meant for staff. Anything else — an
+    // English detail, a 5xx, FastAPI's default 422 validation body, an HTML
+    // error page — gets the generic German sentence (error-text.ts).
     let detail: string | undefined;
     let structured: Record<string, unknown> | null = null;
     try {
@@ -53,7 +67,7 @@ async function ok<T>(response: Response, context: string): Promise<T> {
     } catch {
       // Response body wasn't JSON; use the generic fallback below.
     }
-    throw new ApiError(detail ?? `${context} (${response.status})`, response.status, structured);
+    throw new ApiError(errorText(response.status, detail), response.status, structured, detail ?? null, context);
   }
   return response.json() as Promise<T>;
 }
@@ -579,7 +593,7 @@ export async function regenerateBillingPdfAPI(
 }
 
 /** Saves a blob under `fileName` through a temporary link. */
-function saveBlob(blob: Blob, fileName: string) {
+export function saveBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

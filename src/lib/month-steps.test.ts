@@ -71,8 +71,10 @@ test("C: Absetzungen make step 2 the next step, with the 7-day reminder", () => 
   assert.deepEqual(o.steps[1].details[0], { text: "davon 2 seit mehr als 7 Tagen", tone: "warning" })
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#rzh")
   assert.equal(o.steps[1].href, "/rzh-abgleich?monat=112026#pruefen")
-  // Spec Feature 2, flow 1: "noch nicht versendet" opens the issued invoices of the month.
-  assert.equal(o.rows.find((r) => r.key === "issued-not-sent")?.href, "/rechnungen?monat=112026&status=ausgestellt")
+  // The count covers all months (receivables), so the link opens the issued invoices of all months (U5).
+  const notSent = o.rows.find((r) => r.key === "issued-not-sent")
+  assert.equal(notSent?.href, "/rechnungen?monat=alle&status=ausgestellt")
+  assert.ok(notSent?.details.some((part) => part.text === "alle Monate"))
 })
 
 test("C2: unregistered RZH file", () => {
@@ -245,4 +247,10 @@ test("C: more overdue than waiting (some wait for an import) is not 'davon'", ()
   s.rzh!.month.overdue = 2
   const o = deriveMonthOverview(s)
   assert.deepEqual(o.steps[1].details[0], { text: "2 seit mehr als 7 Tagen offen", tone: "warning" })
+})
+
+test("Übersicht: the help line names this month and the one usually billed (U6)", async () => {
+  const { billingMonthHint } = await import("./billing-month.ts")
+  assert.equal(billingMonthHint(new Date(2026, 11, 17)), "Im Dezember rechnen Sie in der Regel den November ab.")
+  assert.equal(billingMonthHint(new Date(2027, 0, 5)), "Im Januar rechnen Sie in der Regel den Dezember ab.")
 })

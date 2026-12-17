@@ -87,6 +87,7 @@ export function IssueStep({
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
   const [retryFailedIds, setRetryFailedIds] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   const candidates = drafts.data?.candidates ?? [];
@@ -191,11 +192,15 @@ export function IssueStep({
 
   const download = async (row: ResultRow) => {
     setDownloading(row.billing_detail_id);
+    setDownloadError(null);
     try {
       await viewBillingPdfAPI(row.billing_detail_id, row.invoice_number);
       toast.success(row.invoice_number ? `Rechnung ${row.invoice_number} heruntergeladen.` : "Rechnung heruntergeladen.");
     } catch {
-      toast.error("Das PDF konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.");
+      // X4: next to the result list, not in a toast.
+      setDownloadError(
+        `${row.invoice_number ? `Rechnung ${row.invoice_number}: ` : ""}Das PDF konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.`
+      );
     } finally {
       setDownloading(null);
     }
@@ -238,6 +243,12 @@ export function IssueStep({
           onRetry={retryOne}
           onDownload={download}
         />
+      )}
+      {downloadError && (
+        <Alert variant="destructive" role="alert">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{downloadError}</AlertDescription>
+        </Alert>
       )}
       {openFailures.length > 1 && (
         <Button variant="outline" className="w-fit" onClick={retryAll} disabled={issuing || anyRetrying}>

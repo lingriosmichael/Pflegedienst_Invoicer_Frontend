@@ -88,3 +88,11 @@ export function closingHref(month: string | null | undefined, anchor?: ClosingSt
   const query = isBillingMonth(month) ? `?monat=${month}` : ""
   return `/monatsabschluss${query}${anchor ? `#${anchor}` : ""}`
 }
+
+const monthName = new Intl.DateTimeFormat("de-DE", { month: "long" })
+
+/** "Im Dezember rechnen Sie in der Regel den November ab." (audit U6) */
+export function billingMonthHint(now: Date = new Date()): string {
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  return `Im ${monthName.format(now)} rechnen Sie in der Regel den ${monthName.format(previous)} ab.`
+}

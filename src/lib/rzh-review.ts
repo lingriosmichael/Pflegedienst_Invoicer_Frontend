@@ -153,7 +153,9 @@ const GENERIC =
 
 /** Backend errors on this page are English; staff get German (glossary §8), never the raw text. */
 export function rzhErrorText(error: unknown): string {
-  const message = error instanceof Error ? error.message : ""
+  // ApiError keeps the backend's own (English) text in `detail`; `message` is already German.
+  const detail = error instanceof Error ? (error as { detail?: unknown }).detail : null
+  const message = typeof detail === "string" ? detail : error instanceof Error ? error.message : ""
   for (const [pattern, text] of REFUSALS) if (pattern.test(message)) return text
   return GENERIC
 }

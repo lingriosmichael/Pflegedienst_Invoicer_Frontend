@@ -31,6 +31,7 @@ import {
 } from "@/lib/invoice-list";
 import { refreshSavedLines } from "@/lib/services-edit";
 import { toast } from "@/lib/toast";
+import { messageOf } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -93,6 +94,7 @@ export function InvoiceTable({
   onMarkPaid,
   onEditLines,
   onSaved,
+  onError,
 }: {
   rows: InvoiceListRow[];
   /** "Alle Monate" or a number search: the Abrechnungsmonat gets its own column. */
@@ -110,6 +112,8 @@ export function InvoiceTable({
   /** "Leistungen bearbeiten": the shared dialog (spec step 3, reused here). */
   onEditLines: (row: InvoiceListRow) => void;
   onSaved: () => void;
+  /** A row action failed: the page shows the text above the table (X4: errors inline, not as toasts). */
+  onError: (text: string) => void;
 }) {
   const selectedOnPage = rows.filter((row) => selected.has(row.billing_detail_id)).length;
   const allOnPage = rows.length > 0 && selectedOnPage === rows.length;
@@ -166,6 +170,7 @@ export function InvoiceTable({
             onMarkPaid={() => onMarkPaid(row)}
             onEditLines={() => onEditLines(row)}
             onSaved={onSaved}
+            onError={onError}
           />
         ))}
       </TableBody>
@@ -186,6 +191,7 @@ function InvoiceRow({
   onMarkPaid,
   onEditLines,
   onSaved,
+  onError,
 }: {
   row: InvoiceListRow;
   columns: number;
@@ -199,6 +205,7 @@ function InvoiceRow({
   onMarkPaid: () => void;
   onEditLines: () => void;
   onSaved: () => void;
+  onError: (text: string) => void;
 }) {
   const queryClient = useQueryClient();
   const reduceMotion = useReducedMotion();
@@ -222,7 +229,7 @@ function InvoiceRow({
   const download = useMutation({
     mutationFn: () => viewBillingPdfAPI(row.billing_detail_id, row.invoice_number),
     onSuccess: () => toast.success(`${label} heruntergeladen.`),
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht heruntergeladen werden."),
+    onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.")}`),
   });
 
   const view = useMutation({
@@ -230,7 +237,7 @@ function InvoiceRow({
     onSuccess: (how) => {
       if (how === "downloaded") toast.success(`${label} heruntergeladen.`);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht geöffnet werden."),
+    onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.")}`),
   });
 
   // V6, spec flow 7: the number stays, only the PDF is created again with the current lines.
@@ -241,7 +248,7 @@ function InvoiceRow({
       refreshSavedLines(queryClient, row.billing_detail_id);
       onSaved();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht neu erstellt werden."),
+    onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht neu erstellt werden. Bitte versuchen Sie es erneut.")}`),
   });
   const regenerateLabel = `PDF neu erstellen (Nummer ${row.invoice_number} bleibt)`;
 

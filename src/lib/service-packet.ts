@@ -175,6 +175,9 @@ export function packetBlockFromPatients(patients: NamedPatient[] | null | undefi
  */
 export function packetBlockFromError(error: unknown): PacketBlock | null {
   if (!(error instanceof Error)) return null
+  // Only the 409 is a Leistungspaket block (review PR 6, nit 5); errors without a status are parsed as before.
+  const status = (error as { status?: unknown }).status
+  if (typeof status === "number" && status !== 409) return null
   const body = (error as { body?: unknown }).body
   if (body && typeof body === "object") {
     const { code, patients } = body as { code?: unknown; patients?: unknown }
