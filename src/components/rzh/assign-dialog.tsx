@@ -175,8 +175,8 @@ function AssignForm({
             </div>
           ) : choices.length === 0 ? (
             <p className="text-body text-text-secondary">
-              Für diesen Patienten ist keine Entlastungsleistung (Pflegekonto 4064) importiert. Importieren Sie zuerst die
-              Abrechnungsdatei mit dieser Leistung; danach können Sie zuordnen.
+              Für diesen Patienten ist keine passende Entlastungsleistung (Pflegekonto 4064) zu finden. Wenden Sie sich
+              bitte an die Systembetreuung.
             </p>
           ) : (
             choices.map((choice) => {

@@ -79,7 +79,7 @@ function normalizeInsurance(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, "").toUpperCase()
 }
 
-/** The patient whose Versichertennummer RZH printed; the backend only accepts that patient. */
+/** The patient whose Versicherungsnummer RZH printed; the backend only accepts that patient. */
 export function patientForInsurance<P extends Pick<Patient, "insurance_number">>(
   patients: P[],
   insurance: string | null | undefined
@@ -137,7 +137,7 @@ export function entlastungChoices(
 // ---------- backend refusals in German ----------
 
 const REFUSALS: [RegExp, string][] = [
-  [/different patient/i, "Diese Leistung gehört zu einem anderen Patienten. Die Versichertennummer muss mit der RZH-Abrechnung übereinstimmen."],
+  [/different patient/i, "Diese Leistung gehört zu einem anderen Patienten. Die Versicherungsnummer muss mit der RZH-Abrechnung übereinstimmen."],
   [/not an Entlastungsleistung/i, "Das ist keine Entlastungsleistung (Pflegekonto 4064). Bitte wählen Sie eine andere Leistung."],
   [/cannot be rematched|already been finalized/i, "Diese Absetzung ist bereits abgeschlossen und kann nicht mehr geändert werden."],
   [/matched care event is required/i, "Bitte ordnen Sie die Absetzung zuerst einer Leistung zu."],

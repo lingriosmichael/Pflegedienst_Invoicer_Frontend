@@ -81,6 +81,32 @@ export function issueConfirmTitle(count: number, alreadyIssued: number): string 
   return `${issueButtonLabel(count, alreadyIssued)}?`
 }
 
+/**
+ * What one "issue-all" run renders: the drafts without a number and the failed
+ * issues (number kept, PDF missing); the backend's `_sgbxi_candidates` takes
+ * both. Summary, button and confirm dialog count this, so the dialog confirms
+ * what the run really issues (A4).
+ */
+export function issueScope<T extends Pick<SgbxiInvoiceCandidate, "issue_failed" | "invoice_number" | "amount_cents" | "patient_pays">>(
+  candidates: T[]
+): { count: number; cents: number; fresh: number; retried: number } {
+  const { fresh, failed } = splitDrafts(candidates)
+  return {
+    count: fresh.length + failed.length,
+    cents: totalCents(fresh) + totalCents(failed),
+    fresh: fresh.length,
+    retried: failed.length,
+  }
+}
+
+/** Confirm-dialog line when the run also re-renders failed issues. */
+export function issueRetryNote(retried: number): string | null {
+  if (retried === 0) return null
+  return retried === 1
+    ? "Davon wird 1 fehlgeschlagene Rechnung erneut ausgestellt; ihre Rechnungsnummer bleibt erhalten."
+    : `Davon werden ${countFormat.format(retried)} fehlgeschlagene Rechnungen erneut ausgestellt; ihre Rechnungsnummern bleiben erhalten.`
+}
+
 export type ResultState = "issued" | "failed"
 
 export interface ResultRow {
@@ -99,6 +125,47 @@ export function sortRows(rows: ResultRow[]): ResultRow[] {
     if (b.invoice_number == null) return -1
     return a.invoice_number - b.invoice_number
   })
+}
+
+/** What the result list shows after an issue-all run or a retry. */
+export interface IssueRun {
+  rows: ResultRow[]
+  issued: number
+  failed: number
+}
+
+/**
+ * The result list after a new issue-all run. A run that issued and failed
+ * nothing (a second click, or another tab was faster) keeps the earlier run's
+ * rows, so the numbers just issued and their PDFs stay on the page (A5).
+ */
+export function nextRun(previous: IssueRun | null, next: IssueRun): IssueRun {
+  return previous && next.issued === 0 && next.failed === 0 ? previous : next
+}
+
+/**
+ * Runs `work`, refreshes the lists, and only then clears `busy`: the issue
+ * button stays off until the drafts on screen show the new state, so it can't
+ * be confirmed a second time against the old drafts. A failed refresh shows
+ * its own error in the queries and is not thrown here.
+ */
+export async function runThenRefresh(
+  setBusy: (busy: boolean) => void,
+  work: () => Promise<void>,
+  refresh: () => Promise<unknown>
+): Promise<void> {
+  setBusy(true)
+  try {
+    await work()
+  } finally {
+    try {
+      await refresh()
+    } catch {
+      // The drafts and summary queries show their own error state.
+    } finally {
+      setBusy(false)
+    }
+  }
 }
 
 /** The rows of one issue-all run. */

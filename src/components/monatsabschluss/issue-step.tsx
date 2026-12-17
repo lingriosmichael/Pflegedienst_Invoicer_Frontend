@@ -19,12 +19,16 @@ import {
   issueButtonLabel,
   issueConfirmTitle,
   issueMessage,
+  issueRetryNote,
+  issueScope,
   lateBlocksNote,
   monthDoneLines,
+  nextRun,
   plural,
   resultRows,
+  runThenRefresh,
   splitDrafts,
-  totalCents,
+  type IssueRun,
   type ResultRow,
 } from "@/lib/month-issue";
 import { packetBlockFromError, type PacketBlock } from "@/lib/service-packet";
@@ -45,8 +49,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ServicePacketBlockAlert } from "@/components/invoices/service-packet-block-alert";
 import type { MonthDrafts } from "@/components/monatsabschluss/use-month-drafts";
-
-type Run = { rows: ResultRow[]; issued: number; failed: number };
 
 /** Until "Rechnungen" ships (spec Feature 2) the list is Rechnungsverwaltung. */
 export function invoiceListHref(month: string): string {
@@ -79,7 +81,7 @@ export function IssueStep({
   const monthLabel = billingMonthLabel(month);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [issuing, setIssuing] = useState(false);
-  const [run, setRun] = useState<{ month: string; run: Run } | null>(null);
+  const [run, setRun] = useState<{ month: string; run: IssueRun } | null>(null);
   const [runBlock, setRunBlock] = useState<{ month: string; block: PacketBlock } | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
@@ -89,7 +91,9 @@ export function IssueStep({
 
   const candidates = drafts.data?.candidates ?? [];
   const { fresh } = splitDrafts(candidates);
-  const freshCents = totalCents(fresh);
+  // What issue-all renders: new drafts and failed issues (Nit 1, A4).
+  const scope = issueScope(candidates);
+  const retryNote = issueRetryNote(scope.retried);
   const alreadyIssued = summary.invoices?.issued ?? 0;
   const lateBlocks = drafts.data?.late_block_conflicts?.length ?? 0;
   const released = summary.invoices?.entlastung_confirmed_ready ?? 0;
@@ -107,27 +111,31 @@ export function IssueStep({
 
   const issueAll = async () => {
     setConfirmOpen(false);
-    setBusy(true);
     setRunError(null);
     setRunBlock(null);
-    try {
-      const result = await issueAllSgbxiInvoicesAPI(month);
-      const issued = result.issued?.length ?? result.generated ?? 0;
-      const failed = result.failed_rows?.length ?? result.failed ?? 0;
-      setRun({ month, run: { rows: resultRows(result), issued, failed } });
-      setRetryFailedIds(new Set());
-      if (failed === 0) toast.success(issueMessage(issued, 0));
-    } catch (error) {
-      const packet = packetBlockFromError(error);
-      if (packet) setRunBlock({ month, block: packet });
-      else
-        setRunError(
-          "Die Rechnungen konnten nicht ausgestellt werden. Bitte versuchen Sie es erneut. Bereits vergebene Rechnungsnummern bleiben erhalten."
-        );
-    } finally {
-      setBusy(false);
-      await onChanged();
-    }
+    // Busy until the lists are refreshed: no second confirm against the old drafts (Nit 2).
+    await runThenRefresh(
+      setBusy,
+      async () => {
+        try {
+          const result = await issueAllSgbxiInvoicesAPI(month);
+          const issued = result.issued?.length ?? result.generated ?? 0;
+          const failed = result.failed_rows?.length ?? result.failed ?? 0;
+          const latest: IssueRun = { rows: resultRows(result), issued, failed };
+          setRun((current) => ({ month, run: nextRun(current?.month === month ? current.run : null, latest) }));
+          if (issued > 0 || failed > 0) setRetryFailedIds(new Set());
+          if (failed === 0) toast.success(issueMessage(issued, 0));
+        } catch (error) {
+          const packet = packetBlockFromError(error);
+          if (packet) setRunBlock({ month, block: packet });
+          else
+            setRunError(
+              "Die Rechnungen konnten nicht ausgestellt werden. Bitte versuchen Sie es erneut. Bereits vergebene Rechnungsnummern bleiben erhalten."
+            );
+        }
+      },
+      onChanged
+    );
   };
 
   const retry = async (row: ResultRow, rowsAtStart: ResultRow[]) => {
@@ -262,7 +270,7 @@ export function IssueStep({
       ) : fresh.length > 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-body text-text-primary">
-            <span className="font-semibold tabular-nums">{countAndTotal(fresh.length, freshCents)}</span>
+            <span className="font-semibold tabular-nums">{countAndTotal(scope.count, scope.cents)}</span>
             {alreadyIssued > 0 && (
               <span className="text-text-secondary"> · {plural(alreadyIssued, "Rechnung", "Rechnungen")} schon ausgestellt</span>
             )}
@@ -270,7 +278,7 @@ export function IssueStep({
           {lateBlocks > 0 && <p className="text-label text-text-secondary">{lateBlocksNote(lateBlocks)}</p>}
           <Button onClick={() => setConfirmOpen(true)} disabled={issuing || anyRetrying || !!drafts.packetBlock}>
             {issuing ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileText strokeWidth={1.75} aria-hidden="true" />}
-            {issuing ? "Rechnungen werden ausgestellt …" : issueButtonLabel(fresh.length, alreadyIssued)}
+            {issuing ? "Rechnungen werden ausgestellt …" : issueButtonLabel(scope.count, alreadyIssued)}
           </Button>
           {drafts.packetBlock && !issuing && (
             <p className="text-label text-text-secondary">Erst wenn die Angaben zum Leistungspaket vollständig sind, können Sie ausstellen.</p>
@@ -307,14 +315,15 @@ export function IssueStep({
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent initialFocus={cancelRef}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{issueConfirmTitle(fresh.length, alreadyIssued)}</AlertDialogTitle>
+            <AlertDialogTitle>{issueConfirmTitle(scope.count, alreadyIssued)}</AlertDialogTitle>
             <AlertDialogDescription>
               Jede Rechnung erhält eine feste Rechnungsnummer. Das lässt sich nicht rückgängig machen.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <p className="text-table font-medium tabular-nums text-text-primary">
-            {monthLabel} · {countAndTotal(fresh.length, freshCents)}
+            {monthLabel} · {countAndTotal(scope.count, scope.cents)}
           </p>
+          {retryNote && <p className="text-label text-text-secondary">{retryNote}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel ref={cancelRef}>Abbrechen</AlertDialogCancel>
             <Button onClick={issueAll} disabled={issuing}>

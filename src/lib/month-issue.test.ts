@@ -3,6 +3,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import type { SgbxiInvoiceCandidate } from "./api"
+import type { IssueRun } from "./month-issue.ts"
 import { DASHBOARD_FIXTURES } from "./dashboard-fixtures.ts"
 import { deriveMonthOverview } from "./month-steps.ts"
 import {
@@ -15,9 +16,13 @@ import {
   issueButtonLabel,
   issueConfirmTitle,
   issueMessage,
+  issueRetryNote,
+  issueScope,
   lateBlocksNote,
   monthDoneLines,
+  nextRun,
   resultRows,
+  runThenRefresh,
   splitDrafts,
   totalCents,
 } from "./month-issue.ts"
@@ -169,4 +174,70 @@ test("Übersicht links land on steps 3 and 4 of Monat abschließen", () => {
   const overview = deriveMonthOverview(DASHBOARD_FIXTURES.D())
   assert.equal(overview.steps[2].href, "/monatsabschluss?monat=112026#korrigieren")
   assert.equal(overview.steps[3].href, "/monatsabschluss?monat=112026#ausstellen")
+})
+
+test("confirm counts and totals what issue-all renders: new drafts and failed issues", () => {
+  // A late import adds 3 drafts to a month with 2 failed issues from an earlier run.
+  const candidates = [
+    candidate("a", { amount_cents: 10000 }),
+    candidate("b", { amount_cents: 12000 }),
+    candidate("c", { amount_cents: 20000 }),
+    candidate("d", { invoice_number: 900041, issue_failed: true, amount_cents: 5000 }),
+    candidate("e", { invoice_number: 900042, issue_failed: true, amount_cents: 7550 }),
+  ]
+  const scope = issueScope(candidates)
+  assert.deepEqual(scope, { count: 5, cents: 54550, fresh: 3, retried: 2 })
+  assert.equal(issueConfirmTitle(scope.count, 8), "5 weitere Rechnungen ausstellen?")
+  assert.equal(countAndTotal(scope.count, scope.cents), "5 Rechnungen · 545,50\u00a0€")
+  assert.equal(
+    issueRetryNote(scope.retried),
+    "Davon werden 2 fehlgeschlagene Rechnungen erneut ausgestellt; ihre Rechnungsnummern bleiben erhalten."
+  )
+  assert.equal(
+    issueRetryNote(1),
+    "Davon wird 1 fehlgeschlagene Rechnung erneut ausgestellt; ihre Rechnungsnummer bleibt erhalten."
+  )
+  // Without failed issues nothing changes.
+  const onlyNew = issueScope(candidates.slice(0, 3))
+  assert.deepEqual(onlyNew, { count: 3, cents: 42000, fresh: 3, retried: 0 })
+  assert.equal(issueRetryNote(onlyNew.retried), null)
+})
+
+test("a run that issued and failed nothing keeps the earlier run's rows", () => {
+  const first: IssueRun = {
+    rows: resultRows({
+      issued: [{ billing_detail_id: "a", invoice_number: 900050, patient_name: "Beispiel, a", amount_cents: 10000 }],
+      failed_rows: [],
+    }),
+    issued: 1,
+    failed: 0,
+  }
+  const empty: IssueRun = { rows: [], issued: 0, failed: 0 }
+  assert.equal(nextRun(first, empty), first)
+  assert.equal(nextRun(null, empty), empty)
+  const second: IssueRun = { ...first, issued: 2 }
+  assert.equal(nextRun(first, second), second)
+})
+
+test("the issue button stays busy until the lists are refreshed", async () => {
+  const events: string[] = []
+  const setBusy = (busy: boolean) => events.push(busy ? "busy" : "idle")
+  await runThenRefresh(
+    setBusy,
+    async () => {
+      events.push("issue")
+    },
+    async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      events.push("refreshed")
+    }
+  )
+  assert.deepEqual(events, ["busy", "issue", "refreshed", "idle"])
+
+  // A failing refresh still clears busy and does not throw.
+  events.length = 0
+  await runThenRefresh(setBusy, async () => {}, async () => {
+    throw new Error("network")
+  })
+  assert.deepEqual(events, ["busy", "idle"])
 })
