@@ -178,3 +178,11 @@ test("check failure 413/422: only the backend text, no retry", () => {
 test("an empty backend text falls back to the German default", () => {
   assert.equal(checkFailure(filesError("  ", 422)).title, "Die Rechnungen konnten nicht geprüft werden.")
 })
+
+test("busy (429, two builds running): the backend's German text and a retry", () => {
+  const busy = filesError("Es wird gerade schon eine Datei erstellt. Bitte versuchen Sie es gleich noch einmal.", 429)
+  const view = downloadFailure("zip", busy)
+  assert.equal(view.title, "Es wird gerade schon eine Datei erstellt. Bitte versuchen Sie es gleich noch einmal.")
+  assert.equal(view.retry, true)
+  assert.equal(view.description, "Es wurde keine Datei gespeichert.")
+})

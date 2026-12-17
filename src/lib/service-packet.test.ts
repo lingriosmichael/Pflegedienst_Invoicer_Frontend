@@ -90,7 +90,9 @@ test("packet stays on: start month missing or moved earlier uses the start endpo
     reason: "laut Vertrag",
   })
   // The start endpoint always needs a reason.
-  assert.equal(reasonRequired(undecided, { enabled: true, month: "112026", reason: "" }, NOW), true)
+  // No known start: a reason only for a month before the default (backend section 40).
+  assert.equal(reasonRequired(undecided, { enabled: true, month: "112026", reason: "" }, NOW), false)
+  assert.equal(reasonRequired(undecided, { enabled: true, month: "102026", reason: "" }, NOW), true)
 
   const on = { include_service_packet: true, service_packet_since: "082026" }
   assert.deepEqual(packetAction(on, { enabled: true, month: "082026", reason: "" }), { kind: "none" })
@@ -194,14 +196,14 @@ test("only a 409 is read as a Leistungspaket block (review PR 6, nit 5)", async 
 test("a flagged patient with an unreadable birthdate keeps 'Angaben prüfen' on save (pr6 #6)", () => {
   const flagged = { birthdate: "unbekannt", needs_review: true }
   assert.equal(birthdateToInput(flagged.birthdate, NOW), "")
-  // Untouched field: nothing non-empty goes back, so the backend keeps the flag.
-  assert.equal(birthdateToSave("", flagged, NOW), "")
+  // Untouched field: the stored text goes back; the backend keeps the flag for an invalid date.
+  assert.equal(birthdateToSave("", flagged, NOW), "unbekannt")
   assert.equal(unreadableBirthdate(flagged, NOW), "unbekannt")
   // A date entered: sent in the import's format, the flag clears.
   assert.equal(birthdateToSave("1941-04-03", flagged, NOW), "03.04.1941")
-  // Not flagged: an unknown format is kept as stored.
-  assert.equal(birthdateToSave("", { birthdate: "irgendwas", needs_review: false }, NOW), "irgendwas")
+  // Not flagged: an unknown format is kept as stored, and the form shows no hint.
+  assert.equal(birthdateToSave("", { birthdate: "irgendwas" }, NOW), "irgendwas")
   assert.equal(unreadableBirthdate({ birthdate: "irgendwas", needs_review: false }, NOW), null)
   // Unchanged readable date: back as stored.
-  assert.equal(birthdateToSave("1941-04-03", { birthdate: "3.4.41", needs_review: false }, NOW), "3.4.41")
+  assert.equal(birthdateToSave("1941-04-03", { birthdate: "3.4.41" }, NOW), "3.4.41")
 })

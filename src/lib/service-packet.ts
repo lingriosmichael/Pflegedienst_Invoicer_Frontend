@@ -104,7 +104,11 @@ export interface PacketFormInput {
 /** True when the form must ask for a reason. */
 export function reasonRequired(patient: PacketState | null | undefined, input: PacketFormInput, now: Date = new Date()): boolean {
   const action = packetAction(patient, input)
-  if (action.kind === "set_start") return true
+  if (action.kind === "set_start") {
+    // Backend rule (section 40): without a known start only a month before the default needs a reason;
+    // moving a known start earlier always does.
+    return patient?.service_packet_since ? true : isEarlier(action.month, defaultStartMonth(now))
+  }
   if (action.kind === "switch_on") return isEarlier(action.month, defaultStartMonth(now))
   if (action.kind === "switch_off") return isEarlier(input.month, defaultLastChargedMonth(now))
   return false
@@ -262,20 +266,17 @@ export function birthdateToInput(value: string | null | undefined, now: Date = n
 }
 
 /**
- * The birthdate a save sends. Unchanged dates go back as stored; a changed one in the import's format.
- * The backend clears "Angaben prüfen" for any non-empty birthdate, so a flagged patient whose stored
- * date does not parse sends an empty one: the flag stays until a real date is entered, and the next
- * import sets the stored text again (review pr6 #6).
+ * The birthdate a save sends: unchanged dates go back as stored, a changed one in the import's format.
+ * Since backend PR #11 only a valid date clears "Angaben prüfen", so an unreadable stored date sent
+ * back unchanged keeps the flag (review pr6 #6); the form says so under the field.
  */
 export function birthdateToSave(
   input: string,
-  patient: { birthdate?: string | null; needs_review?: boolean } | null | undefined,
+  patient: { birthdate?: string | null } | null | undefined,
   now: Date = new Date()
 ): string {
   const stored = patient?.birthdate ?? ""
-  if (input !== birthdateToInput(stored, now)) return birthdateFromInput(input)
-  if (input === "" && stored.trim() && patient?.needs_review) return ""
-  return stored
+  return input === birthdateToInput(stored, now) ? stored : birthdateFromInput(input)
 }
 
 /** A flagged patient's stored birthdate that the form cannot show (pr6 #6), else null. */
