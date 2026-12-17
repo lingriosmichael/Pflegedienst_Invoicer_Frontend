@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { LateBlockConflictList } from "@/components/late-block-conflict-list";
 import { isValidBillingMonth } from "@/lib/utils";
+import { formatEuro, formatPeriod } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -29,6 +30,9 @@ export default function GenerateInvoicesPage() {
   const [lateBlockConflicts, setLateBlockConflicts] = useState<LateBlockConflict[]>([]);
 
   const monthOk = isValidBillingMonth(abrechnungsmonat);
+  // A3: what all listed invoices ask patients to pay, summed in cents.
+  const totalCents = candidates.reduce((sum, candidate) => sum + Math.round(candidate.patient_pays * 100), 0);
+  const countLabel = `${candidates.length} ${candidates.length === 1 ? "Rechnung" : "Rechnungen"}`;
 
   const handleMarkReady = async () => {
     if (!monthOk) {
@@ -140,24 +144,36 @@ export default function GenerateInvoicesPage() {
               <div className="border-b bg-surface-subtle px-4 py-3 text-table text-text-secondary">
                 Alle aufgeführten SGB-XI-Rechnungen werden zusammen erstellt. Entlastungsleistungen werden ausschließlich nach bestätigter RZH-Korrektur im RZH-Abgleich einzeln erstellt.
               </div>
+              <div className="flex items-baseline justify-between gap-3 border-b px-4 py-2 text-label text-text-secondary">
+                <span>Patient</span>
+                <span>Patient zahlt</span>
+              </div>
               <ul className="divide-y">
                 {candidates.map((candidate) => (
                     <li key={candidate.billing_detail_id}>
                       <div className="flex items-start gap-3 p-4">
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium text-text-primary">{candidate.patient_name}</span>
-                          <span className="block text-table text-text-secondary">{candidate.service_period}</span>
+                          <span className="block text-table text-text-secondary tabular-nums">
+                            {candidate.period_start_date || candidate.period_end_date
+                              ? formatPeriod(candidate.period_start_date, candidate.period_end_date)
+                              : candidate.service_period}
+                          </span>
                           {candidate.service_packet_amount > 0 && (
                             <span className="block text-caption text-text-secondary">inkl. 40,00 € Leistungspaket</span>
                           )}
                         </span>
                         <span className="whitespace-nowrap font-medium tabular-nums">
-                          {candidate.invoice_total.toLocaleString("de-DE", { style: "currency", currency: "EUR" })}
+                          {formatEuro(candidate.patient_pays)}
                         </span>
                       </div>
                     </li>
                 ))}
               </ul>
+              <div className="flex items-baseline justify-between gap-3 border-t bg-surface-subtle px-4 py-3 font-semibold text-text-primary">
+                <span>Summe · {countLabel}</span>
+                <span className="whitespace-nowrap tabular-nums">{formatEuro(totalCents / 100)}</span>
+              </div>
             </div>
           )}
 

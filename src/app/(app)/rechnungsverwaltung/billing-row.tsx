@@ -53,7 +53,7 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
 
   const nextStatus = getNextStatus(status);
   const isFinal = FINAL_STATUSES.includes(status);
-  const current = billingStatus(status, billingDetail.invoice_number);
+  const current = billingStatus(status, billingDetail.invoice_number, billingDetail.pdf_state);
   const pending = pendingStatus ? billingStatus(pendingStatus, billingDetail.invoice_number) : null;
 
   let daysOutstanding: number | null = null;
@@ -88,6 +88,13 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
         <TableCell className="px-2 tabular-nums">{billingDetail.invoice_number || "-"}</TableCell>
         <TableCell className="px-2 text-right tabular-nums">{formatEuro(billingDetail.sum_total)}</TableCell>
         <TableCell className="px-2 text-right tabular-nums">{formatEuro(billingDetail.sum_covered)}</TableCell>
+        <TableCell
+          className="px-2 text-right font-semibold text-text-primary tabular-nums"
+          title={billingDetail.service_packet_amount > 0 ? "inkl. 40,00 € Leistungspaket" : undefined}
+        >
+          {formatEuro(billingDetail.patient_pays)}
+          {billingDetail.service_packet_amount > 0 && <span className="sr-only"> inkl. 40,00 € Leistungspaket</span>}
+        </TableCell>
         <TableCell className="px-2" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center gap-1.5">
             <Tooltip>
@@ -119,6 +126,12 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
               )}
               <TooltipContent>{isFinal ? "Der Status ist endgültig." : "Klicken, um den Status zu ändern."}</TooltipContent>
             </Tooltip>
+            {billingDetail.pdf_state === "outdated" && status === "invoice_needed" && (
+              // V6: the lines were changed after the PDF was created.
+              <StatusBadge tone="warning" icon title="Das PDF zeigt noch die alten Beträge. Bitte neu erstellen.">
+                PDF veraltet
+              </StatusBadge>
+            )}
             {daysOutstanding !== null && (
               // "Tage offen" sits next to "Versendet" (it only exists for sent invoices), so the
               // table fits at 1440 px. Long-unpaid is amber, not red: red is for errors (brand-to-code §1.4).
@@ -138,7 +151,7 @@ export function BillingRow({ billingDetail, onSaved }: { billingDetail: BillingD
       </TableRow>
 
       <TableRow className="border-0">
-        <TableCell colSpan={9} className="h-auto p-0">
+        <TableCell colSpan={10} className="h-auto p-0">
           <AnimatePresence initial={false}>
             {open && (
               <motion.div
