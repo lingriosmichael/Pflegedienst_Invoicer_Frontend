@@ -67,7 +67,8 @@ test("step 1 needs SGB XI and Entlastungsleistung, SGB V and VP are hints", () =
 test("C: Absetzungen make step 2 the next step, with the 7-day reminder", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.C())
   assert.deepEqual(o.steps.map((s) => s.state), ["done", "needs_attention", "done", "in_progress"])
-  assert.equal(o.steps[1].title, "5 Absetzungen warten auf Ihre Entscheidung")
+  // M6: every open Absetzung of the month counts (5 waiting for a decision + 1 unmatched).
+  assert.equal(o.steps[1].title, "6 Absetzungen offen")
   assert.deepEqual(o.steps[1].details[0], { text: "davon 2 seit mehr als 7 Tagen", tone: "warning" })
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#rzh")
   assert.equal(o.steps[1].href, "/rzh-abgleich?monat=112026#pruefen")
@@ -97,12 +98,42 @@ test("C2: unregistered RZH file", () => {
   assert.equal(o.steps[2].state, "in_progress")
 })
 
-test("only unmatched Absetzungen: step 2 done with a hint", () => {
+test("M6: only unmatched Absetzungen: step 2 is not 'Erledigt' while one is open", () => {
   const s = baseSummary()
   s.rzh!.month.unmatched = 1
   const o = deriveMonthOverview(s)
-  assert.equal(o.steps[1].state, "done")
-  assert.equal(o.steps[1].details[0].text, "1 Absetzung wartet auf einen späteren Import")
+  assert.equal(o.steps[1].state, "needs_attention")
+  assert.equal(o.steps[1].title, "1 Absetzung offen")
+})
+
+test("M6: one count for step 2 and the Übersicht tile", async () => {
+  const { openAbsetzungen } = await import("./month-steps.ts")
+  const c = DASHBOARD_FIXTURES.C()
+  assert.deepEqual(openAbsetzungen(c), { count: 6, overdue: 2, allMonths: false, otherMonths: 1, otherMonthsOverdue: 0 })
+  const s = baseSummary()
+  s.rzh!.month.statement_registered = null
+  s.rzh!.all = { open: 3, decision_needed: 2, unmatched: 1, overdue: 1 }
+  assert.deepEqual(openAbsetzungen(s), { count: 3, overdue: 1, allMonths: true, otherMonths: 0, otherMonthsOverdue: 0 })
+  assert.equal(openAbsetzungen({ rzh: null }), null)
+})
+
+test("B1: the sidebar counts every month; older overdue Absetzungen still warn on the Übersicht", async () => {
+  const { openAbsetzungen, allOpenAbsetzungen } = await import("./month-steps.ts")
+  // November: 2 open (1 overdue). October: 3 still open (2 overdue).
+  const s = baseSummary()
+  s.rzh!.month = { ...s.rzh!.month, decision_needed: 1, unmatched: 1, overdue: 1 }
+  s.rzh!.all = { open: 5, decision_needed: 4, unmatched: 1, overdue: 3 }
+  // Step 2 and the tile: the month, plus the other months with their own 7-day count.
+  assert.deepEqual(openAbsetzungen(s), { count: 2, overdue: 1, allMonths: false, otherMonths: 3, otherMonthsOverdue: 2 })
+  assert.equal(deriveMonthOverview(s).steps[1].title, "2 Absetzungen offen")
+  // The pill links to the all-months list: it counts what that list shows, red for any overdue one.
+  assert.deepEqual(allOpenAbsetzungen(s), { count: 5, overdue: 3 })
+  // No overdue in the month, but an old one elsewhere: the pill still turns red.
+  s.rzh!.month.overdue = 0
+  s.rzh!.all.overdue = 1
+  assert.equal(allOpenAbsetzungen(s)!.overdue, 1)
+  assert.equal(openAbsetzungen(s)!.otherMonthsOverdue, 1)
+  assert.equal(allOpenAbsetzungen({ rzh: null }), null)
 })
 
 test("statement_registered null falls back to all months", () => {
@@ -271,18 +302,13 @@ test("step 1: uploaded but no Pflegekonto run yet", () => {
   assert.equal(o.steps[0].details[0].text, "Hochgeladen am 12.12.2026")
 })
 
-test("C: more overdue than waiting (some wait for an import) is not 'davon'", () => {
+test("C: the overdue Absetzungen are part of the open ones ('davon')", () => {
   const s = DASHBOARD_FIXTURES.C()
   s.rzh!.month.decision_needed = 1
   s.rzh!.month.overdue = 2
   const o = deriveMonthOverview(s)
-  assert.deepEqual(o.steps[1].details[0], { text: "2 seit mehr als 7 Tagen offen", tone: "warning" })
-})
-
-test("Übersicht: the help line names this month and the one usually billed (U6)", async () => {
-  const { billingMonthHint } = await import("./billing-month.ts")
-  assert.equal(billingMonthHint(new Date(2026, 11, 17)), "Im Dezember rechnen Sie in der Regel den November ab.")
-  assert.equal(billingMonthHint(new Date(2027, 0, 5)), "Im Januar rechnen Sie in der Regel den Dezember ab.")
+  assert.equal(o.steps[1].title, "2 Absetzungen offen")
+  assert.deepEqual(o.steps[1].details[0], { text: "davon 2 seit mehr als 7 Tagen", tone: "warning" })
 })
 
 test("Monat abschließen: hard dependencies (BR-3), file only, SGB XI only, drafts present", async () => {
@@ -396,7 +422,7 @@ test("step 2 names each file by its RZH status", () => {
   const waiting = DASHBOARD_FIXTURES.I()
   waiting.rzh!.month.decision_needed = 2
   const w = deriveMonthOverview(waiting).steps[1]
-  assert.equal(w.title, "2 Absetzungen warten auf Ihre Entscheidung")
+  assert.equal(w.title, "2 Absetzungen offen")
   assert.ok(w.details.some((d) => d.text.startsWith("Abrechnung November Teil 2.pdf ausgewertet")))
 
   // Every file parsed: nothing named.

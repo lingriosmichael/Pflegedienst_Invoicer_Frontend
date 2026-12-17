@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, FormEvent, useEffect } from "react";
+import { useState, FormEvent, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
@@ -17,6 +17,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (status === "authenticated") {
@@ -33,10 +34,19 @@ export default function LoginPage() {
       router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Anmeldung fehlgeschlagen.");
+      // M4: after a wrong password the field is emptied and focused, so the next try starts clean
+      // (it used to keep the old text and only look selected, so typing appended to it).
+      setPassword("");
+      passwordRef.current?.focus();
     } finally {
       setLoading(false);
     }
   };
+
+  // m13: with a valid token the app goes straight on; no login form flashes first.
+  if (status !== "unauthenticated") {
+    return <main className="flex min-h-screen flex-1 bg-app-radial" aria-busy="true" />;
+  }
 
   return (
     <main className="flex min-h-screen flex-1 items-center justify-center bg-app-radial p-4">
@@ -70,7 +80,9 @@ export default function LoginPage() {
                 <Label htmlFor="password">Passwort</Label>
                 <Input
                   id="password"
+                  ref={passwordRef}
                   type="password"
+                  aria-invalid={error ? true : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"

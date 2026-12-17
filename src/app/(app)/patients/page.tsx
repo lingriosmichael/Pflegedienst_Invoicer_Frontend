@@ -168,7 +168,6 @@ function PatientsPageContent() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Patienten"
-        description="Stammdaten der Patienten anlegen, ansehen und bearbeiten."
         actions={
           <Button onClick={() => openForm(null)}>
             <Plus strokeWidth={1.75} aria-hidden="true" />
@@ -210,13 +209,11 @@ function PatientsPageContent() {
         <EmptyState
           icon={Users}
           title="Noch keine Patienten angelegt."
-          description="Legen Sie den ersten Patienten mit „Neuer Patient“ an."
         />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Search}
           title="Keine Patienten gefunden."
-          description="Versuchen Sie einen anderen Suchbegriff."
           action={
             <Button variant="outline" onClick={() => setSearch("")}>
               Suche zurücksetzen

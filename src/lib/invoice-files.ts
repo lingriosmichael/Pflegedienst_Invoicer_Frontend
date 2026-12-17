@@ -239,3 +239,29 @@ export function checkFailure(error: unknown): Omit<FilesFailureView, "skipped"> 
   if (status !== null && GERMAN_DETAIL_STATUSES.has(status)) return { title, retry: false }
   return { title, description: RETRY_HINT, retry: true }
 }
+
+const SENT_STATUSES = new Set(["sent", "overdue", "paid"])
+
+/**
+ * m8 (QA 17 Dec 2026): what the file holds besides invoices still to send, so
+ * staff don't mail a cancelled or already sent invoice again:
+ * "2 storniert · 5 bereits versendet". Null when there is none or the rows are unknown.
+ */
+export function includedStatusNote(
+  check: Pick<InvoiceFilesCheck, "included">,
+  rows: { billing_detail_id: string; status: string }[] | undefined
+): string | null {
+  if (!rows || rows.length === 0) return null
+  const status = new Map(rows.map((row) => [row.billing_detail_id, row.status]))
+  let cancelled = 0
+  let sent = 0
+  for (const entry of check.included) {
+    const value = status.get(entry.billing_detail_id)
+    if (value === "cancelled") cancelled += 1
+    else if (value && SENT_STATUSES.has(value)) sent += 1
+  }
+  const parts: string[] = []
+  if (cancelled > 0) parts.push(`${countFormat.format(cancelled)} storniert`)
+  if (sent > 0) parts.push(`${countFormat.format(sent)} bereits versendet`)
+  return parts.length ? parts.join(" · ") : null
+}

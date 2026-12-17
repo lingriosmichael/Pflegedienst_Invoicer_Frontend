@@ -176,9 +176,9 @@ function ServicesEditor({
     <div className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{target.heading ?? "Leistungen bearbeiten"} · {target.patientName}</DialogTitle>
-        <DialogDescription>
-          {period ? `Leistungszeitraum ${period}. ` : ""}
-          Ändern Sie die Menge oder entfernen Sie eine Leistung. Der Rechnungsbetrag wird beim Speichern neu berechnet.
+        {/* Labels only, no explaining (QA M2/m16). */}
+        <DialogDescription className={period ? undefined : "sr-only"}>
+          {period ? `Leistungszeitraum ${period}` : "Leistungen bearbeiten"}
         </DialogDescription>
       </DialogHeader>
 

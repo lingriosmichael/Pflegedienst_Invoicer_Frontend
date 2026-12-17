@@ -49,9 +49,8 @@ export function confirmTexts(item: ReconciliationItem): { title: string; body: s
   const month = serviceMonthLabel(item.service_period_start, item.service_period_end)
   return {
     title: `${name} zahlt ${amount} selbst?`,
-    body:
-      `Die Kasse hat diesen Betrag${month ? ` für ${month}` : ""} abgesetzt. ` +
-      "Danach können Sie dafür eine Privatrechnung ausstellen. Das Entlastungskonto ändert sich dadurch nicht.",
+    // Facts only, no explaining (QA M2).
+    body: month ? `Absetzung der Kasse für ${month}` : "Absetzung der Kasse",
   }
 }
 
@@ -59,9 +58,7 @@ export function confirmTexts(item: ReconciliationItem): { title: string; body: s
 export function dismissTexts(item: ReconciliationItem): { title: string; body: string } {
   return {
     title: `Absetzung von ${absetzungEuro(item.amount_cents)} für ${itemPatientName(item)} ohne Rechnung abschließen?`,
-    body:
-      "Der Patient erhält dafür keine Rechnung, und es werden keine Beträge geändert. " +
-      "Die Absetzung bleibt mit Ihrem Grund in der Historie sichtbar.",
+    body: "Der Patient erhält dafür keine Rechnung.",
   }
 }
 

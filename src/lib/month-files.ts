@@ -11,6 +11,12 @@ import type {
   RzhFileParseStatus,
 } from "./api"
 
+/** m1: the stored name `Name_<uuid>.pdf` without the uuid (same rule as rzh-cases.ts `storedFileDisplayName`). */
+function withoutUploadId(fileName: string): string {
+  const match = /^(.+)_[0-9a-f]{32}(\.pdf)$/i.exec(fileName.trim())
+  return match ? `${match[1]}${match[2]}` : fileName
+}
+
 export const IMPORT_MODES: ImportMode[] = ["sgbxi", "sgbv", "verhinderungspflege", "entleistung"]
 
 export interface MonthFile {
@@ -39,7 +45,7 @@ export function monthFiles(summary: DashboardSummary | undefined): MonthFile[] {
     return imp.files.map((file) => ({
       importId: file.import_id,
       fileName: file.file_name,
-      displayName: file.display_name || file.file_name,
+      displayName: withoutUploadId(file.display_name || file.file_name),
       uploadedAt: file.uploaded_at,
       committed: file.committed,
       modes: file.modes,
@@ -57,7 +63,7 @@ export function monthFiles(summary: DashboardSummary | undefined): MonthFile[] {
     {
       importId: imp.import_id,
       fileName: imp.file_name,
-      displayName: imp.display_name || imp.file_name,
+      displayName: withoutUploadId(imp.display_name || imp.file_name),
       uploadedAt: imp.last_import_at,
       committed: IMPORT_MODES.reduce((sum, mode) => sum + (imp.modes[mode]?.committed ?? 0), 0),
       modes,

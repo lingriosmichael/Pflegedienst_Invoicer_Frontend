@@ -29,6 +29,7 @@ import { invoiceListHref, IssueStep } from "@/components/monatsabschluss/issue-s
 import { RzhStep } from "@/components/monatsabschluss/rzh-step";
 import { StepSection, StepSectionSkeleton } from "@/components/monatsabschluss/step-section";
 import { useMonthDrafts } from "@/components/monatsabschluss/use-month-drafts";
+import { UnavailableMonthNote } from "@/components/unavailable-month-note";
 
 const STEP_ORDER: StepKey[] = ["import", "rzh", "corrections", "issue"];
 const STEP_NAMES: Record<StepKey, string> = {
@@ -36,17 +37,6 @@ const STEP_NAMES: Record<StepKey, string> = {
   rzh: "RZH prüfen",
   corrections: "Leistungen korrigieren",
   issue: "Rechnungen ausstellen",
-};
-/**
- * One help line per step (audit X5). Steps 1 and 2 have none: their drop
- * zone and buttons name the next action (Michael, 17 Dec 2026: no
- * explaining). The full guide is the "Hilfe" page.
- */
-const STEP_HELP: Partial<Record<StepKey, string>> = {
-  corrections:
-    "Prüfen Sie die Rechnungsentwürfe, bevor Sie sie ausstellen. Noch hat keine Rechnung eine Nummer; Mengen und Leistungen lassen sich ändern.",
-  issue:
-    "Beim Ausstellen bekommt jede Rechnung eine feste Rechnungsnummer und ein PDF. Die App fragt vorher noch einmal nach.",
 };
 const ANCHOR_TO_STEP = Object.fromEntries(STEP_ORDER.map((key) => [STEP_ANCHORS[key], key])) as Record<string, StepKey>;
 
@@ -75,7 +65,8 @@ function MonthClosing() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const month = resolveClosingMonth(searchParams.get("monat"));
+  const requestedMonth = searchParams.get("monat");
+  const month = resolveClosingMonth(requestedMonth);
   const monthLabel = billingMonthLabel(month);
 
   const query = useDashboardSummary(month, { refetchOnMount: "always" });
@@ -210,17 +201,10 @@ function MonthClosing() {
 
   return (
     <div className="flex flex-col gap-8" aria-busy={isFetching}>
-      <PageHeader
-        title="Monat abschließen"
-        description={
-          <>
-            Abrechnungsmonat {monthLabel} ·{" "}
-            <Link href="/hilfe#monat" className="font-medium text-primary underline-offset-4 hover:underline">
-              So funktioniert der Monat
-            </Link>
-          </>
-        }
-      />
+      {/* Labels and steps only, no intro text (Michael, 17 Dec 2026; QA M2). */}
+      <PageHeader title="Monat abschließen" />
+
+      <UnavailableMonthNote requested={requestedMonth} shown={month} />
 
       <ClosingMonthSelect
         month={month}
@@ -284,7 +268,6 @@ function MonthClosing() {
                   headingRef={(el) => {
                     headingRefs.current[key] = el;
                   }}
-                  help={STEP_HELP[key]}
                   footer={
                     next && !nextBlocked && canLeaveStep(key, fresh) ? (
                       <Button variant="outline" onClick={() => advance(key)} disabled={running}>
@@ -306,7 +289,7 @@ function MonthClosing() {
                   ) : key === "rzh" ? (
                     <RzhStep month={month} summary={fresh} onActionDone={(options) => onActionDone("rzh", step.state, options)} />
                   ) : key === "corrections" ? (
-                    <CorrectionsStep month={month} summary={fresh} drafts={drafts} onChanged={refreshAll} />
+                    <CorrectionsStep month={month} summary={fresh} drafts={drafts} onChanged={refreshAll} locked={issueBusy} />
                   ) : (
                     <IssueStep
                       month={month}

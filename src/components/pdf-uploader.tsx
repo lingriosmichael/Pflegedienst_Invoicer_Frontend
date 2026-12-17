@@ -63,7 +63,7 @@ export function PdfDropZone({ title, busyText, disabled = false, onFile, errorId
       )}
       <p className="text-title font-semibold text-text-primary">{title}</p>
       <p className="text-label text-text-secondary" role={busy ? "status" : undefined}>
-        {busyText ?? "PDF, höchstens 50 MB. Ziehen Sie die Datei hierher oder klicken Sie, um sie auszuwählen."}
+        {busyText ?? "PDF, höchstens 50 MB"}
       </p>
     </div>
   );

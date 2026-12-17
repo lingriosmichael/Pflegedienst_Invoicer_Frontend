@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,6 +53,7 @@ import { MarkSentDialog } from "@/components/invoices/mark-sent-dialog";
 import { ServicesDialog, type ServicesDialogTarget } from "@/components/invoices/services-dialog";
 import { StornoDialog } from "@/components/invoices/storno-dialog";
 import { useCorrectionFlow } from "@/components/invoices/correction-flow";
+import { UnavailableMonthNote } from "@/components/unavailable-month-note";
 
 /** Most ids one bulk request takes (backend MAX_BULK_IDS). */
 const MAX_SELECTION = 500;
@@ -71,6 +72,9 @@ function InvoiceList() {
   const selected = selection.key === filterKey ? selection.rows : new Map<string, InvoiceListRow>();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialogRows, setDialogRows] = useState<InvoiceListRow[] | null>(null);
+  // m9: after "Als versendet markieren" the selection bar (and its button) is gone: focus the list.
+  const bulkSendRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLElement>(null);
   const [paidRow, setPaidRow] = useState<InvoiceListRow | null>(null);
   const [editing, setEditing] = useState<ServicesDialogTarget | null>(null);
   const [cancelRow, setCancelRow] = useState<InvoiceListRow | null>(null);
@@ -208,13 +212,13 @@ function InvoiceList() {
       kind,
       source: { billing_detail_ids: selectedRows.map((row) => row.billing_detail_id) },
       scope: `Auswahl: ${plural(selectedRows.length, "Rechnung", "Rechnungen")}`,
+      rows: selectedRows.map((row) => ({ billing_detail_id: row.billing_detail_id, status: row.status })),
     });
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Rechnungen"
-        description="Rechnungen eines Abrechnungsmonats finden, als versendet markieren, herunterladen und drucken."
         actions={
           <Button
             variant="outline"
@@ -231,11 +235,14 @@ function InvoiceList() {
         }
       />
 
+      {filters.month !== ALL_MONTHS && <UnavailableMonthNote requested={searchParams.get("monat")} shown={filters.month} />}
+
       <InvoiceFilterBar
         filters={filters}
         totals={totals}
         patientName={patientName}
         onChange={setFilters}
+        numberSearch={!!data?.number_search}
       />
 
       {result && (
@@ -306,7 +313,13 @@ function InvoiceList() {
           </AlertDescription>
         </Alert>
       ) : (
-        <section aria-label="Rechnungsliste" aria-busy={isFetching} className="panel overflow-hidden">
+        <section
+          ref={listRef}
+          tabIndex={-1}
+          aria-label="Rechnungsliste"
+          aria-busy={isFetching}
+          className="panel overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
           <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border-default px-4 py-3">
             {loading || !totals ? (
               <Skeleton className="h-5 w-80 max-w-full" />
@@ -356,7 +369,7 @@ function InvoiceList() {
                     onClick={() => openFiles(kind)}
                   />
                 ))}
-                <Button size="sm" onClick={() => setDialogRows(selectedRows)}>
+                <Button ref={bulkSendRef} size="sm" onClick={() => setDialogRows(selectedRows)}>
                   <Send strokeWidth={1.75} aria-hidden="true" />
                   Als versendet markieren
                 </Button>
@@ -372,11 +385,6 @@ function InvoiceList() {
                 variant="inline"
                 icon={SearchX}
                 title="Keine Rechnungen mit diesem Filter."
-                description={
-                  filters.onlyInvoices
-                    ? "„Nur Rechnungen“ blendet Einträge aus, die keine Rechnung brauchen (zum Beispiel „Von der Kasse gedeckt“)."
-                    : undefined
-                }
                 action={
                   <Button variant="outline" onClick={resetFilters}>
                     Filter zurücksetzen
@@ -497,7 +505,12 @@ function InvoiceList() {
       <p className="sr-only" aria-live="polite">
         {files.announcement}
       </p>
-      <MarkSentDialog rows={dialogRows} onOpenChange={(open) => !open && setDialogRows(null)} onDone={onMarked} />
+      <MarkSentDialog
+        rows={dialogRows}
+        onOpenChange={(open) => !open && setDialogRows(null)}
+        onDone={onMarked}
+        finalFocus={() => (bulkSendRef.current?.isConnected ? bulkSendRef.current : listRef.current)}
+      />
     </div>
   );
 }

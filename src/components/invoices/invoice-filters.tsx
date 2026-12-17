@@ -151,6 +151,8 @@ function SearchField({ value, onSearch }: { value: string; onSearch: (q: string)
           maxLength={100}
           placeholder="Name oder Rechnungsnummer"
           aria-describedby={hintId}
+          // m15: one clear button (ours), not the browser's own as well.
+          className="[&::-webkit-search-cancel-button]:appearance-none"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -186,10 +188,13 @@ function StatusChips({
   selected,
   totals,
   onSelect,
+  numberSearch,
 }: {
   selected: StatusSlug | null;
   totals: InvoiceListTotals | undefined;
   onSelect: (slug: StatusSlug | null) => void;
+  /** m11: a number search ignores the status, so "Alle" shows as pressed meanwhile. */
+  numberSearch: boolean;
 }) {
   const chips: { slug: StatusSlug | null; label: string; danger?: boolean }[] = [
     { slug: null, label: "Alle" },
@@ -198,7 +203,7 @@ function StatusChips({
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status">
       {chips.map((chip) => {
-        const active = selected === chip.slug;
+        const active = numberSearch ? chip.slug === null : selected === chip.slug;
         const count = chipCount(totals, chip.slug);
         const alarm = chip.danger && !!count;
         return (
@@ -206,6 +211,8 @@ function StatusChips({
             key={chip.slug ?? "alle"}
             type="button"
             aria-pressed={active}
+            // m9: a name with the count, not the bare thin space while the count loads.
+            aria-label={count === null ? chip.label : `${chip.label}, ${countFormat.format(count)}`}
             onClick={() => onSelect(chip.slug)}
             className={cn(
               "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-label font-medium whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
@@ -237,12 +244,15 @@ export function InvoiceFilterBar({
   totals,
   patientName,
   onChange,
+  numberSearch = false,
 }: {
   filters: InvoiceFilters;
   totals: InvoiceListTotals | undefined;
   /** Name for the patient chip; null while unknown. */
   patientName: string | null;
   onChange: (patch: Partial<InvoiceFilters>) => void;
+  /** The list shows a number search (status chip ignored). */
+  numberSearch?: boolean;
 }) {
   const onlyInvoicesId = useId();
   return (
@@ -254,18 +264,28 @@ export function InvoiceFilterBar({
         <div className="flex h-10 items-center gap-2">
           <Checkbox
             id={onlyInvoicesId}
+            // m9: the checkbox is a span; the label's htmlFor does not name it.
+            aria-labelledby={`${onlyInvoicesId}-label`}
             checked={filters.onlyInvoices}
             onCheckedChange={(checked) => onChange({ onlyInvoices: checked === true })}
           />
-          <label htmlFor={onlyInvoicesId} className="flex cursor-pointer flex-col text-label font-medium text-text-primary">
+          <label
+            id={`${onlyInvoicesId}-label`}
+            htmlFor={onlyInvoicesId}
+            className="cursor-pointer text-label font-medium text-text-primary"
+          >
             Nur Rechnungen
-            <span className="text-caption font-normal text-text-secondary">ohne Einträge, die keine Rechnung brauchen</span>
           </label>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <StatusChips selected={filters.status} totals={totals} onSelect={(status) => onChange({ status })} />
+        <StatusChips
+          selected={filters.status}
+          totals={totals}
+          onSelect={(status) => onChange({ status })}
+          numberSearch={numberSearch}
+        />
         {filters.patientId && (
           <span className="inline-flex h-8 items-center gap-1 rounded-full border border-primary-border bg-primary-soft pr-1 pl-3 text-label font-medium text-primary">
             Patient: {patientName ?? "…"}

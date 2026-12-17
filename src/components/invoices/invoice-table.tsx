@@ -46,6 +46,7 @@ import {
   isCorrectionDraft,
   isStornoDocument,
   relationCaption,
+  correctionNumbers,
   stornoAction,
   stornoBlockText,
 } from "@/lib/storno";
@@ -153,6 +154,7 @@ export function InvoiceTable({
   const selectedOnPage = rows.filter((row) => selected.has(row.billing_detail_id)).length;
   const allOnPage = rows.length > 0 && selectedOnPage === rows.length;
   const columns = showMonth ? 13 : 12;
+  const corrected = correctionNumbers(rows);
 
   return (
     // Inner scroll area so the header can stay in view (spec: sticky header).
@@ -194,6 +196,7 @@ export function InvoiceTable({
           <InvoiceRow
             key={row.billing_detail_id}
             row={row}
+            correctedBy={corrected.get(row.billing_detail_id) ?? null}
             columns={columns}
             showMonth={showMonth}
             checked={selected.has(row.billing_detail_id)}
@@ -219,6 +222,7 @@ export function InvoiceTable({
 
 function InvoiceRow({
   row,
+  correctedBy,
   columns,
   showMonth,
   checked,
@@ -237,6 +241,8 @@ function InvoiceRow({
   onError,
 }: {
   row: InvoiceListRow;
+  /** m12: the number of the korrigierte Rechnung that replaced this cancelled invoice (same page). */
+  correctedBy: number | null;
   columns: number;
   showMonth: boolean;
   checked: boolean;
@@ -274,7 +280,7 @@ function InvoiceRow({
   const stornoHint = storno === "blocked" ? stornoBlockText(row.storno_block, row.storno?.invoice_number) : null;
   const correctable = canCreateCorrection(row);
   const correctionDraft = isCorrectionDraft(row);
-  const caption = relationCaption(row);
+  const caption = relationCaption(row, correctedBy);
 
   useEffect(() => {
     if (!highlighted) return;
@@ -629,6 +635,7 @@ function InvoiceRow({
                     onCancel,
                     cancelledBy: cancelled ? (row.storno?.invoice_number ?? row.related_invoice_number ?? null) : null,
                     cancelledOn: cancelled ? (row.storno?.storno_date ?? null) : null,
+                    correctionId: cancelled ? (row.correction_billing_detail_id ?? null) : null,
                     onCorrect: correctable ? onCorrect : undefined,
                     correctionPending,
                     onIssueCorrection: correctionDraft ? onIssueCorrection : undefined,

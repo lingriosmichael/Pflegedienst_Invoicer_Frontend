@@ -38,6 +38,8 @@ export interface ExpandedRowStorno {
   /** A cancelled invoice: the Stornorechnung's number and date. */
   cancelledBy: number | null;
   cancelledOn: string | null;
+  /** m12: a cancelled invoice's korrigierte Rechnung (its `billing_detail_id`), once one exists. */
+  correctionId?: string | null;
   /** "Korrigierte Rechnung ausstellen" (a cancelled invoice without one yet). */
   onCorrect?: () => void;
   correctionPending?: boolean;
@@ -80,6 +82,14 @@ export function ExpandedRow({
   storno?: ExpandedRowStorno;
 }) {
   const queryClient = useQueryClient();
+  // m12: "korrigiert durch Nr. …" next to "Storniert durch …": the number of the korrigierte Rechnung.
+  const correctionId = storno?.cancelledBy ? (storno.correctionId ?? null) : null;
+  const correction = useQuery({
+    queryKey: servicesQueryKey(correctionId ?? ""),
+    queryFn: () => getBillingDetailServicesAPI(correctionId ?? ""),
+    enabled: !!correctionId,
+  });
+  const correctionNumber = correction.data?.invoice_number ?? null;
   const id = billingDetail.billing_detail_id;
   const locked = billingDetail.locked ?? ["sent", "paid"].includes(billingDetail.billing_status);
   const [error, setError] = useState<string | null>(null);
@@ -168,6 +178,19 @@ export function ExpandedRow({
             <span>
               Storniert durch Stornorechnung Nr. {storno.cancelledBy}
               {storno.cancelledOn ? ` vom ${formatDate(storno.cancelledOn)}` : ""}.
+              {correctionId && correction.data && (
+                <>
+                  {" "}
+                  {correctionNumber ? (
+                    <Link href={`/rechnungen?q=${correctionNumber}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                      Korrigiert durch Rechnung Nr. {correctionNumber}
+                    </Link>
+                  ) : (
+                    "Korrigierte Rechnung als Entwurf angelegt"
+                  )}
+                  .
+                </>
+              )}
             </span>
             {storno.onCorrect && (
               <Button onClick={storno.onCorrect} disabled={storno.correctionPending}>

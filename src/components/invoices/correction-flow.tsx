@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, Loader2, TriangleAlert, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Loader2, TriangleAlert, X } from "lucide-react";
 
 import { createCorrectionAPI, getBillingDetailServicesAPI, regenerateBillingPdfAPI, type InvoiceListRow } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
@@ -69,10 +69,15 @@ export function useCorrectionFlow({ onChanged }: { onChanged: () => void }) {
   const [issuing, setIssuing] = useState<CorrectionTarget | null>(null);
   // Problems stay on the page (X4), with a way to the existing korrigierte Rechnung where there is one.
   const [problem, setProblem] = useState<{ text: string; existing?: CorrectionTarget; href?: string } | null>(null);
+  // m6: the new number stays on the page after the dialog closes, with a way to the invoice.
+  const [issued, setIssued] = useState<{ invoiceNumber: number | null; patientName: string } | null>(null);
 
   const create = useMutation({
     mutationFn: (row: InvoiceListRow) => createCorrectionAPI(row.billing_detail_id),
-    onMutate: () => setProblem(null),
+    onMutate: () => {
+      setProblem(null);
+      setIssued(null);
+    },
     onSuccess: (result, row) => {
       setEditing(correctionTarget(result.billing_detail_id, row, row.invoice_number, result.service_packet_amount));
       onChanged();
@@ -99,11 +104,43 @@ export function useCorrectionFlow({ onChanged }: { onChanged: () => void }) {
   /** "Korrigierte Rechnung ausstellen" on a korrigierte Rechnung that is still a draft. */
   const issue = (row: InvoiceListRow) => {
     setProblem(null);
+    setIssued(null);
     setIssuing(correctionTarget(row.billing_detail_id, row, row.related_invoice_number ?? null, row.service_packet_cents / 100));
   };
 
   const element = (
     <>
+      {issued && (
+        <Alert variant="success" role="status" className="pr-12">
+          <CircleCheck aria-hidden="true" />
+          <AlertDescription className="flex flex-col items-start gap-3 text-text-primary">
+            <span>
+              {issued.invoiceNumber
+                ? `Korrigierte Rechnung Nr. ${issued.invoiceNumber} ausgestellt`
+                : "Korrigierte Rechnung ausgestellt"}
+              {issued.patientName ? ` · ${issued.patientName}` : ""}
+            </span>
+            {issued.invoiceNumber && (
+              <Link
+                href={`/rechnungen?q=${issued.invoiceNumber}`}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+                onClick={() => setIssued(null)}
+              >
+                Rechnung Nr. {issued.invoiceNumber} zeigen
+              </Link>
+            )}
+          </AlertDescription>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="absolute top-2 right-2"
+            aria-label="Hinweis schließen"
+            onClick={() => setIssued(null)}
+          >
+            <X strokeWidth={1.75} aria-hidden="true" />
+          </Button>
+        </Alert>
+      )}
       {problem && (
         <Alert variant="warning" role="alert" className="pr-12">
           <TriangleAlert aria-hidden="true" />
@@ -151,7 +188,12 @@ export function useCorrectionFlow({ onChanged }: { onChanged: () => void }) {
           onChanged();
         }}
       />
-      <IssueCorrectionDialog target={issuing} onOpenChange={(open) => !open && setIssuing(null)} onDone={onChanged} />
+      <IssueCorrectionDialog
+        target={issuing}
+        onOpenChange={(open) => !open && setIssuing(null)}
+        onDone={onChanged}
+        onIssued={(invoiceNumber, patientName) => setIssued({ invoiceNumber, patientName })}
+      />
     </>
   );
 
@@ -162,23 +204,43 @@ function IssueCorrectionDialog({
   target,
   onOpenChange,
   onDone,
+  onIssued,
 }: {
   target: CorrectionTarget | null;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
+  onIssued: (invoiceNumber: number | null, patientName: string) => void;
 }) {
   // While "Ausstellen" runs, Escape and outside clicks are ignored: the dialog shows how it ends.
   const issuingNow = useIsMutating({ mutationKey: issueMutationKey(target?.billingDetailId ?? "") }) > 0;
   return (
     <AlertDialog open={!!target} onOpenChange={(open) => (open || !issuingNow) && onOpenChange(open)}>
-      {target && <IssueCorrectionContent key={target.billingDetailId} target={target} onClose={() => onOpenChange(false)} onDone={onDone} />}
+      {target && (
+        <IssueCorrectionContent
+          key={target.billingDetailId}
+          target={target}
+          onClose={() => onOpenChange(false)}
+          onDone={onDone}
+          onIssued={onIssued}
+        />
+      )}
     </AlertDialog>
   );
 }
 
 const issueMutationKey = (billingDetailId: string) => ["issue-correction", billingDetailId] as const;
 
-function IssueCorrectionContent({ target, onClose, onDone }: { target: CorrectionTarget; onClose: () => void; onDone: () => void }) {
+function IssueCorrectionContent({
+  target,
+  onClose,
+  onDone,
+  onIssued,
+}: {
+  target: CorrectionTarget;
+  onClose: () => void;
+  onDone: () => void;
+  onIssued: (invoiceNumber: number | null, patientName: string) => void;
+}) {
   const queryClient = useQueryClient();
   const cancelRef = useRef<HTMLButtonElement>(null);
   // The amount after any edit in the lines editor. Read fresh on every opening, never from the cache
@@ -199,6 +261,7 @@ function IssueCorrectionContent({ target, onClose, onDone }: { target: Correctio
         result.invoice_number ? `Korrigierte Rechnung Nr. ${result.invoice_number} ausgestellt.` : "Korrigierte Rechnung ausgestellt."
       );
       refreshSavedLines(queryClient, target.billingDetailId);
+      onIssued(result.invoice_number ?? null, target.patientName);
       onDone();
       onClose();
     },
@@ -211,9 +274,7 @@ function IssueCorrectionContent({ target, onClose, onDone }: { target: Correctio
           {state.kind === "issued" ? `Bereits ausgestellt als Nr. ${state.invoiceNumber}` : "Korrigierte Rechnung ausstellen?"}
         </AlertDialogTitle>
         <AlertDialogDescription>
-          {state.kind === "issued"
-            ? "Diese korrigierte Rechnung hat schon eine Nummer und ein PDF. Sie wird nicht noch einmal ausgestellt."
-            : "Sie bekommt die nächste Rechnungsnummer und ein PDF."}
+          {state.kind === "issued" ? "Sie wird nicht noch einmal ausgestellt." : "Das lässt sich nicht rückgängig machen."}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-border-subtle bg-surface-subtle px-4 py-3 text-table tabular-nums">
