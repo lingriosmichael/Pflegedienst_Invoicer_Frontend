@@ -113,3 +113,8 @@ test("backend refusals become German, never the raw text", () => {
   assert.match(rzhErrorText(new Error("Something unexpected")), /^Das hat nicht geklappt/)
   assert.match(rzhErrorText("nope"), /^Das hat nicht geklappt/)
 })
+
+test("RZH: the backend's English text is read from ApiError.detail, not the German message", () => {
+  const error = Object.assign(new Error("Das hat nicht geklappt."), { status: 409, detail: "Selected care event belongs to a different patient" })
+  assert.match(rzhErrorText(error), /anderen Patienten/)
+})

@@ -6,8 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck, CircleAlert, History, Upload } from "lucide-react";
 
 import type { DashboardSummary } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
-import { billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
+import { billingMonthHint, billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
 import { deriveMonthOverview, euroFromCents } from "@/lib/month-steps";
 import { previewFor, useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
@@ -55,7 +54,18 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
   const lastImport = shortDate(s?.import?.last_import_at);
   const late = s?.corrections?.late_blocks_held_back ?? 0;
   const overdueReceivables = s?.receivables?.overdue ?? 0;
+  const openRzh = s?.rzh?.all.decision_needed ?? 0;
   const overdueRzh = s?.rzh?.all.overdue ?? 0;
+  const unmatchedRzh = s?.rzh?.all.unmatched ?? 0;
+  // The overdue count covers every open Absetzung, "Nicht zugeordnet" included: name those, so the
+  // numbers add up ("1 · dazu 1 nicht zugeordnet · 2 offen seit mehr als 7 Tagen").
+  const unmatchedRzhText = unmatchedRzh > 0 ? `dazu ${countFormat.format(unmatchedRzh)} nicht zugeordnet` : null;
+  const overdueRzhText =
+    overdueRzh > 0
+      ? overdueRzh <= openRzh
+        ? `davon ${countFormat.format(overdueRzh)} seit mehr als 7 Tagen`
+        : `${countFormat.format(overdueRzh)} offen seit mehr als 7 Tagen`
+      : null;
 
   return [
     {
@@ -72,11 +82,12 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
       isLoading,
     },
     {
-      label: "Unbezahlte Rechnungen",
+      // U5: "unbezahlt" for invoices that were never sent was wrong; the count covers all months.
+      label: "Versendet, nicht bezahlt",
       value: s ? (s.receivables?.sent_unpaid ?? null) : 0,
       hint: s?.receivables ? (
         <>
-          {euroFromCents(s.receivables.sent_unpaid_total_cents)}
+          {euroFromCents(s.receivables.sent_unpaid_total_cents)} · alle Monate
           {overdueReceivables > 0 && (
             <>
               {" · "}
@@ -88,18 +99,22 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
       isLoading,
     },
     {
-      label: "Importierte Abschnitte",
+      label: "Übernommene Einträge",
       value: s ? committed : 0,
-      hint: lastImport ? `Letzter Import: ${lastImport}` : "Noch kein Import",
+      hint: lastImport ? `für ${monthLabel} · Import am ${lastImport}` : `Noch kein Import für ${monthLabel}`,
       isLoading,
     },
     {
-      label: "Absetzungen offen",
-      value: s ? (s.rzh?.all.open ?? null) : 0,
+      // U2: the same count as the sidebar pill and step 2 (Absetzungen waiting for a decision), all months.
+      label: "Absetzungen zu prüfen",
+      value: s ? (s.rzh?.all.decision_needed ?? null) : 0,
       href: "/rzh-abgleich#pruefen",
-      hintText: overdueRzh > 0 ? `davon ${countFormat.format(overdueRzh)} seit mehr als 7 Tagen` : "keine älter als 7 Tage",
+      hintText: ["alle Monate", unmatchedRzhText, overdueRzhText ?? "keine älter als 7 Tage"].filter(Boolean).join(" · "),
       hint: s?.rzh ? (
-        overdueRzh > 0 ? <Warn>davon {countFormat.format(overdueRzh)} seit mehr als 7 Tagen</Warn> : "keine älter als 7 Tage"
+        <>
+          alle Monate · {unmatchedRzhText && <>{unmatchedRzhText} · </>}
+          {overdueRzhText ? <Warn>{overdueRzhText}</Warn> : "keine älter als 7 Tage"}
+        </>
       ) : null,
       isLoading,
     },
@@ -110,7 +125,6 @@ function Dashboard() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { displayName } = useAuth();
   const month = resolveBillingMonth(searchParams.get("monat"));
   const preview = previewFor(searchParams.get("zustand"));
   const monthLabel = billingMonthLabel(month);
@@ -137,11 +151,12 @@ function Dashboard() {
   return (
     <div className="flex flex-col gap-8" aria-busy={isFetching}>
       <PageHeader
-        title={displayName ? `Willkommen zurück, ${displayName}` : "Willkommen zurück"}
+        // U1 and dashboard.md §3.1: the month is the title; no greeting.
+        title={`Abrechnung ${monthLabel}`}
         description={
           <>
-            Abrechnung {monthLabel}
-            {standText && <span className="text-text-secondary"> · Stand {standText}</span>}
+            {standText && `Stand ${standText} · `}
+            {billingMonthHint()}
           </>
         }
         actions={

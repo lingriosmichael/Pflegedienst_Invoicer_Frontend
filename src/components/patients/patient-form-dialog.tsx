@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Loader2, TriangleAlert } from "lucide-react";
@@ -50,6 +50,19 @@ const patientSchema = z.object({
 type FormValues = z.infer<typeof patientSchema>;
 
 type TextField = Exclude<keyof FormValues, "include_service_packet" | "packet_month" | "packet_reason">;
+
+/** Pflegegrad 1–5 (P1); the import stores the digit. "" = not known. */
+const CARE_LEVELS = ["1", "2", "3", "4", "5"];
+const NO_CARE_LEVEL = "none";
+
+/** Select items: 1–5, "nicht angegeben", and a stored value outside 1–5 as it is (never lost on save). */
+function careLevelItems(stored: string): Record<string, string> {
+  const items: Record<string, string> = { [NO_CARE_LEVEL]: "Nicht angegeben" };
+  for (const level of CARE_LEVELS) items[level] = `Pflegegrad ${level}`;
+  const value = stored.trim();
+  if (value && !CARE_LEVELS.includes(value)) items[value] = value;
+  return items;
+}
 
 const FIELD_LABELS: { key: TextField; label: string; type?: string }[] = [
   { key: "name", label: "Name" },
@@ -190,7 +203,7 @@ export function PatientFormDialog({
   const monthLabel = enabled ? "ab" : "bis einschließlich";
   let hint: string | null = null;
   if (enabled && undecided) {
-    hint = "Für diesen Patienten ist noch kein Startmonat festgelegt. Ohne Startmonat können die Rechnungen nicht erstellt werden.";
+    hint = "Für diesen Patienten ist noch kein Startmonat festgelegt. Ohne Startmonat können die Rechnungen nicht ausgestellt werden.";
   } else if (enabled && before && since) {
     hint = `Berechnet ab ${billingMonthLabel(since)}. Der Startmonat lässt sich nur vorverlegen.`;
   } else if (enabled && !before) {
@@ -213,19 +226,23 @@ export function PatientFormDialog({
         <form onSubmit={handleSubmit(submit)} className="flex flex-col gap-4" noValidate>
           <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {FIELD_LABELS.map(({ key, label, type }) => (
-                <div key={key} className="flex flex-col gap-1.5">
-                  <Label htmlFor={`patient-${key}`}>{label}</Label>
-                  <Input
-                    id={`patient-${key}`}
-                    type={type ?? "text"}
-                    lang={type === "date" ? "de-DE" : undefined}
-                    aria-invalid={!!errors[key]}
-                    {...register(key)}
-                  />
-                  {errors[key] && <p className="text-label text-danger-foreground">{errors[key]?.message}</p>}
-                </div>
-              ))}
+              {FIELD_LABELS.map(({ key, label, type }) =>
+                key === "care_level" ? (
+                  <CareLevelField key={key} control={control} stored={patient?.care_level ?? ""} />
+                ) : (
+                  <div key={key} className="flex flex-col gap-1.5">
+                    <Label htmlFor={`patient-${key}`}>{label}</Label>
+                    <Input
+                      id={`patient-${key}`}
+                      type={type ?? "text"}
+                      lang={type === "date" ? "de-DE" : undefined}
+                      aria-invalid={!!errors[key]}
+                      {...register(key)}
+                    />
+                    {errors[key] && <p className="text-label text-danger-foreground">{errors[key]?.message}</p>}
+                  </div>
+                )
+              )}
             </div>
 
             <fieldset
@@ -347,5 +364,37 @@ export function PatientFormDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Pflegegrad as a select (P1): 1–5 or "Nicht angegeben"; a stored value outside 1–5 stays selectable. */
+function CareLevelField({ control, stored }: { control: Control<FormValues>; stored: string }) {
+  const careItems = careLevelItems(stored);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label id="patient-care_level-label">Pflegegrad</Label>
+      <Controller
+        control={control}
+        name="care_level"
+        render={({ field }) => (
+          <Select
+            items={careItems}
+            value={field.value.trim() || NO_CARE_LEVEL}
+            onValueChange={(value) => value && field.onChange(value === NO_CARE_LEVEL ? "" : value)}
+          >
+            <SelectTrigger id="patient-care_level" aria-labelledby="patient-care_level-label" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false} align="start">
+              {Object.entries(careItems).map(([value, label]) => (
+                <SelectItem key={value} value={value} className="py-1.5 text-table">
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      />
+    </div>
   );
 }

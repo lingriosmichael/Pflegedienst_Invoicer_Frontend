@@ -11,6 +11,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { YearChips, getYearsFromData, filterDataByYear } from "./year-chips";
 import { AnalyticsTooltip } from "./analytics-tooltip";
 import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE, CHART_TEXT } from "./chart-theme";
+import { MonthDataTable } from "./month-data-table";
+import { euroTick, type MonthColumn } from "@/lib/analytics-table";
+
+const SUMMARY_COLUMNS: MonthColumn[] = [
+  { key: "SGBXI", label: "SGB\u00a0XI", kind: "euro" },
+  { key: "SGB V", label: "SGB\u00a0V", kind: "euro" },
+  { key: "Verhinderungspflege", label: "Verhinderungspflege", kind: "euro" },
+  { key: "Beratungsbesuche", label: "Beratungsbesuche", kind: "euro" },
+  { key: "Entleistung", label: "Entlastungsleistung", kind: "euro" },
+];
 
 export function BillingSummaryPanel() {
   const [selectedYear, setSelectedYear] = useState<string | null>(null);
@@ -57,9 +67,12 @@ export function BillingSummaryPanel() {
       <YearChips years={years} selected={effectiveYear} onSelect={setSelectedYear} />
 
       <div>
-        <h3 className="mb-2 text-title font-semibold text-text-primary">
-          Gesamtbetrag (€) – Aufgeschlüsselt nach Leistungsart
-        </h3>
+        <h3 className="text-title font-semibold text-text-primary">Summe der Leistungen nach Leistungsart</h3>
+        {/* W3: say whose money it is. */}
+        <p className="mb-2 text-label text-text-secondary">
+          Wert aller importierten Leistungen je Leistungsmonat, vor Abzug der Kasse. Das ist nicht der Betrag der
+          Rechnungen an Patienten.
+        </p>
         <ResponsiveContainer width="100%" height={480}>
           <BarChart data={filtered} margin={{ top: 20, right: 24, left: 16, bottom: 60 }}>
             <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
@@ -77,14 +90,8 @@ export function BillingSummaryPanel() {
               tick={CHART_AXIS_TICK}
               axisLine={false}
               tickLine={false}
-              width={56}
-              label={{
-                value: "Betrag (€)",
-                angle: -90,
-                position: "insideLeft",
-                fill: CHART_TEXT,
-                fontSize: 12,
-              }}
+              width={80}
+              tickFormatter={euroTick}
             />
             <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
             <Legend wrapperStyle={{ paddingBottom: 16, color: CHART_TEXT, fontSize: 12 }} verticalAlign="top" height={36} />
@@ -102,6 +109,7 @@ export function BillingSummaryPanel() {
           </BarChart>
         </ResponsiveContainer>
       </div>
+      <MonthDataTable rows={filtered} columns={SUMMARY_COLUMNS} topic="Abrechnungsübersicht" year={effectiveYear} />
     </div>
   );
 }

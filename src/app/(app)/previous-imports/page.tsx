@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { History, Loader2, RefreshCw, CloudUpload } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { messageOf } from "@/lib/error-text";
 import { listPreviousImportsAPI, reimportPdfAPI, ImportedFile } from "@/lib/api";
-import { isValidBillingMonth } from "@/lib/utils";
+import { billingMonthLabel, billingMonthOptions, closingHref } from "@/lib/billing-month";
+import { plural } from "@/lib/month-issue";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -14,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ImportFailureList } from "@/components/import-failure-list";
@@ -41,10 +43,15 @@ function formatDate(modified: number) {
   return `${day}, ${time}\u00a0Uhr`;
 }
 
+const monthOptions = billingMonthOptions();
+const monthItems = Object.fromEntries(monthOptions.map((m) => [m, billingMonthLabel(m)]));
+
 export default function PreviousImportsPage() {
   const queryClient = useQueryClient();
   const [selectedFile, setSelectedFile] = useState<ImportedFile | null>(null);
-  const [abrechnungsmonat, setAbrechnungsmonat] = useState("");
+  // A month select, never a typed MMJJJJ code (audit X2, glossary §7). It starts empty: duplicates are only
+  // recognised within the same month, so a preselected wrong month would copy every entry (review fe12 B1).
+  const [abrechnungsmonat, setAbrechnungsmonat] = useState<string | null>(null);
   const [importMode, setImportMode] = useState("sgbxi");
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
@@ -56,29 +63,22 @@ export default function PreviousImportsPage() {
     mutationFn: () =>
       reimportPdfAPI({
         filename: selectedFile!.filename,
-        abrechnungsmonat,
+        abrechnungsmonat: abrechnungsmonat!,
         import_mode: importMode,
       }),
     onSuccess: (result) => {
-      const filename = selectedFile?.filename ?? "Datei";
-      if (result.failed > 0) {
-        toast.warning(
-          `${filename}: ${result.committed} übernommen, ${result.failed} nicht übernommen.`
-        );
-      } else {
-        toast.success(`${filename}: ${result.committed} übernommen.`);
-      }
       queryClient.invalidateQueries({ queryKey: ["previous-imports"] });
-      if (!result.failed) closeDialog();
-    },
-    onError: (e) => {
-      toast.error(e instanceof Error ? e.message : "Die Datei konnte nicht erneut importiert werden.");
+      // A clean run is a confirmation (toast); failures stay in the dialog with their reasons (X4).
+      if (!result.failed) {
+        toast.success(`${plural(result.committed, "Eintrag", "Einträge")} übernommen.`);
+        closeDialog();
+      }
     },
   });
 
   const closeDialog = () => {
     setSelectedFile(null);
-    setAbrechnungsmonat("");
+    setAbrechnungsmonat(null);
     setImportMode("sgbxi");
     reimport.reset();
   };
@@ -87,7 +87,7 @@ export default function PreviousImportsPage() {
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Importierte Dateien"
-        description="Bereits hochgeladene Abrechnungsdateien ansehen und erneut importieren."
+        description="Bereits hochgeladene Abrechnungsdateien erneut importieren. Bereits übernommene Einträge werden nur im selben Abrechnungsmonat erkannt und dort nicht doppelt angelegt."
         actions={
           <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw
@@ -119,7 +119,15 @@ export default function PreviousImportsPage() {
             variant="inline"
             icon={History}
             title="Noch keine Abrechnungsdateien importiert."
-            description="Neue Dateien laden Sie unter „Import“ hoch."
+            description={
+              <>
+                Neue Dateien laden Sie unter{" "}
+                <Link href={closingHref(null, "import")} className="font-medium text-primary underline-offset-4 hover:underline">
+                  Monat abschließen
+                </Link>{" "}
+                hoch.
+              </>
+            }
           />
         ) : (
           <Table>
@@ -163,7 +171,7 @@ export default function PreviousImportsPage() {
             {reimport.error && (
               <Alert variant="destructive" role="alert">
                 <AlertDescription>
-                  {reimport.error instanceof Error ? reimport.error.message : "Die Datei konnte nicht erneut importiert werden."}
+                  {messageOf(reimport.error, "Die Datei konnte nicht erneut importiert werden.")}
                 </AlertDescription>
               </Alert>
             )}
@@ -171,23 +179,34 @@ export default function PreviousImportsPage() {
             {reimport.data && reimport.data.failed > 0 && (
               <div className="rounded-lg border border-border-default p-3 text-table" aria-live="polite">
                 <p className="text-danger-foreground">
-                  {reimport.data.committed} übernommen, {reimport.data.failed} nicht übernommen.
+                  {plural(reimport.data.committed, "Eintrag", "Einträge")} übernommen, {reimport.data.failed} nicht übernommen.
                 </p>
                 <ImportFailureList failures={reimport.data.failures} />
               </div>
             )}
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="reimport-month">Abrechnungsmonat</Label>
-              <Input
-                id="reimport-month"
-                placeholder="MMJJJJ (z. B. 102025)"
+              <Label id="reimport-month-label">Abrechnungsmonat</Label>
+              <Select
+                items={monthItems}
                 value={abrechnungsmonat}
-                onChange={(e) => setAbrechnungsmonat(e.target.value.replace(/\s+/g, ""))}
-              />
-              {abrechnungsmonat.length > 0 && !isValidBillingMonth(abrechnungsmonat) && (
-                <p className="text-label text-danger-foreground">Format: MMJJJJ (z. B. 102025)</p>
-              )}
+                onValueChange={(value) => value && setAbrechnungsmonat(value)}
+              >
+                <SelectTrigger aria-labelledby="reimport-month-label" className="w-full tabular-nums">
+                  <SelectValue placeholder="Monat wählen" />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false} className="max-h-72">
+                  {monthOptions.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {monthItems[m]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-label text-text-secondary">
+                Der Monat, für den die Datei abgerechnet wurde. In einem anderen Monat werden alle Einträge neu
+                angelegt.
+              </p>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -213,7 +232,7 @@ export default function PreviousImportsPage() {
             </Button>
             <Button
               onClick={() => reimport.mutate()}
-              disabled={!isValidBillingMonth(abrechnungsmonat) || reimport.isPending}
+              disabled={reimport.isPending || !abrechnungsmonat}
             >
               {reimport.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               Erneut importieren

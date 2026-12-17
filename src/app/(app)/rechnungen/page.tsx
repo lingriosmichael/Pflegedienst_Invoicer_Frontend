@@ -32,6 +32,7 @@ import {
 } from "@/lib/invoice-list";
 import type { InvoiceFileKind } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { messageOf } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -70,6 +71,8 @@ function InvoiceList() {
   const [paidRow, setPaidRow] = useState<InvoiceListRow | null>(null);
   const [editing, setEditing] = useState<ServicesDialogTarget | null>(null);
   const [result, setResult] = useState<MarkInvoicesSentResult | null>(null);
+  // X4: a page action's problem stays on the page (inline), not in a toast.
+  const [notice, setNotice] = useState<{ tone: "warning" | "error"; text: string } | null>(null);
 
   const query = useQuery({
     queryKey: ["invoices", apiParams.toString()],
@@ -86,6 +89,7 @@ function InvoiceList() {
       const next = { ...filters, ...patch, page: patch.page ?? 1 };
       router.replace(invoiceListHref(next), { scroll: false });
       setResult(null);
+      setNotice(null);
     },
     [filters, router]
   );
@@ -128,19 +132,24 @@ function InvoiceList() {
 
   const selectAllFiltered = useMutation({
     mutationFn: () => listInvoicesAPI(invoiceApiParams(filters, { page: 1, pageSize: MAX_SELECTION })),
+    onMutate: () => setNotice(null),
     onSuccess: (response) => {
       setSelection({ key: filterKey, rows: new Map(response.rows.map((row) => [row.billing_detail_id, row])) });
       if (response.totals.count > MAX_SELECTION) {
-        toast.warning(`Es wurden die ersten ${MAX_SELECTION} Rechnungen ausgewählt. Mehr gehen nicht auf einmal.`);
+        setNotice({
+          tone: "warning",
+          text: `Es wurden die ersten ${MAX_SELECTION} Rechnungen ausgewählt. Mehr gehen nicht auf einmal; bitte grenzen Sie den Filter ein.`,
+        });
       }
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Die Rechnungen konnten nicht ausgewählt werden."),
+    onError: (e) => setNotice({ tone: "error", text: messageOf(e, "Die Rechnungen konnten nicht ausgewählt werden. Bitte versuchen Sie es erneut.") }),
   });
 
   const exportCsv = useMutation({
     mutationFn: () => exportInvoicesCsvAPI(invoiceApiParams(filters, { page: null })),
+    onMutate: () => setNotice(null),
     onSuccess: (fileName) => toast.success(`Liste exportiert: ${fileName}`),
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Die Liste konnte nicht exportiert werden."),
+    onError: (e) => setNotice({ tone: "error", text: messageOf(e, "Die Liste konnte nicht exportiert werden. Bitte versuchen Sie es erneut.") }),
   });
 
   const files = useInvoiceFiles();
@@ -247,6 +256,22 @@ function InvoiceList() {
             className="absolute top-2 right-2"
             aria-label="Hinweis schließen"
             onClick={() => setResult(null)}
+          >
+            <X strokeWidth={1.75} aria-hidden="true" />
+          </Button>
+        </Alert>
+      )}
+
+      {notice && (
+        <Alert variant={notice.tone === "error" ? "destructive" : "warning"} role={notice.tone === "error" ? "alert" : "status"} className="pr-12">
+          {notice.tone === "error" ? <CircleAlert aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+          <AlertDescription>{notice.text}</AlertDescription>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="absolute top-2 right-2"
+            aria-label="Hinweis schließen"
+            onClick={() => setNotice(null)}
           >
             <X strokeWidth={1.75} aria-hidden="true" />
           </Button>
@@ -392,6 +417,7 @@ function InvoiceList() {
                   })
                 }
                 onSaved={refresh}
+                onError={(text) => setNotice({ tone: "error", text })}
               />
             </div>
           )}

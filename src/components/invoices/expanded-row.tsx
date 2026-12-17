@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
+import { messageOf } from "@/lib/error-text";
 import { ArrowRight, Download, FileText, Loader2, Lock, RefreshCw, Save, Trash2, TriangleAlert } from "lucide-react";
 import {
   type BillingDetail,
@@ -132,7 +133,7 @@ export function ExpandedRow({
       }
       refresh();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden."),
+    onError: (e) => toast.error(messageOf(e, "Die Änderungen konnten nicht gespeichert werden.")),
   });
 
   const generateMutation = useMutation({
@@ -147,7 +148,7 @@ export function ExpandedRow({
       refresh();
     },
     onError: (e) => {
-      toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht erstellt werden.");
+      toast.error(messageOf(e, "Das PDF konnte nicht erstellt werden."));
       // A save that went through before the PDF failed must show up too.
       refresh();
     },
@@ -158,7 +159,7 @@ export function ExpandedRow({
     onSuccess: () => {
       toast.success(invoiceNumber ? `Rechnung ${invoiceNumber} heruntergeladen.` : "Rechnung heruntergeladen.");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht heruntergeladen werden."),
+    onError: (e) => toast.error(messageOf(e, "Das PDF konnte nicht heruntergeladen werden.")),
   });
 
   const updateService = (index: number, patch: Partial<ServiceItem>) => {

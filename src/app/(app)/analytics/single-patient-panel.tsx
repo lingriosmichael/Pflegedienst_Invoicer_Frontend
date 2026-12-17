@@ -10,7 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PatientCombobox } from "@/components/patient-combobox";
 import { YearChips, filterDataByYear } from "./year-chips";
 import { AnalyticsTooltip } from "./analytics-tooltip";
-import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE, CHART_TEXT } from "./chart-theme";
+import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
+import { euroTick } from "@/lib/analytics-table";
 
 interface SinglePatientPanelProps {
   domain: AnalyticsDomain;
@@ -86,9 +87,9 @@ export function SinglePatientPanel({
               <BarChart data={filtered} margin={{ top: 20, right: 24, left: 8, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
                 <XAxis dataKey="month" tick={CHART_AXIS_TICK} axisLine={{ stroke: CHART_GRID_STROKE }} tickLine={false} />
-                <YAxis tick={CHART_AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Betrag (€)", angle: -90, position: "insideLeft", fill: CHART_TEXT, fontSize: 12 }} />
+                <YAxis tick={CHART_AXIS_TICK} axisLine={false} tickLine={false} width={80} tickFormatter={euroTick} />
                 <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
-                <Bar dataKey="total_amount" name="Betrag" fill={CHART_COLORS.single} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="total_amount" name="Summe der Leistungen" fill={CHART_COLORS.single} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>

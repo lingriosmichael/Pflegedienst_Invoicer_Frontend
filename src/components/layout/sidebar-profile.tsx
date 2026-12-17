@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, CircleHelp, LogOut } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui/avatar";
@@ -8,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -36,6 +38,12 @@ export function SidebarProfile() {
           <ChevronDown className="size-4 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top" className="w-52">
+          {/* Audit X5: the German guide for the monthly billing, one click away on every page. */}
+          <DropdownMenuItem render={<Link href="/hilfe" />}>
+            <CircleHelp className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            Hilfe
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={logout}>
             <LogOut className="size-4" strokeWidth={1.75} aria-hidden="true" />
             Abmelden
