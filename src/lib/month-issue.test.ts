@@ -19,6 +19,7 @@ import {
   issueRetryNote,
   issueScope,
   lateBlocksNote,
+  withNachberechnung,
   monthDoneLines,
   nextRun,
   resultRows,
@@ -252,4 +253,26 @@ test("done panel names cancelled invoices, which are no longer in 'issued' (back
     monthDoneLines({ month: "092026", invoices: { ...base, issued: 0, issued_total_cents: 0, cancelled: 2 } }).detail,
     "Keine gültige Rechnung · 2 storniert"
   )
+})
+
+test("issue-all rows get the Nachberechnung marker of the draft they came from", () => {
+  const marker = {
+    service_month: "082026",
+    service_month_label: "August 2026",
+    reference_billing_detail_id: "bd_regular",
+    reference_invoice_number: 4711,
+    reference_invoice_date: "03.09.2026",
+    kassenanteil_cents: 30000,
+    rzh_kassenanteil_cents: 35170,
+  }
+  const rows = [
+    { billing_detail_id: "bd_nb", invoice_number: 4800, patient_name: "Muster, Hans", amount_cents: 7280, state: "issued" as const },
+    { billing_detail_id: "bd_other", invoice_number: 4801, patient_name: "Beispiel, Erika", amount_cents: 1000, state: "issued" as const },
+  ]
+  const out = withNachberechnung(rows, [
+    { billing_detail_id: "bd_nb", nachberechnung: marker },
+    { billing_detail_id: "bd_other", nachberechnung: null },
+  ])
+  assert.deepEqual(out[0].nachberechnung, marker)
+  assert.equal(out[1].nachberechnung, undefined)
 })

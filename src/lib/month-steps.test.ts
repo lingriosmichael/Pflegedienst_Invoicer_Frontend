@@ -117,12 +117,31 @@ test("statement_registered null falls back to all months", () => {
 test("D: held-back late blocks, unfinished older month row", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.D())
   assert.equal(o.steps[2].state, "needs_attention")
-  assert.equal(o.steps[2].title, "1 nachgereichte Leistung zurückgehalten")
+  assert.equal(o.steps[2].title, "1 nachgereichte Leistung zu entscheiden")
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#korrigieren")
   assert.equal(o.steps[2].href, "/monatsabschluss?monat=112026#korrigieren")
   const row = o.rows.find((r) => r.key === "unfinished-months")
   assert.equal(row?.title, "Oktober 2026 ist noch nicht abgeschlossen")
   assert.equal(row?.href, "/dashboard?monat=102026")
+})
+
+test("late blocks decided: step 3 is done only when none is open, and names what was decided", () => {
+  const open = DASHBOARD_FIXTURES.D()
+  open.corrections!.late_blocks_nachberechnung = 1
+  const stillOpen = deriveMonthOverview(open)
+  assert.equal(stillOpen.steps[2].state, "needs_attention")
+  assert.ok(stillOpen.steps[2].details.some((d) => d.text === "1 Nachberechnung"))
+
+  const decided = DASHBOARD_FIXTURES.D()
+  decided.corrections!.late_blocks_held_back = 0
+  decided.corrections!.late_blocks_nachberechnung = 2
+  decided.corrections!.late_blocks_closed = 1
+  const o = deriveMonthOverview(decided)
+  assert.equal(o.steps[2].state, "done")
+  assert.deepEqual(
+    o.steps[2].details.map((d) => d.text).slice(-2),
+    ["2 Nachberechnungen", "1 ohne Rechnung abgeschlossen"]
+  )
 })
 
 test("E: issued invoices, failed issue is a blocker", () => {

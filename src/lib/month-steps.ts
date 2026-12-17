@@ -356,6 +356,11 @@ function correctionsStep(summary: DashboardSummary, href: ReturnType<typeof link
   }
   const issued = summary.invoices?.issued ?? 0
   const draftsPart: DetailPart[] = c.drafts > 0 ? [{ text: `${count(c.drafts, "Rechnungsentwurf", "Rechnungsentwürfe")} angelegt` }] : []
+  // Held-back late blocks already decided this month (backend PR 16).
+  const lateDone: DetailPart[] = [
+    ...((c.late_blocks_nachberechnung ?? 0) > 0 ? [{ text: count(c.late_blocks_nachberechnung ?? 0, "Nachberechnung", "Nachberechnungen") }] : []),
+    ...((c.late_blocks_closed ?? 0) > 0 ? [{ text: `${n(c.late_blocks_closed ?? 0)} ohne Rechnung abgeschlossen` }] : []),
+  ]
 
   if (!importDone && c.drafts + issued === 0) {
     return { ...base, state: "open", title: "Leistungen prüfen und korrigieren", details: [{ text: "Nach dem Import" }], href: href.drafts, linkLabel: "Öffnen" }
@@ -366,8 +371,8 @@ function correctionsStep(summary: DashboardSummary, href: ReturnType<typeof link
     return {
       ...base,
       state: "needs_attention",
-      title: `${count(c.late_blocks_held_back, "nachgereichte Leistung", "nachgereichte Leistungen")} zurückgehalten`,
-      details,
+      title: `${count(c.late_blocks_held_back, "nachgereichte Leistung", "nachgereichte Leistungen")} zu entscheiden`,
+      details: [...details, ...lateDone],
       href: href.lateBlocks,
       linkLabel: "Prüfen",
     }
@@ -387,7 +392,7 @@ function correctionsStep(summary: DashboardSummary, href: ReturnType<typeof link
       ...base,
       state: "done",
       title: `${count(c.drafts, "Rechnungsentwurf", "Rechnungsentwürfe")} angelegt`,
-      details: [{ text: "Vor dem Ausstellen prüfen" }],
+      details: [{ text: "Vor dem Ausstellen prüfen" }, ...lateDone],
       href: href.drafts,
       linkLabel: "Ansehen",
     }
@@ -396,7 +401,7 @@ function correctionsStep(summary: DashboardSummary, href: ReturnType<typeof link
     ...base,
     state: "done",
     title: issued > 0 ? "Alle Leistungen abgerechnet" : "Keine Rechnungsentwürfe nötig",
-    details: [],
+    details: lateDone,
     href: href.drafts,
     linkLabel: "Ansehen",
   }

@@ -28,9 +28,11 @@ import {
   resultRows,
   runThenRefresh,
   splitDrafts,
+  withNachberechnung,
   type IssueRun,
   type ResultRow,
 } from "@/lib/month-issue";
+import { nachberechnungBadge, nachberechnungHint } from "@/lib/late-blocks";
 import { packetBlockFromError, type PacketBlock } from "@/lib/service-packet";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -46,6 +48,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ServicePacketBlockAlert } from "@/components/invoices/service-packet-block-alert";
 import type { MonthDrafts } from "@/components/monatsabschluss/use-month-drafts";
@@ -117,6 +120,8 @@ export function IssueStep({
     setRunError(null);
     setRunBlock(null);
     setSkipped(null);
+    // The drafts this run issues: their Nachberechnung marker for the result rows.
+    const runCandidates = candidates;
     // Busy until the lists are refreshed: no second confirm against the old drafts (Nit 2).
     await runThenRefresh(
       setBusy,
@@ -125,7 +130,7 @@ export function IssueStep({
           const result = await issueAllSgbxiInvoicesAPI(month);
           const issued = result.issued?.length ?? result.generated ?? 0;
           const failed = result.failed_rows?.length ?? result.failed ?? 0;
-          const latest: IssueRun = { rows: resultRows(result), issued, failed };
+          const latest: IssueRun = { rows: withNachberechnung(resultRows(result), runCandidates), issued, failed };
           setRun((current) => ({ month, run: nextRun(current?.month === month ? current.run : null, latest) }));
           if (issued > 0 || failed > 0) setRetryFailedIds(new Set());
           if ((result.skipped ?? 0) > 0) setSkipped({ month, count: result.skipped ?? 0 });
@@ -304,7 +309,14 @@ export function IssueStep({
               <span className="text-text-secondary"> · {plural(alreadyIssued, "Rechnung", "Rechnungen")} schon ausgestellt</span>
             )}
           </p>
-          {lateBlocks > 0 && <p className="text-label text-text-secondary">{lateBlocksNote(lateBlocks)}</p>}
+          {lateBlocks > 0 && (
+            <p className="text-label text-text-secondary">
+              {lateBlocksNote(lateBlocks)}{" "}
+              <a href="#korrigieren" className="font-medium text-primary underline-offset-4 hover:underline">
+                In Schritt 3 entscheiden
+              </a>
+            </p>
+          )}
           <Button onClick={() => setConfirmOpen(true)} disabled={issuing || anyRetrying || !!drafts.packetBlock}>
             {issuing ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileText strokeWidth={1.75} aria-hidden="true" />}
             {issuing ? "Rechnungen werden ausgestellt …" : issueButtonLabel(scope.count, alreadyIssued)}
@@ -403,6 +415,11 @@ function ResultTable({
               <TableCell className="tabular-nums text-text-primary">{row.invoice_number ?? "–"}</TableCell>
               <TableCell className="whitespace-normal">
                 <span className="block font-medium text-text-primary">{row.patient_name}</span>
+                {row.nachberechnung && (
+                  <StatusBadge tone="neutral" className="mt-1" title={nachberechnungHint(row.nachberechnung)}>
+                    {nachberechnungBadge(row.nachberechnung)}
+                  </StatusBadge>
+                )}
                 {failed && (
                   <span className="block text-label text-danger-foreground">
                     Ausstellung fehlgeschlagen

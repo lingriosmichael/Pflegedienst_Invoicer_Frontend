@@ -6,15 +6,17 @@ import { CircleAlert, CircleCheck, Pencil } from "lucide-react";
 import type { DashboardSummary, SgbxiInvoiceCandidate } from "@/lib/api";
 import { billingMonthLabel } from "@/lib/billing-month";
 import { formatEuro, formatPeriod } from "@/lib/format";
-import { countAndTotal, draftCents, draftsHeadline, lateBlocksNote, totalCents } from "@/lib/month-issue";
+import { nachberechnungBadge, nachberechnungHint } from "@/lib/late-blocks";
+import { countAndTotal, draftCents, draftsHeadline, totalCents } from "@/lib/month-issue";
+import { deriveMonthOverview } from "@/lib/month-steps";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { LateBlockConflictList } from "@/components/late-block-conflict-list";
 import { ServicePacketBlockAlert } from "@/components/invoices/service-packet-block-alert";
 import { ServicesDialog, type ServicesDialogTarget } from "@/components/invoices/services-dialog";
+import { LateBlocks } from "@/components/monatsabschluss/late-blocks";
 import type { MonthDrafts } from "@/components/monatsabschluss/use-month-drafts";
 
 /**
@@ -22,7 +24,8 @@ import type { MonthDrafts } from "@/components/monatsabschluss/use-month-drafts"
  * created when the step opens (D3, see useMonthDrafts). The table is the
  * check: Patient · Leistungszeitraum · Rechnungsbetrag · "Leistungen
  * bearbeiten", with the total in the footer (A3). Nachgereichte Leistungen
- * and the Leistungspaket gate (A8) stay inline; neither hides the table.
+ * (Nachberechnung or close, backend PR 16) and the Leistungspaket gate (A8)
+ * stay inline; neither hides the table.
  */
 export function CorrectionsStep({
   month,
@@ -34,7 +37,7 @@ export function CorrectionsStep({
   summary: DashboardSummary;
   drafts: MonthDrafts;
   /** After a save: refresh the drafts and the month's state. */
-  onChanged: () => void;
+  onChanged: () => Promise<unknown>;
 }) {
   const [editing, setEditing] = useState<ServicesDialogTarget | null>(null);
   const monthLabel = billingMonthLabel(month);
@@ -42,6 +45,12 @@ export function CorrectionsStep({
   const cents = drafts.data?.total_cents ?? totalCents(candidates);
   const lateBlocks = drafts.data?.late_block_conflicts ?? [];
   const issued = summary.invoices?.issued ?? 0;
+  const c = summary.corrections;
+  // Held back and resolved: the list below is read only when there is something.
+  const lateCount =
+    Math.max(c?.late_blocks_held_back ?? 0, lateBlocks.length) + (c?.late_blocks_nachberechnung ?? 0) + (c?.late_blocks_closed ?? 0);
+  // Step 4 done: a Nachberechnung can be issued at once instead of waiting there as a draft.
+  const issueDone = deriveMonthOverview(summary).steps.find((step) => step.key === "issue")?.state === "done";
 
   return (
     <div className="flex flex-col gap-4">
@@ -137,16 +146,7 @@ export function CorrectionsStep({
         </>
       )}
 
-      {lateBlocks.length > 0 && (
-        <div id="nachgereicht" className="flex flex-col gap-2">
-          <LateBlockConflictList conflicts={lateBlocks} />
-          <p className="max-w-prose text-label text-text-secondary">
-            Diese Leistungen müssen von Hand mit der bestehenden Rechnung zusammengeführt werden. Wenden Sie sich dafür an
-            die Systembetreuung. {lateBlocksNote(lateBlocks.length)} Die übrigen Rechnungen können Sie trotzdem
-            ausstellen.
-          </p>
-        </div>
-      )}
+      <LateBlocks month={month} count={lateCount} offerIssue={issueDone} onResolved={onChanged} />
 
       <ServicesDialog
         target={editing}
@@ -170,6 +170,11 @@ function DraftRow({
     <TableRow>
       <TableCell className="whitespace-normal">
         <span className="block font-medium text-text-primary">{candidate.patient_name}</span>
+        {candidate.nachberechnung && (
+          <StatusBadge tone="neutral" className="mt-1" title={nachberechnungHint(candidate.nachberechnung)}>
+            {nachberechnungBadge(candidate.nachberechnung)}
+          </StatusBadge>
+        )}
         {failed && (
           <StatusBadge tone="danger" className="mt-1">
             Ausstellung fehlgeschlagen · Nr. {candidate.invoice_number}

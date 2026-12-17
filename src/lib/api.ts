@@ -333,6 +333,8 @@ export interface IssueRow {
   patient_name: string;
   /** Rechnungsbetrag: amount owed plus the Leistungspaket, as on the PDF. */
   amount_cents: number;
+  /** A late SGB XI block billed on its own (backend PR 16), else null. */
+  nachberechnung?: NachberechnungView | null;
 }
 
 /**
@@ -388,6 +390,8 @@ export interface SgbxiInvoiceCandidate extends InvoiceView {
   amount_cents?: number;
   /** Number allocated, PDF never rendered (GET /sgbxi-invoices/drafts). */
   issue_failed?: boolean;
+  /** A late SGB XI block billed on its own (backend PR 16), else null. */
+  nachberechnung?: NachberechnungView | null;
 }
 
 /** A patient named by the Leistungspaket 409 or by `packet_start_missing`. */
@@ -407,6 +411,125 @@ export interface LateBlockConflict {
   service_month: string;
   existing_care_event_ids: string[];
   existing_invoice_numbers: number[];
+  /** Backend PR 16 (app/late_sgbxi.py `describe_conflict`); absent before. */
+  patient_id?: string | number | null;
+  /** Abrechnungsmonat the block arrived in, where a Nachberechnung is billed (`MMYYYY`). */
+  invoicing_month?: string | null;
+  /** "August 2026" */
+  service_month_label?: string;
+  /** T, the block's total. */
+  sum_total_cents?: number;
+  /** The RZH Kassenanteil: the dialog's prefill. */
+  rzh_kassenanteil_cents?: number;
+  /** 6 % of T (same rounding as readiness). */
+  investment_cost_cents?: number;
+  /** Privatanteil with the RZH Kassenanteil; for another C: T − C + investment_cost_cents. */
+  amount_owed_cents?: number;
+  /** The issued invoice of the service month a Nachberechnung refers to; all null when there is none. */
+  reference_billing_detail_id?: string | null;
+  reference_invoice_number?: number | null;
+  /** `dd.mm.yyyy` */
+  reference_invoice_date?: string | null;
+}
+
+/** A late SGB XI block billed on its own (`nachberechnung` on draft, issue and invoice list rows). */
+export interface NachberechnungView {
+  /** `MMYYYY` */
+  service_month: string | null;
+  /** "August 2026" */
+  service_month_label: string;
+  reference_billing_detail_id: string | null;
+  reference_invoice_number: number | null;
+  /** `dd.mm.yyyy` */
+  reference_invoice_date: string | null;
+  kassenanteil_cents: number | null;
+  rzh_kassenanteil_cents: number | null;
+}
+
+/** A held-back block resolved in its Abrechnungsmonat (GET /sgbxi-invoices/late-blocks `resolved`). */
+export interface ResolvedLateBlock {
+  care_event_id: string;
+  billing_detail_id: string;
+  outcome: "nachberechnung" | "closed_without_invoice";
+  patient_id: string | number | null;
+  patient_name: string;
+  period_start_date: string | null;
+  period_end_date: string | null;
+  /** `MMYYYY` */
+  service_month: string | null;
+  invoice_number: number | null;
+  billing_status: string | null;
+  /** Rechnungsbetrag of the Nachberechnung; 0 when closed. */
+  amount_cents: number;
+  nachberechnung: NachberechnungView | null;
+  /** "Ohne Rechnung abschließen": the reason staff gave. */
+  reason: string | null;
+  actor: string | null;
+  resolved_at: string | null;
+}
+
+export interface LateBlocks {
+  status: string;
+  invoicing_month: string;
+  open: LateBlockConflict[];
+  resolved: ResolvedLateBlock[];
+}
+
+/** Held-back late SGB XI blocks of an Abrechnungsmonat: still open and already resolved. */
+export async function getLateBlocksAPI(invoicingMonth: string): Promise<LateBlocks> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/sgbxi-invoices/late-blocks?abrechnungsmonat=${encodeURIComponent(invoicingMonth)}`
+  );
+  return ok(response, "Die nachgereichten Leistungen konnten nicht geladen werden");
+}
+
+export interface NachberechnungResult extends InvoiceView {
+  status: string;
+  outcome: "nachberechnung";
+  care_event_id: string;
+  billing_detail_id: string;
+  invoicing_month: string;
+  invoice_number: number | null;
+  billing_status: string;
+  amount_cents: number;
+  nachberechnung: NachberechnungView;
+  /** `issue: true` and only issuing failed: the draft stands, this says why. */
+  issue_error: string | null;
+}
+
+/**
+ * "Als Nachberechnung abrechnen". 409 `code`: `already_resolved`, `not_held_back`,
+ * `event_changed` (sum differs from `expected_sum_total_cents`), `same_period_open`.
+ */
+export async function createNachberechnungAPI(
+  careEventId: string,
+  body: { kassenanteil_cents: number; issue?: boolean; expected_sum_total_cents?: number }
+): Promise<NachberechnungResult> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/sgbxi-invoices/late-blocks/${encodeURIComponent(careEventId)}/nachberechnung`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
+  return ok(response, "Die Nachberechnung konnte nicht angelegt werden");
+}
+
+/** "Ohne Rechnung abschließen": reason 3–500 characters. Same 409 codes. */
+export async function closeLateBlockAPI(
+  careEventId: string,
+  body: { reason: string; expected_sum_total_cents?: number }
+): Promise<{ status: string; outcome: "closed_without_invoice"; care_event_id: string; billing_detail_id: string; invoicing_month: string; billing_status: string; reason: string }> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/sgbxi-invoices/late-blocks/${encodeURIComponent(careEventId)}/close`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
+  return ok(response, "Die nachgereichten Leistungen konnten nicht abgeschlossen werden");
 }
 
 export async function prepareSgbxiInvoicesAPI(invoicingMonth: string): Promise<{
@@ -808,6 +931,8 @@ export interface InvoiceListRow {
   correction_billing_detail_id?: string | null;
   /** Storno number (cancelled), cancelled invoice (Stornorechnung) or corrected invoice (korrigierte Rechnung). */
   related_invoice_number?: number | null;
+  /** A late SGB XI block billed on its own (backend PR 16), else null. */
+  nachberechnung?: NachberechnungView | null;
 }
 
 export interface InvoiceListTotals {
@@ -1602,6 +1727,9 @@ export interface DashboardSummary {
     late_blocks_held_back: number;
     /** SGB XI entries held back as same-period conflicts. Backend PR 13. */
     same_period_held_back?: number;
+    /** Held-back late blocks of the month billed as a Nachberechnung / closed without invoice. Backend PR 16. */
+    late_blocks_nachberechnung?: number;
+    late_blocks_closed?: number;
     drafts: number;
   } | null;
   invoices: {

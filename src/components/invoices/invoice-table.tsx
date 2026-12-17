@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { closingHref } from "@/lib/billing-month";
 import { formatBillingMonth, formatDate } from "@/lib/format";
+import { nachberechnungBadge, nachberechnungHint } from "@/lib/late-blocks";
 import {
   ART_LABELS,
   EVENT_TYPE_BY_ART,
@@ -404,7 +405,7 @@ function InvoiceRow({
           )}
         </TableCell>
         <TableCell className="px-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge status={status} icon={row.status === "issue_failed"} />
             {outdated && (
               // V6: lines changed after the PDF was created.
@@ -415,6 +416,11 @@ function InvoiceRow({
             {stornoPdfMissing && (
               <StatusBadge tone="warning" icon title="Für diese Stornorechnung gibt es noch kein PDF.">
                 PDF fehlt
+              </StatusBadge>
+            )}
+            {row.nachberechnung && (
+              <StatusBadge tone="neutral" title={nachberechnungHint(row.nachberechnung)}>
+                {nachberechnungBadge(row.nachberechnung)}
               </StatusBadge>
             )}
           </div>
