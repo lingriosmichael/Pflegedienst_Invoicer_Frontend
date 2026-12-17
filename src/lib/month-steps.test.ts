@@ -71,9 +71,9 @@ test("C: Absetzungen make step 2 the next step, with the 7-day reminder", () => 
   assert.deepEqual(o.steps[1].details[0], { text: "davon 2 seit mehr als 7 Tagen", tone: "warning" })
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#rzh")
   assert.equal(o.steps[1].href, "/rzh-abgleich?monat=112026#pruefen")
-  // The count covers all months (receivables), so the link opens the issued invoices of all months (U5).
+  // The count covers all months (receivables); the link opens this month's issued invoices (Michael, 17 Dec).
   const notSent = o.rows.find((r) => r.key === "issued-not-sent")
-  assert.equal(notSent?.href, "/rechnungen?monat=alle&status=ausgestellt")
+  assert.equal(notSent?.href, "/rechnungen?monat=112026&status=ausgestellt")
   assert.ok(notSent?.details.some((part) => part.text === "alle Monate"))
 })
 
