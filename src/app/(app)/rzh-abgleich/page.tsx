@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CircleCheck, FileUp, Loader2, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleCheck, Download, FileUp, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { toast } from "@/lib/toast";
 import {
   confirmReconciliationPrivateAmountAPI,
@@ -12,14 +14,19 @@ import {
   issueEligibleReconciliationInvoiceAPI,
   listReconciliationBatchesAPI,
   listReconciliationItemsAPI,
-  manuallyMatchReconciliationItemAPI,
   parseReconciliationSourceAPI,
   registerReconciliationSourceAPI,
   retryReconciliationMatchingAPI,
   uploadPdfAPI,
+  viewBillingPdfAPI,
+  type EligibleReconciliationInvoice,
   type ReconciliationBatch,
   type ReconciliationItem,
 } from "@/lib/api";
+import { closingHref, isBillingMonth } from "@/lib/billing-month";
+import { plural } from "@/lib/month-issue";
+import { confirmTexts, dismissTexts, displayName, issueEntlastungTexts, itemPatientName, rzhErrorText } from "@/lib/rzh-review";
+import { AssignDialog } from "@/components/rzh/assign-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -34,6 +41,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RECONCILIATION_STATUS, RZH_STATUS, StatusBadge, billingStatus, statusFor } from "@/components/ui/status-badge";
@@ -141,7 +149,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
               </p>
               <dl>
                 <DetailField label="Patient (lt. PDF)" value={detailQuery.data.correction.patient_name_raw} />
-                <DetailField label="Versichertennummer" value={detailQuery.data.correction.insurance_number} />
+                <DetailField label="Versicherungsnummer" value={detailQuery.data.correction.insurance_number} />
                 <DetailField label="Pflegekonto" value={detailQuery.data.correction.care_account} />
                 <DetailField
                   label="Pflegezeitraum lt. RZH"
@@ -154,7 +162,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                 <DetailField label="RZH-Vorgangsnummer" value={detailQuery.data.correction.rzh_transaction_number} />
                 <DetailField label="Urspr. Rechnung" value={detailQuery.data.correction.original_invoice_number} />
                 <DetailField label="Betrag" value={euroFromCents(detailQuery.data.correction.amount_cents)} />
-                <DetailField label="Grund (Klassifikation)" value={reasonLabels[detailQuery.data.correction.reason_code] || detailQuery.data.correction.reason_code} />
+                <DetailField label="Grund" value={reasonLabels[detailQuery.data.correction.reason_code] || detailQuery.data.correction.reason_code} />
               </dl>
               {detailQuery.data.correction.reason_raw && (
                 <p className="mt-2 border-t pt-2 text-label text-text-secondary">
@@ -167,7 +175,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
               {detailQuery.data.claim ? (
                 <dl>
                   <DetailField label="Patient" value={detailQuery.data.claim.patient_name} />
-                  <DetailField label="Versichertennummer" value={detailQuery.data.claim.insurance_number} />
+                  <DetailField label="Versicherungsnummer" value={detailQuery.data.claim.insurance_number} />
                   <DetailField label="Abrechnungsmonat" value={detailQuery.data.claim.invoicing_month ? formatBillingMonth(detailQuery.data.claim.invoicing_month, "long") : null} />
                   <DetailField
                     label="Leistungszeitraum"
@@ -178,7 +186,7 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                     value={detailQuery.data.claim.sum_total != null ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(detailQuery.data.claim.sum_total) : null}
                   />
                   <DetailField
-                    label="Von Kasse übernommen"
+                    label="Von der Kasse bezahlt"
                     value={detailQuery.data.claim.sum_covered != null ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(detailQuery.data.claim.sum_covered) : null}
                   />
                   {/* R11: amount and Rechnungsstatus exactly as in Rechnungsverwaltung. */}
@@ -208,15 +216,30 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
   );
 }
 
-export default function RzhAbgleichPage() {
+function subscribeHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+function RzhAbgleich() {
   const queryClient = useQueryClient();
+  // From "Monat abschließen", step 2 (spec "Changes to existing screens").
+  const monatParam = useSearchParams().get("monat");
+  const month = isBillingMonth(monatParam) ? monatParam : null;
   const [selectedItem, setSelectedItem] = useState<ReconciliationItem | null>(null);
-  const [careEventId, setCareEventId] = useState("");
   const [confirmationTarget, setConfirmationTarget] = useState<ReconciliationItem | null>(null);
   const [statementFile, setStatementFile] = useState<File | null>(null);
+  // Collapsed: the month's file is registered at import (D2). Open via #erfassen.
+  const linkedToUpload = useSyncExternalStore(subscribeHash, () => window.location.hash === "#erfassen", () => false);
+  const [uploadToggled, setUploadOpen] = useState<boolean | null>(null);
+  const uploadOpen = uploadToggled ?? linkedToUpload;
   const [expandedItemIds, setExpandedItemIds] = useState<Set<string>>(new Set());
   const [dismissTarget, setDismissTarget] = useState<ReconciliationItem | null>(null);
   const [dismissReason, setDismissReason] = useState("");
+  const [issueTarget, setIssueTarget] = useState<EligibleReconciliationInvoice | null>(null);
+  const [issuedInvoice, setIssuedInvoice] = useState<{ billingDetailId: string; number: number | null; name: string } | null>(null);
+  const confirmCancelRef = useRef<HTMLButtonElement>(null);
+  const issueCancelRef = useRef<HTMLButtonElement>(null);
 
   const itemsQuery = useQuery({
     queryKey: ["rzh-reconciliation-items"],
@@ -231,47 +254,60 @@ export default function RzhAbgleichPage() {
     queryFn: () => listReconciliationBatchesAPI().then((result) => result.batches || []),
   });
 
+  // #pruefen / #freigegeben from "Monat abschließen": the lists load after the
+  // browser's own jump to the anchor, so jump once more when they are there.
+  const scrolledToHash = useRef(false);
+  const listsLoaded = !itemsQuery.isLoading && !eligibleQuery.isLoading;
+  useEffect(() => {
+    if (!listsLoaded || scrolledToHash.current) return;
+    scrolledToHash.current = true;
+    const hash = window.location.hash;
+    if (hash === "#pruefen" || hash === "#freigegeben") document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [listsLoaded]);
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["rzh-reconciliation-items"] });
     queryClient.invalidateQueries({ queryKey: ["rzh-eligible-invoices"] });
     queryClient.invalidateQueries({ queryKey: ["rzh-reconciliation-batches"] });
   };
-  const matchMutation = useMutation({
-    mutationFn: ({ itemId, eventId }: { itemId: string; eventId: string }) => manuallyMatchReconciliationItemAPI(itemId, eventId),
-    onSuccess: () => {
-      toast.success("Prüffall zugeordnet. Es wurden keine finanziellen Änderungen vorgenommen.");
-      setSelectedItem(null);
-      setCareEventId("");
-      refresh();
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Zuordnung fehlgeschlagen"),
-  });
   const confirmMutation = useMutation({
-    mutationFn: confirmReconciliationPrivateAmountAPI,
-    onSuccess: (result) => {
-      toast.success(`Privatanteil von ${euroFromCents(Math.round(result.confirmed_amount_owed * 100))} bestätigt.`);
+    mutationFn: (item: ReconciliationItem) => confirmReconciliationPrivateAmountAPI(item.reconciliation_item_id),
+    onSuccess: (result, item) => {
+      toast.success(
+        `Bestätigt: ${itemPatientName(item)} zahlt ${euroFromCents(Math.round(result.confirmed_amount_owed * 100))}. Die Rechnung können Sie unten ausstellen.`
+      );
       setConfirmationTarget(null);
       refresh();
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Bestätigung fehlgeschlagen"),
+    onError: (error) => toast.error(rzhErrorText(error)),
   });
   const dismissMutation = useMutation({
-    mutationFn: ({ itemId, reason }: { itemId: string; reason: string }) => dismissReconciliationItemAPI(itemId, reason),
-    onSuccess: () => {
-      toast.success("Prüffall ohne Aktion abgeschlossen.");
+    mutationFn: ({ item, reason }: { item: ReconciliationItem; reason: string }) => dismissReconciliationItemAPI(item.reconciliation_item_id, reason),
+    onSuccess: (_, { item }) => {
+      toast.success(`Absetzung für ${itemPatientName(item)} ohne Rechnung abgeschlossen.`);
       setDismissTarget(null);
       setDismissReason("");
       refresh();
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Abschließen fehlgeschlagen"),
+    onError: (error) => toast.error(rzhErrorText(error)),
   });
   const issueMutation = useMutation({
-    mutationFn: issueEligibleReconciliationInvoiceAPI,
-    onSuccess: (result) => {
-      toast.success(result.status === "already_generated" ? "Die Rechnung wurde bereits erstellt." : `Rechnung ${result.invoice_number ?? ""} erstellt.`);
+    mutationFn: (invoice: EligibleReconciliationInvoice) => issueEligibleReconciliationInvoiceAPI(invoice.billing_detail_id),
+    onSuccess: (result, invoice) => {
+      setIssueTarget(null);
+      setIssuedInvoice({ billingDetailId: invoice.billing_detail_id, number: result.invoice_number, name: displayName(invoice.patient_name) });
+      toast.success(result.invoice_number ? `Rechnung ${result.invoice_number} ausgestellt.` : "Rechnung ausgestellt.");
       refresh();
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Rechnung konnte nicht erstellt werden"),
+    onError: (error) => {
+      setIssueTarget(null);
+      toast.error(rzhErrorText(error));
+    },
+  });
+  const downloadMutation = useMutation({
+    mutationFn: ({ billingDetailId, number }: { billingDetailId: string; number: number | null }) => viewBillingPdfAPI(billingDetailId, number),
+    onSuccess: (_, { number }) => toast.success(number ? `Rechnung ${number} heruntergeladen.` : "Rechnung heruntergeladen."),
+    onError: () => toast.error("Das PDF konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut."),
   });
   const statementMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -280,26 +316,26 @@ export default function RzhAbgleichPage() {
       return parseReconciliationSourceAPI(upload.filename);
     },
     onSuccess: (result) => {
-      const message = `${result.parsed_items} Prüffälle erfasst, ${result.matched_items} automatisch zugeordnet`;
+      const message = `${plural(result.parsed_items, "Absetzung", "Absetzungen")} erfasst, davon ${result.matched_items} zugeordnet`;
       if (result.manual_review_items) {
-        toast.warning(
-          `${message}; ${result.manual_review_items} ${result.manual_review_items === 1 ? "Eintrag" : "Einträge"} bitte im PDF prüfen.`
-        );
+        toast.warning(`${message}. ${plural(result.manual_review_items, "Eintrag", "Einträge")} bitte im PDF prüfen.`);
       } else {
-        toast.success(`${message}. Es wurden keine finanziellen Änderungen vorgenommen.`);
+        toast.success(`${message}. Es wurden keine Beträge geändert.`);
       }
       setStatementFile(null);
       refresh();
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "RZH-Abrechnung konnte nicht verarbeitet werden"),
+    onError: () => toast.error("Die RZH-Datei konnte nicht erfasst werden. Bitte versuchen Sie es erneut."),
   });
   const retryMatchingMutation = useMutation({
     mutationFn: retryReconciliationMatchingAPI,
     onSuccess: (result) => {
-      toast.success(`${result.newly_matched} Prüffälle neu zugeordnet; ${result.still_unresolved} weiter offen.`);
+      toast.success(
+        `${plural(result.newly_matched, "Absetzung", "Absetzungen")} neu zugeordnet, ${result.still_unresolved} weiter offen.`
+      );
       refresh();
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Erneute Zuordnung fehlgeschlagen"),
+    onError: (error) => toast.error(rzhErrorText(error)),
   });
 
   // A confirmed RZH amount moves directly to "Für Privatrechnung freigegeben".
@@ -333,9 +369,16 @@ export default function RzhAbgleichPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      <Link
+        href={closingHref(month, "rzh")}
+        className="-mb-4 flex w-fit items-center gap-1.5 text-label font-medium text-primary underline-offset-4 hover:underline"
+      >
+        <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        Zurück zu Monat abschließen
+      </Link>
       <PageHeader
         title="RZH-Abgleich"
-        description="Absetzungen zuerst belegen und prüfen. Bestätigungen ändern nur den einzelnen Privatanteil; der Jahresledger bleibt unverändert."
+        description="Das Rechenzentrum (RZH) hat bei einigen Entlastungsleistungen weniger bezahlt (Absetzungen). Entscheiden Sie für jede: Muss der Patient den Betrag selbst zahlen, oder schließen Sie sie ohne Rechnung ab?"
         actions={
           <>
             <Button variant="outline" onClick={() => retryMatchingMutation.mutate()} disabled={retryMatchingMutation.isPending}>
@@ -350,15 +393,29 @@ export default function RzhAbgleichPage() {
         }
       />
 
-      <Alert variant="warning">
-        <ShieldAlert strokeWidth={1.75} aria-hidden="true" />
-        <AlertTitle>Kontrollierter Ablauf</AlertTitle>
-        <AlertDescription>Bestätigungen setzen nur den Privatanteil dieses einzelnen Prüffalls fest – sie erstellen keine Rechnung.</AlertDescription>
-      </Alert>
-
-      <Card>
-        <CardHeader><CardTitle>RZH-Abrechnung als Nachweis erfassen</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <Card id="erfassen" className="scroll-mt-20 lg:scroll-mt-8">
+        <CardHeader>
+          <button
+            type="button"
+            aria-expanded={uploadOpen}
+            aria-controls="rzh-upload"
+            onClick={() => setUploadOpen(!uploadOpen)}
+            className="flex w-fit items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          >
+            <ChevronDown
+              className={cn("size-4 text-text-secondary transition-transform duration-150 motion-reduce:transition-none", !uploadOpen && "-rotate-90")}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <CardTitle>Andere RZH-Datei erfassen</CardTitle>
+          </button>
+          {!uploadOpen && (
+            <p className="text-label text-text-secondary">
+              Die Abrechnungsdatei des Monats wird beim Import schon erfasst. Hier nur eine weitere RZH-Datei hochladen.
+            </p>
+          )}
+        </CardHeader>
+        <CardContent id="rzh-upload" hidden={!uploadOpen} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex flex-1 flex-col gap-2">
             <label htmlFor="rzh-statement" className="text-label font-medium text-text-primary">Abrechnungsdatei (PDF)</label>
             {/* The native file input renders "Choose file / No file chosen" in the browser language,
@@ -374,20 +431,20 @@ export default function RzhAbgleichPage() {
               </label>
               <span className="min-w-0 truncate text-table text-text-secondary">{statementFile ? statementFile.name : "Keine Datei ausgewählt"}</span>
             </div>
-            <p className="text-label text-text-secondary">Die Datei wird registriert und nur als RZH-Nachweis ausgewertet. Sie erzeugt keine Pflegeereignisse oder Rechnungen.</p>
+            <p className="text-label text-text-secondary">Die Datei wird nur als RZH-Nachweis ausgewertet. Es werden keine Leistungen übernommen und keine Rechnungen ausgestellt.</p>
           </div>
           <Button disabled={!statementFile || statementMutation.isPending} onClick={() => statementFile && statementMutation.mutate(statementFile)}>
             {statementMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileUp strokeWidth={1.75} aria-hidden="true" />}
-            Hochladen und prüfen
+            Hochladen und auswerten
           </Button>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Erfasste RZH-Quellen ({(batchesQuery.data || []).length})</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Erfasste RZH-Dateien ({(batchesQuery.data || []).length})</CardTitle></CardHeader>
         <CardContent>
-          {batchesQuery.error && (batchesQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die RZH-Quellen konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (batchesQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Quelle erfasst." description="Laden Sie oben die RZH-Abrechnung des Monats hoch." /> : (
-            <Table><TableHeader><TableRow><TableHead>Datei</TableHead><TableHead>Auswertung</TableHead><TableHead className="text-right">Prüffälle</TableHead><TableHead className="text-right">Zugeordnet</TableHead><TableHead>Hinweise</TableHead></TableRow></TableHeader><TableBody>
+          {batchesQuery.error && (batchesQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die RZH-Dateien konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (batchesQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." description="Die Abrechnungsdatei wird beim Import in „Monat abschließen“ erfasst." /> : (
+            <Table><TableHeader><TableRow><TableHead>Datei</TableHead><TableHead>Auswertung</TableHead><TableHead className="text-right">Absetzungen</TableHead><TableHead className="text-right">Zugeordnet</TableHead><TableHead>Hinweise</TableHead></TableRow></TableHeader><TableBody>
               {(batchesQuery.data || []).map((batch) => <TableRow key={batch.batch_id}><TableCell className="max-w-72 truncate" title={batch.source_file_name}>{batch.source_file_name}</TableCell><TableCell><StatusBadge status={statusFor(RZH_STATUS.parse_status, batch.parse_status === "parsed" || batch.parse_status === "incomplete" ? batch.parse_status : "registered")} /></TableCell><TableCell className="text-right tabular-nums">{batch.item_count}</TableCell><TableCell className="text-right tabular-nums">{batch.matched_count}</TableCell><TableCell className="max-w-80 whitespace-normal text-label text-text-secondary"><BatchHints batch={batch} /></TableCell></TableRow>)}
             </TableBody></Table>
           )}
@@ -395,14 +452,14 @@ export default function RzhAbgleichPage() {
       </Card>
 
       {itemsQuery.error && (
-        <Alert variant="destructive"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>Prüffälle konnten nicht geladen werden.</AlertTitle><AlertDescription>Bitte prüfen Sie die Serververbindung und laden Sie die Seite mit „Aktualisieren“ erneut.</AlertDescription></Alert>
+        <Alert variant="destructive"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>Die Absetzungen konnten nicht geladen werden.</AlertTitle><AlertDescription>Bitte prüfen Sie die Serververbindung und laden Sie die Seite mit „Aktualisieren“ erneut.</AlertDescription></Alert>
       )}
 
       {agedReviewCount > 0 && (
-        <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>Nachverfolgung erforderlich</AlertTitle><AlertDescription>{agedReviewCount} offene RZH-Prüffälle sind seit mindestens sieben Tagen ungeklärt. Nach neuen Importen zuerst „Zuordnung erneut prüfen“ ausführen, anschließend manuell zuordnen oder fachlich bewerten.</AlertDescription></Alert>
+        <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>{agedReviewCount === 1 ? "1 Absetzung ist seit mehr als 7 Tagen offen." : `${agedReviewCount} Absetzungen sind seit mehr als 7 Tagen offen.`}</AlertTitle><AlertDescription>Nach einem neuen Import klicken Sie zuerst „Zuordnung erneut prüfen“. Ordnen Sie danach zu, bestätigen Sie den Betrag oder schließen Sie die Absetzung ohne Rechnung ab.</AlertDescription></Alert>
       )}
 
-      <Card>
+      <Card id="pruefen" className="scroll-mt-20 lg:scroll-mt-8">
         <CardHeader className="flex flex-row items-center justify-between gap-3">
           <CardTitle>Absetzungen zur Prüfung ({reviewCount})</CardTitle>
           {itemsQuery.isLoading && (
@@ -420,7 +477,7 @@ export default function RzhAbgleichPage() {
             <EmptyState variant="inline" icon={CircleCheck} title="Keine Absetzungen zu prüfen." />
           ) : (
             <Table>
-              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="text-right">Verfügbar / gedeckt</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="text-right">Restguthaben · Kasse bezahlt</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader>
               <TableBody>
                 {sortedReviewItems.map((item) => {
                   const expanded = expandedItemIds.has(item.reconciliation_item_id);
@@ -450,7 +507,7 @@ export default function RzhAbgleichPage() {
                             />
                           </button>
                         </TableCell>
-                        <TableCell className="font-medium text-text-primary">{item.patient_name || item.patient_name_raw || "—"}</TableCell>
+                        <TableCell className="font-medium text-text-primary">{itemPatientName(item)}</TableCell>
                         <TableCell className="tabular-nums">{formatPeriod(item.service_period_start, item.service_period_end, "—")}</TableCell>
                         <TableCell className="max-w-52 whitespace-normal">{reasonLabels[item.reason_code] || item.reason_code}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">{euroFromCents(item.amount_cents)}</TableCell>
@@ -468,8 +525,9 @@ export default function RzhAbgleichPage() {
                         <TableCell>
                           <div className="flex flex-wrap gap-2">
                             {isOpen && item.match_status !== "matched" && (
-                              <Button size="sm" variant="outline" onClick={() => { setSelectedItem(item); setCareEventId(item.matched_care_event_id || item.candidate_care_event_ids?.[0] || ""); }}>
+                              <Button size="sm" variant="outline" onClick={() => setSelectedItem(item)}>
                                 Zuordnen
+                                <span className="sr-only">: {itemPatientName(item)}</span>
                               </Button>
                             )}
                             {item.match_status === "matched" && isOpen && (
@@ -478,12 +536,16 @@ export default function RzhAbgleichPage() {
                                   Bereits fakturiert
                                 </StatusBadge>
                               ) : (
-                                <Button size="sm" onClick={() => setConfirmationTarget(item)}>Bestätigen</Button>
+                                <Button size="sm" onClick={() => setConfirmationTarget(item)}>
+                                  Bestätigen
+                                  <span className="sr-only">: {itemPatientName(item)}</span>
+                                </Button>
                               )
                             )}
                             {isOpen && (
                               <Button size="sm" variant="ghost" onClick={() => { setDismissTarget(item); setDismissReason(""); }}>
-                                Ohne Aktion abschließen
+                                Ohne Rechnung abschließen
+                                <span className="sr-only">: {itemPatientName(item)}</span>
                               </Button>
                             )}
                           </div>
@@ -501,56 +563,115 @@ export default function RzhAbgleichPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="freigegeben" className="scroll-mt-20 lg:scroll-mt-8">
         <CardHeader><CardTitle>Für Privatrechnung freigegeben ({(eligibleQuery.data || []).length})</CardTitle></CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-3">
+          {issuedInvoice && (
+            <Alert variant="success" role="status">
+              <CircleCheck aria-hidden="true" />
+              <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span>
+                  Rechnung {issuedInvoice.number ?? ""} für {issuedInvoice.name || "den Patienten"} ausgestellt.
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-text-primary"
+                  disabled={downloadMutation.isPending}
+                  onClick={() => downloadMutation.mutate({ billingDetailId: issuedInvoice.billingDetailId, number: issuedInvoice.number })}
+                >
+                  {downloadMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download strokeWidth={1.75} aria-hidden="true" />}
+                  PDF herunterladen
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           {eligibleQuery.error && (eligibleQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die freigegebenen Privatanteile konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (eligibleQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={CircleCheck} title="Keine bestätigten Privatanteile offen." /> : (
             <Table><TableHeader><TableRow><TableHead>Patient</TableHead><TableHead>Leistungszeitraum</TableHead><TableHead className="text-right">Leistungsmonat</TableHead><TableHead className="text-right">Rechnungsbetrag</TableHead><TableHead>Rechnungsstatus</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader><TableBody>
-              {(eligibleQuery.data || []).map((invoice) => <TableRow key={invoice.billing_detail_id}><TableCell className="font-medium">{invoice.patient_name || "—"}</TableCell><TableCell className="tabular-nums">{formatPeriod(invoice.period_start_date, invoice.period_end_date, "—")}</TableCell><TableCell className="text-right tabular-nums">{formatBillingMonth(invoice.service_month, "short", "—")}</TableCell><TableCell className="text-right tabular-nums">{formatEuro(invoice.patient_pays ?? invoice.confirmed_amount_owed)}</TableCell><TableCell><StatusBadge status={billingStatus(invoice.billing_status ?? "invoice_needed", invoice.invoice_number, invoice.pdf_state)} /></TableCell><TableCell><Button size="sm" disabled={issueMutation.isPending} onClick={() => issueMutation.mutate(invoice.billing_detail_id)}>{issueMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Rechnung erstellen</Button></TableCell></TableRow>)}
+              {(eligibleQuery.data || []).map((invoice) => <TableRow key={invoice.billing_detail_id}><TableCell className="font-medium">{displayName(invoice.patient_name) || "—"}</TableCell><TableCell className="tabular-nums">{formatPeriod(invoice.period_start_date, invoice.period_end_date, "—")}</TableCell><TableCell className="text-right tabular-nums">{formatBillingMonth(invoice.service_month, "short", "—")}</TableCell><TableCell className="text-right tabular-nums">{formatEuro(invoice.patient_pays ?? invoice.confirmed_amount_owed)}</TableCell><TableCell><StatusBadge status={billingStatus(invoice.billing_status ?? "invoice_needed", invoice.invoice_number, invoice.pdf_state)} /></TableCell><TableCell><Button size="sm" disabled={issueMutation.isPending} onClick={() => setIssueTarget(invoice)}>{issueMutation.isPending && issueMutation.variables?.billing_detail_id === invoice.billing_detail_id && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Rechnung ausstellen<span className="sr-only">: {displayName(invoice.patient_name)}</span></Button></TableCell></TableRow>)}
             </TableBody></Table>
           )}
         </CardContent>
       </Card>
 
-      <AlertDialog open={!!selectedItem} onOpenChange={(open) => !open && setSelectedItem(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Prüffall manuell zuordnen</AlertDialogTitle><AlertDialogDescription>Nur eine fachlich geprüfte Entlastungsleistung 4064 auswählen. Diese Aktion verändert keine Beträge.</AlertDialogDescription></AlertDialogHeader>
-          <Input value={careEventId} onChange={(event) => setCareEventId(event.target.value)} placeholder="Care-Event-ID" aria-label="Care-Event-ID" />
-          {selectedItem?.candidate_care_event_ids?.length ? <p className="text-label text-text-secondary">Vorschläge: {selectedItem.candidate_care_event_ids.join(", ")}</p> : null}
-          <AlertDialogFooter><AlertDialogCancel>Abbrechen</AlertDialogCancel><AlertDialogAction disabled={!careEventId.trim() || matchMutation.isPending} onClick={() => selectedItem && matchMutation.mutate({ itemId: selectedItem.reconciliation_item_id, eventId: careEventId.trim() })}>{matchMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Zuordnung speichern</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AssignDialog item={selectedItem} onOpenChange={(open) => !open && setSelectedItem(null)} onAssigned={refresh} />
 
       <AlertDialog open={!!confirmationTarget} onOpenChange={(open) => !open && setConfirmationTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Privatanteil verbindlich bestätigen?</AlertDialogTitle><AlertDialogDescription>Dies setzt den durch RZH belegten Privatanteil für diesen einzelnen Prüffall frei. Es erstellt keine Rechnung und verändert den Jahresledger nicht.</AlertDialogDescription></AlertDialogHeader>
-          <p className="text-table font-medium tabular-nums">Absetzung: {confirmationTarget ? euroFromCents(confirmationTarget.amount_cents) : "—"}</p>
-          <AlertDialogFooter><AlertDialogCancel>Abbrechen</AlertDialogCancel><AlertDialogAction disabled={confirmMutation.isPending} onClick={() => confirmationTarget && confirmMutation.mutate(confirmationTarget.reconciliation_item_id)}>{confirmMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Bestätigen</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={!!dismissTarget} onOpenChange={(open) => !open && setDismissTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Prüffall ohne Aktion abschließen?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Markiert diesen Prüffall als erledigt, ohne einen Privatanteil zu bestätigen oder eine Rechnung zu erstellen. Der Fall bleibt sichtbar und in der Historie nachvollziehbar; es ändert sich nichts an Ledger, Rechnung oder Zuordnung.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <p className="text-table font-medium tabular-nums">Absetzung: {dismissTarget ? euroFromCents(dismissTarget.amount_cents) : "—"}</p>
-          <Input value={dismissReason} onChange={(event) => setDismissReason(event.target.value)} placeholder="Grund (Pflichtfeld, z. B. „bereits fakturiert, manuelle Korrektur“)" aria-label="Grund" />
+        <AlertDialogContent initialFocus={confirmCancelRef}>
+          {confirmationTarget && (
+            <AlertDialogHeader>
+              <AlertDialogTitle>{confirmTexts(confirmationTarget).title}</AlertDialogTitle>
+              <AlertDialogDescription>{confirmTexts(confirmationTarget).body}</AlertDialogDescription>
+            </AlertDialogHeader>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={!dismissReason.trim() || dismissMutation.isPending}
-              onClick={() => dismissTarget && dismissMutation.mutate({ itemId: dismissTarget.reconciliation_item_id, reason: dismissReason.trim() })}
-            >
-              {dismissMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Abschließen
+            <AlertDialogCancel ref={confirmCancelRef}>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction disabled={confirmMutation.isPending} onClick={() => confirmationTarget && confirmMutation.mutate(confirmationTarget)}>
+              {confirmMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              Ja, Privatanteil bestätigen
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
+      <AlertDialog open={!!dismissTarget} onOpenChange={(open) => !open && setDismissTarget(null)}>
+        <AlertDialogContent>
+          {dismissTarget && (
+            <AlertDialogHeader>
+              <AlertDialogTitle>{dismissTexts(dismissTarget).title}</AlertDialogTitle>
+              <AlertDialogDescription>{dismissTexts(dismissTarget).body}</AlertDialogDescription>
+            </AlertDialogHeader>
+          )}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="dismiss-reason">Grund</Label>
+            <Input
+              id="dismiss-reason"
+              value={dismissReason}
+              onChange={(event) => setDismissReason(event.target.value)}
+              placeholder="z. B. bereits mit der Kasse geklärt"
+              aria-describedby="dismiss-reason-hint"
+            />
+            <p id="dismiss-reason-hint" className="text-label text-text-secondary">Pflichtfeld. Der Grund bleibt in der Historie sichtbar.</p>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={!dismissReason.trim() || dismissMutation.isPending}
+              onClick={() => dismissTarget && dismissMutation.mutate({ item: dismissTarget, reason: dismissReason.trim() })}
+            >
+              {dismissMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              Ohne Rechnung abschließen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!issueTarget} onOpenChange={(open) => !open && !issueMutation.isPending && setIssueTarget(null)}>
+        <AlertDialogContent initialFocus={issueCancelRef}>
+          {issueTarget && (
+            <AlertDialogHeader>
+              <AlertDialogTitle>{issueEntlastungTexts(issueTarget.patient_name, issueTarget.patient_pays ?? issueTarget.confirmed_amount_owed).title}</AlertDialogTitle>
+              <AlertDialogDescription>{issueEntlastungTexts(issueTarget.patient_name, issueTarget.patient_pays ?? issueTarget.confirmed_amount_owed).body}</AlertDialogDescription>
+            </AlertDialogHeader>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel ref={issueCancelRef} disabled={issueMutation.isPending}>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction disabled={issueMutation.isPending} onClick={() => issueTarget && issueMutation.mutate(issueTarget)}>
+              {issueMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              Rechnung ausstellen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
+  );
+}
+
+export default function RzhAbgleichPage() {
+  // useSearchParams needs a Suspense boundary for the static build.
+  return (
+    <Suspense fallback={null}>
+      <RzhAbgleich />
+    </Suspense>
   );
 }

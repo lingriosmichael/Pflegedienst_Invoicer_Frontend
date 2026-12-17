@@ -1,5 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import type { LateBlockConflict } from "@/lib/api";
+import { formatPeriod } from "@/lib/format";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 const euro = (value: number) => value.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
@@ -25,8 +26,8 @@ export function LateBlockConflictList({ conflicts }: { conflicts: LateBlockConfl
             <li key={conflict.care_event_id} className="rounded-md border border-amber/30 bg-surface p-3 text-text-primary">
               <p className="font-medium">{conflict.patient_name}</p>
               <p className="text-table text-text-secondary tabular-nums">
-                Leistungsmonat {formatMonth(conflict.service_month)} · {conflict.period_start_date} –{" "}
-                {conflict.period_end_date} · {euro(conflict.sum_total)}
+                Leistungsmonat {formatMonth(conflict.service_month)} ·{" "}
+                {formatPeriod(conflict.period_start_date, conflict.period_end_date)} · {euro(conflict.sum_total)}
               </p>
               <p className="text-table text-text-secondary tabular-nums">
                 {conflict.existing_invoice_numbers.length > 0

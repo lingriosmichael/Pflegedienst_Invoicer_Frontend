@@ -158,3 +158,26 @@ test("Patient öffnen link: blocked month as start default", () => {
   assert.equal(linkedStartMonth("", NOW), null)
   assert.equal(linkedStartMonth(null, NOW), null)
 })
+
+test("packet block from the structured 409: names travel with it", async () => {
+  const { packetBlockFromError, packetBlockFromPatients } = await import("./service-packet.ts")
+  const error = Object.assign(new Error("Leistungspaket: Startmonat fehlt … Patienten-IDs: pat_a, 17. Bitte …"), {
+    body: { code: "packet_start_missing", patients: [{ patient_id: "pat_a", patient_name: "Beispiel, Erika" }, { patient_id: 17, patient_name: "" }] },
+  })
+  assert.deepEqual(packetBlockFromError(error), {
+    kind: "start_missing",
+    patientIds: ["pat_a", "17"],
+    names: { pat_a: "Beispiel, Erika" },
+  })
+  const issued = Object.assign(new Error("Leistungspaket für 1 Patient (Patienten-ID pat_b), 11/2026: …"), {
+    body: { code: "packet_issued_without_packet", patients: [{ patient_id: "pat_b", patient_name: "Erfunden, Gerhard" }] },
+  })
+  assert.equal(packetBlockFromError(issued)?.kind, "issued_without_packet")
+  // Older backend: the sentence only.
+  assert.deepEqual(packetBlockFromError(new Error("Leistungspaket: … Patienten-IDs: pat_c. Bitte")), { kind: "start_missing", patientIds: ["pat_c"] })
+  assert.equal(packetBlockFromError(new Error("Something else")), null)
+  assert.equal(packetBlockFromError("not an error"), null)
+  // GET /sgbxi-invoices/drafts: packet_start_missing
+  assert.equal(packetBlockFromPatients([]), null)
+  assert.deepEqual(packetBlockFromPatients([{ patient_id: "pat_a", patient_name: "Beispiel, Erika" }])?.names, { pat_a: "Beispiel, Erika" })
+})

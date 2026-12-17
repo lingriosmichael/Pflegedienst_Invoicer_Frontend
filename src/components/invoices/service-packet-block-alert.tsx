@@ -17,15 +17,27 @@ const patientCount = (n: number) => (n === 1 ? "1 Patient" : `${n} Patienten`);
 
 /**
  * The backend refuses to prepare or issue a month while a Leistungspaket
- * decision is missing (409 with patient ids, never names). Shown inline until
- * the next successful run: patient names, each with a link to the field.
+ * decision is missing (409). Shown inline until the next successful run:
+ * patient names, each with a link to the field. Names come with the block
+ * (structured 409, drafts list); the patient list fills in what is missing
+ * and gives the packet state badges.
  */
-export function ServicePacketBlockAlert({ block, month }: { block: PacketBlock; month: string }) {
-  // Same cache as the patients page; names are resolved here, the backend sends ids only.
-  const { data: patients, isLoading, isError } = useQuery({
+export function ServicePacketBlockAlert({
+  block,
+  month,
+  action = "laden Sie die Rechnungen danach erneut",
+}: {
+  block: PacketBlock;
+  month: string;
+  /** What to do after fixing the patients, e.g. "stellen Sie die Rechnungen danach aus". */
+  action?: string;
+}) {
+  // Same cache as the patients page.
+  const { data: patients, isLoading: patientsLoading, isError } = useQuery({
     queryKey: ["patients"],
     queryFn: () => listPatientsAPI().then((d) => d.patients || []),
   });
+  const named = block.names ?? {};
   const byId = new Map((patients ?? []).map((p) => [String(p.id), p]));
   const monthLabel = formatBillingMonth(month, "long");
   const count = block.patientIds.length;
@@ -44,8 +56,8 @@ export function ServicePacketBlockAlert({ block, month }: { block: PacketBlock; 
           <p>
             Bei {count === 1 ? "diesem Patienten" : "diesen Patienten"} ist nicht festgelegt, ab welchem Monat (oder bis
             zu welchem Monat) das Leistungspaket berechnet wird. Solange das fehlt, können die SGB-XI-Rechnungen für{" "}
-            {monthLabel} nicht erstellt werden. Es wurden keine Rechnungen erstellt. Öffnen Sie den Patienten, wählen Sie
-            den Monat und laden Sie die Rechnungen danach erneut.
+            {monthLabel} nicht ausgestellt werden. Es wurden keine Rechnungen ausgestellt. Öffnen Sie den Patienten, wählen
+            Sie den Monat und {action}.
           </p>
         ) : (
           <p>
@@ -54,10 +66,12 @@ export function ServicePacketBlockAlert({ block, month }: { block: PacketBlock; 
           </p>
         )}
 
-        <ul className="flex flex-col gap-2" aria-label="Betroffene Patienten" aria-busy={isLoading}>
+        <ul className="flex flex-col gap-2" aria-label="Betroffene Patienten">
           {block.patientIds.map((id) => {
             const patient = byId.get(id);
             const display = patient ? packetDisplay(patient) : null;
+            const name = named[id] || patient?.name;
+            const isLoading = !name && patientsLoading;
             return (
               <li
                 key={id}
@@ -68,7 +82,7 @@ export function ServicePacketBlockAlert({ block, month }: { block: PacketBlock; 
                     <Skeleton className="h-5 w-40" />
                   ) : (
                     <span className="font-medium">
-                      {patient?.name || (isError ? "Name konnte nicht geladen werden" : "Patient nicht gefunden")}
+                      {name || (isError ? "Name konnte nicht geladen werden" : "Patient nicht gefunden")}
                     </span>
                   )}
                   {display?.kind === "start_missing" && <StatusBadge tone="warning">Startmonat fehlt</StatusBadge>}
@@ -77,7 +91,7 @@ export function ServicePacketBlockAlert({ block, month }: { block: PacketBlock; 
                 <Link
                   href={patientPacketHref(id, month)}
                   className={cn(buttonVariants({ variant: "outline", size: "sm" }), "no-underline!")}
-                  aria-label={patient?.name ? `Patient öffnen: ${patient.name}` : undefined}
+                  aria-label={name ? `Patient öffnen: ${name}` : undefined}
                 >
                   Patient öffnen
                 </Link>

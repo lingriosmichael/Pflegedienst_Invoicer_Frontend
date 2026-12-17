@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { closingHref } from "./billing-month";
+import { closingHref, type ClosingStepAnchor } from "./billing-month";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -15,6 +15,14 @@ function first(value: string | string[] | undefined): string | undefined {
  * such as the stored file name, is dropped.
  */
 export async function redirectToImportStep(searchParams: SearchParams): Promise<never> {
+  return redirectToClosingStep(searchParams, "import");
+}
+
+/**
+ * Any old page that moved into "Monat abschließen", with the month kept. A
+ * step that cannot be opened yet falls back to the first open step there.
+ */
+export async function redirectToClosingStep(searchParams: SearchParams, anchor: ClosingStepAnchor): Promise<never> {
   const params = await searchParams;
-  redirect(closingHref(first(params.monat) ?? first(params.month), "import"));
+  redirect(closingHref(first(params.monat) ?? first(params.month), anchor));
 }
