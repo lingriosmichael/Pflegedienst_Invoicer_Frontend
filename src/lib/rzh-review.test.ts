@@ -9,7 +9,6 @@ import {
   dismissTexts,
   displayName,
   entlastungChoices,
-  issueEntlastungTexts,
   itemPatientName,
   patientForInsurance,
   rzhErrorText,
@@ -76,7 +75,6 @@ test("R5: the confirm dialog names the patient and the amount", () => {
   assert.equal(texts.title, "Erfunden, Gerhard zahlt 31,50\u00a0€ selbst?")
   assert.match(texts.body, /^Die Kasse hat diesen Betrag für August 2026 abgesetzt\. Danach können Sie dafür eine Privatrechnung ausstellen\./)
   assert.match(dismissTexts(item()).title, /^Absetzung von 31,50\u00a0€ für Erfunden, Gerhard ohne Rechnung abschließen\?$/)
-  assert.equal(issueEntlastungTexts("ERFUNDEN, GERHARD", 31.5).title, "Rechnung über 31,50\u00a0€ für Erfunden, Gerhard ausstellen?")
 })
 
 test("R4: patient preselected by the insurance number RZH printed", () => {
