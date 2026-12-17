@@ -2,7 +2,7 @@
 // the issue run and its result rows, the "erledigt" state (D5). Pure; covered
 // by month-issue.test.ts (`npm test`).
 
-import type { DashboardSummary, IssueAllResult, SgbxiInvoiceCandidate } from "./api"
+import type { DashboardSummary, IssueAllResult, NachberechnungView, SgbxiInvoiceCandidate } from "./api"
 import { billingMonthLabel } from "./billing-month.ts"
 
 const countFormat = new Intl.NumberFormat("de-DE")
@@ -115,6 +115,8 @@ export interface ResultRow {
   patient_name: string
   amount_cents: number
   state: ResultState
+  /** A late SGB XI block billed on its own (backend PR 16): "Nachberechnung zu Nr. …" badge. */
+  nachberechnung?: NachberechnungView | null
 }
 
 /** Issued and failed rows in one list, by invoice number (rows without a number last). */
@@ -176,6 +178,18 @@ export function resultRows(result: Pick<IssueAllResult, "issued" | "failed_rows"
   ])
 }
 
+/**
+ * Issue-all result rows carry no `nachberechnung` (backend PR 16 sets it on draft rows only):
+ * take it from the drafts the run started with, so the result list shows the badge.
+ */
+export function withNachberechnung(
+  rows: ResultRow[],
+  candidates: Pick<SgbxiInvoiceCandidate, "billing_detail_id" | "nachberechnung">[]
+): ResultRow[] {
+  const byId = new Map(candidates.filter((c) => c.nachberechnung).map((c) => [c.billing_detail_id, c.nachberechnung]))
+  return rows.map((row) => (row.nachberechnung || !byId.has(row.billing_detail_id) ? row : { ...row, nachberechnung: byId.get(row.billing_detail_id) }))
+}
+
 /** Failed issues known from the drafts list (after a reload): number kept, PDF missing. */
 export function failedRowsFromDrafts(candidates: SgbxiInvoiceCandidate[]): ResultRow[] {
   return sortRows(
@@ -185,6 +199,7 @@ export function failedRowsFromDrafts(candidates: SgbxiInvoiceCandidate[]): Resul
       patient_name: c.patient_name,
       amount_cents: draftCents(c),
       state: "failed" as const,
+      nachberechnung: c.nachberechnung ?? null,
     }))
   )
 }
