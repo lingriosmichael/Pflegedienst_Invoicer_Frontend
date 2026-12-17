@@ -1,12 +1,13 @@
-// Step 1 "Import" of "Monat abschließen" (spec Feature 1, step 1): one row per
-// Pflegekonto, derived from GET /dashboard/summary plus what is running on
-// this visit. Pure and without React so `node --test` can load it
+// Step 1 "Import" of "Monat abschließen" (spec Feature 1, step 1): the files
+// of the month and one row per Pflegekonto, derived from GET /dashboard/summary
+// plus what is running on this visit. Pure and without React so `node --test` can load it
 // (import-step.test.ts).
 
 import type { DashboardSummary, ImportMode } from "./api"
+import { IMPORT_MODES, importedOnEveryFile, monthFailedOpen, monthFiles, type MonthFile } from "./month-files.ts"
 
 /** "Alle importieren" order: Entlastungsleistung last, so RZH Absetzungen are matched right after it. */
-export const IMPORT_ORDER: ImportMode[] = ["sgbxi", "sgbv", "verhinderungspflege", "entleistung"]
+export const IMPORT_ORDER: ImportMode[] = IMPORT_MODES
 
 /** glossary-de.md §4: NBSP in "SGB XI", Pflegekonto numbers with the name. */
 export const ACCOUNT_LABELS: Record<ImportMode, string> = {
@@ -16,8 +17,17 @@ export const ACCOUNT_LABELS: Record<ImportMode, string> = {
   entleistung: "Entlastungsleistung (Pflegekonto 4064)",
 }
 
-/** What happens to an account on this visit; the counts always come from the summary. */
-export type AccountRun = { status: "queued" } | { status: "running" } | { status: "error"; message: string }
+/**
+ * What happens to an account on this visit; the counts always come from the
+ * summary. An error names the files whose run failed, so "Erneut versuchen"
+ * runs exactly those again. `retryFailedId`: the error came from a file's
+ * "Erneut versuchen" for its failed entries (POST /imports/{id}/retry_failed),
+ * so trying again retries that file's failed entries, not the whole account.
+ */
+export type AccountRun =
+  | { status: "queued" }
+  | { status: "running" }
+  | { status: "error"; message: string; importIds?: string[]; retryFailedId?: string }
 
 export type AccountRuns = Partial<Record<ImportMode, AccountRun>>
 
@@ -39,28 +49,34 @@ export interface AccountPart {
   tone?: "danger"
 }
 
+/** A file with open failed sections of one account: its own failures list and "Erneut versuchen". */
+export interface FailureFile {
+  importId: string
+  displayName: string
+  failedOpen: number
+  /** Its "Erneut versuchen" failed: the message stands next to that file's button. */
+  error: string | null
+}
+
 export interface AccountRow {
   mode: ImportMode
   label: string
   tone: AccountTone
   parts: AccountPart[]
-  /** Not run yet for the current file: "Alle importieren" runs it. */
+  /** Not run yet on at least one file of the month: "Alle importieren" runs it there. */
   pending: boolean
-  /** Open failed sections of the newest run (0 while pending). */
+  /** Open failed sections of the month (a section printed in two files counts once). */
   failedOpen: number
-  /** Job of the newest run, for the failures list and "Erneut versuchen". */
-  importId: string | null
+  /** Per file, the open failed sections of this account (oldest file first). */
+  failureFiles: FailureFile[]
   error: string | null
 }
 
-export interface CurrentFile {
+/** One process_pdf call: an account on a file. */
+export interface PendingRun {
+  mode: ImportMode
   importId: string
-  /** Stored name, for process_pdf. */
   fileName: string
-  /** Original name, shown to staff. */
-  displayName: string
-  /** Bytes; only known right after an upload. */
-  size: number | null
 }
 
 const countFormat = new Intl.NumberFormat("de-DE")
@@ -78,7 +94,7 @@ function n(value: number): string {
 /**
  * "übernommen" is what is stored for the month over every run; "duplicates"
  * is from the newest run only. Set side by side they would read as if they
- * added up (a second file with only known entries: "58 übernommen, 58 bereits
+ * added up (a file again with only known entries: "58 übernommen, 58 bereits
  * vorhanden"), so the known ones are told as part of the stored ones.
  */
 export function committedText(committed: number, duplicates: number): string {
@@ -88,54 +104,116 @@ export function committedText(committed: number, duplicates: number): string {
   return `${n(committed)} übernommen, davon ${n(known)} schon vorher vorhanden`
 }
 
-/** The month's current file from the summary (after a reload). */
-export function currentFileFromSummary(summary: DashboardSummary | undefined): CurrentFile | null {
-  const imp = summary?.import
-  if (!imp?.import_id || !imp.file_name) return null
-  return { importId: imp.import_id, fileName: imp.file_name, displayName: imp.display_name || imp.file_name, size: null }
+/**
+ * Every (account, file) pair that has not run yet, in "Alle importieren"
+ * order: account by account (Entlastungsleistung last), oldest file first.
+ */
+export function pendingRuns(files: MonthFile[], modes: ImportMode[] = IMPORT_ORDER): PendingRun[] {
+  const runs: PendingRun[] = []
+  for (const mode of IMPORT_ORDER) {
+    if (!modes.includes(mode)) continue
+    for (const file of files) {
+      if (!file.modes[mode]?.imported) runs.push({ mode, importId: file.importId, fileName: file.fileName })
+    }
+  }
+  return runs
+}
+
+/** What "Erneut versuchen" on an account row does after an error. */
+export type RetryAction =
+  | { kind: "retry-failed"; importId: string }
+  | { kind: "process"; runs: PendingRun[] }
+
+/**
+ * After a failed retry of a file's failed entries: that retry again. After a
+ * failed run: the files that failed, else what is still open for the account.
+ * `known` also holds a file prepared on this visit that the summary does not list yet.
+ */
+export function retryAction(
+  run: AccountRun | undefined,
+  mode: ImportMode,
+  files: MonthFile[],
+  known: Pick<MonthFile, "importId" | "fileName">[] = files
+): RetryAction {
+  if (run?.status === "error" && run.retryFailedId) return { kind: "retry-failed", importId: run.retryFailedId }
+  const ids = run?.status === "error" ? run.importIds ?? [] : []
+  const again = ids.flatMap((id) => {
+    const file = known.find((f) => f.importId === id)
+    return file ? [{ mode, importId: file.importId, fileName: file.fileName }] : []
+  })
+  return { kind: "process", runs: again.length > 0 ? again : pendingRuns(files, [mode]) }
+}
+
+/** The four accounts of a file (for a file that was just uploaded). */
+export function runsForFile(file: Pick<MonthFile, "importId" | "fileName">): PendingRun[] {
+  return IMPORT_ORDER.map((mode) => ({ mode, importId: file.importId, fileName: file.fileName }))
 }
 
 /**
- * One row per Pflegekonto. An account is pending when its newest run belongs
- * to another file (or there is none): after "Andere Datei verwenden" every
- * account runs again on the new file; known sections count as "schon vorher vorhanden".
+ * One row per Pflegekonto with the month totals over every file. An account
+ * is pending while a file of the month has not run it (a further file,
+ * "Weitere Datei hochladen"); what is stored stays visible meanwhile.
  */
-export function accountRows(
-  summary: DashboardSummary | undefined,
-  currentImportId: string | null,
-  runs: AccountRuns
-): AccountRow[] {
+export function accountRows(summary: DashboardSummary | undefined, runs: AccountRuns): AccountRow[] {
+  const files = monthFiles(summary)
   return IMPORT_ORDER.map((mode) => {
     const counts = summary?.import?.modes[mode]
     const run = runs[mode]
-    const runImportId = counts?.import_id ?? null
-    const pending = !counts?.imported || !runImportId || (currentImportId !== null && runImportId !== currentImportId)
-    const failedOpen = pending ? 0 : counts?.failed_open ?? 0
-    const base = { mode, label: ACCOUNT_LABELS[mode], pending, failedOpen, importId: pending ? null : runImportId, error: null }
+    const pending = files.length === 0 || !importedOnEveryFile(summary, mode)
+    const failedOpen = monthFailedOpen(counts)
+    // A failed retry of a file's failed entries stays with that file: its list and button stay usable.
+    const retryError = run?.status === "error" && run.retryFailedId ? run : null
+    const failureFiles = files
+      .filter((file) => (file.modes[mode]?.failed_open ?? 0) > 0)
+      .map((file) => ({
+        importId: file.importId,
+        displayName: file.displayName,
+        failedOpen: file.modes[mode].failed_open,
+        error: retryError?.retryFailedId === file.importId ? retryError.message : null,
+      }))
+    const base = { mode, label: ACCOUNT_LABELS[mode], pending, failedOpen, failureFiles, error: null }
+    const errorShownAtFile = failureFiles.some((file) => file.error !== null)
 
     if (run?.status === "running") return { ...base, tone: "running", parts: [{ text: "Wird importiert …" }] }
     if (run?.status === "queued") return { ...base, tone: "neutral", parts: [{ text: "Wartet …" }] }
-    if (run?.status === "error") {
+    if (run?.status === "error" && !errorShownAtFile) {
       return { ...base, tone: "danger", parts: [{ text: "Nicht importiert", tone: "danger" }], error: run.message }
     }
-    if (pending && counts?.imported && counts.committed > 0 && runImportId) {
-      // A newer file was uploaded but not run for this account yet: what is stored stays visible
-      // (review PR 8, N2); "Noch nicht importiert" would read as if the month had nothing.
-      return {
-        ...base,
-        tone: "neutral",
-        parts: [{ text: `${n(counts.committed)} übernommen` }, { text: "mit der neuen Datei noch nicht importiert" }],
-      }
-    }
-    if (pending || !counts) return { ...base, tone: "neutral", parts: [{ text: "Noch nicht importiert" }] }
+    if (!counts?.imported) return { ...base, tone: "neutral", parts: [{ text: "Noch nicht importiert" }] }
 
     const parts: AccountPart[] = [{ text: committedText(counts.committed, counts.duplicates) }]
     if (failedOpen > 0) {
       parts.push({ text: `${n(failedOpen)} nicht übernommen`, tone: "danger" })
       return { ...base, tone: "danger", parts }
     }
-    return { ...base, tone: "success", parts }
+    return { ...base, tone: pending ? "neutral" : "success", parts }
   })
+}
+
+/** What a file brought into the month: "173 übernommen". */
+export function fileCountText(file: MonthFile): string | null {
+  const ran = IMPORT_ORDER.some((mode) => file.modes[mode]?.imported)
+  if (!ran) return "Noch nicht importiert"
+  if (file.committed === null) return null
+  const known = IMPORT_ORDER.reduce((sum, mode) => sum + (file.modes[mode]?.duplicates ?? 0), 0)
+  if (file.committed === 0 && known > 0) return `keine neuen Einträge, ${n(known)} schon vorher vorhanden`
+  return `${n(file.committed)} übernommen`
+}
+
+function monthCommitted(summary: DashboardSummary | undefined): number {
+  return IMPORT_ORDER.reduce((sum, mode) => sum + (summary?.import?.modes[mode]?.committed ?? 0), 0)
+}
+
+/**
+ * Two or more files: "2 Dateien · 173 + 41 übernommen". When a file's count
+ * is not known (older imports), only the month total. One file: null.
+ */
+export function filesLine(summary: DashboardSummary | undefined): string | null {
+  const files = monthFiles(summary)
+  if (files.length < 2) return null
+  const head = `${n(files.length)} Dateien`
+  if (files.some((file) => file.committed === null)) return `${head} · ${n(monthCommitted(summary))} übernommen`
+  return `${head} · ${files.map((file) => n(file.committed ?? 0)).join(" + ")} übernommen`
 }
 
 /** "Importiert am 16.12.2026: 60 übernommen, davon 2 schon vorher vorhanden" (spec step 1, Erledigt). */
@@ -144,13 +222,13 @@ export function importResultLine(summary: DashboardSummary | undefined): string 
   if (!imp?.last_import_at) return null
   const modes = IMPORT_ORDER.map((mode) => imp.modes[mode])
   if (!modes.some((m) => m?.imported)) return null
-  const committed = modes.reduce((sum, m) => sum + (m?.committed ?? 0), 0)
+  const committed = monthCommitted(summary)
   // Per account, never more known entries than stored ones (see committedText).
   const duplicates = modes.reduce((sum, m) => sum + Math.min(m?.duplicates ?? 0, m?.committed ?? 0), 0)
-  const failed = modes.reduce((sum, m) => sum + (m?.failed_open ?? 0), 0)
+  const failed = modes.reduce((sum, m) => sum + monthFailedOpen(m), 0)
   const parsed = new Date(imp.last_import_at)
   const when = Number.isNaN(parsed.getTime()) ? null : dateFormat.format(parsed)
-  let line = `${when ? `Importiert am ${when}: ` : ""}${committedText(committed, duplicates)}`
+  let line = `${when ? `Importiert am ${when}: ` : ""}${filesLine(summary) ?? committedText(committed, duplicates)}`
   if (failed > 0) line += ` · ${n(failed)} nicht übernommen`
   return line
 }
@@ -190,7 +268,7 @@ export function importErrorText(error: unknown, step: "upload" | "prepare" | "pr
   }
   if (step === "prepare" && status === 404) return "Die hochgeladene Datei wurde nicht gefunden. Bitte laden Sie sie erneut hoch."
   if (step === "process" && (status === 409 || status === 404)) {
-    return "Die Abrechnungsdatei passt nicht mehr zum Import. Bitte laden Sie sie über „Andere Datei verwenden“ erneut hoch."
+    return "Die Abrechnungsdatei passt nicht mehr zum Import. Bitte laden Sie sie über „Weitere Datei hochladen“ erneut hoch."
   }
   if (step === "failures") return "Die nicht übernommenen Einträge konnten nicht geladen werden."
   return GENERIC_ERROR

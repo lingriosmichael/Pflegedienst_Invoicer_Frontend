@@ -38,12 +38,11 @@ const STEP_NAMES: Record<StepKey, string> = {
   issue: "Rechnungen ausstellen",
 };
 /**
- * One help line per step (audit X5). Step 2 explains RZH in its own body.
- * The full guide is the "Hilfe" page.
+ * One help line per step (audit X5). Steps 1 and 2 have none: their drop
+ * zone and buttons name the next action (Michael, 17 Dec 2026: no
+ * explaining). The full guide is the "Hilfe" page.
  */
 const STEP_HELP: Partial<Record<StepKey, string>> = {
-  import:
-    "Laden Sie die Abrechnungsdatei des Rechenzentrums für diesen Monat hoch und importieren Sie alle Pflegekonten. Bereits übernommene Einträge werden erkannt und nicht doppelt angelegt.",
   corrections:
     "Prüfen Sie die Rechnungsentwürfe, bevor Sie sie ausstellen. Noch hat keine Rechnung eine Nummer; Mengen und Leistungen lassen sich ändern.",
   issue:

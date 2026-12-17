@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, CircleCheck, CircleX, FileText, Info, Loader2, RotateCcw } from "lucide-react";
+import { Circle, CircleCheck, CircleX, FileText, Info, Loader2, Plus, RotateCcw } from "lucide-react";
 
 import {
   getImportFailuresAPI,
@@ -16,17 +16,24 @@ import {
 } from "@/lib/api";
 import { billingMonthLabel } from "@/lib/billing-month";
 import {
+  ACCOUNT_LABELS,
+  IMPORT_ORDER,
   accountRows,
-  currentFileFromSummary,
+  fileCountText,
   fileProblem,
-  formatFileSize,
+  filesLine,
   importErrorText,
+  pendingRuns,
   queueRuns,
+  retryAction,
+  runsForFile,
   type AccountRow,
   type AccountRun,
   type AccountRuns,
-  type CurrentFile,
+  type FailureFile,
+  type PendingRun,
 } from "@/lib/import-step";
+import { monthFiles, samePeriodConflictCount, type MonthFile } from "@/lib/month-files";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -34,8 +41,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImportFailureList } from "@/components/import-failure-list";
 import { PdfDropZone } from "@/components/pdf-uploader";
+import { SamePeriodConflicts } from "@/components/monatsabschluss/same-period-conflicts";
 
 type Phase = "idle" | "uploading" | "preparing";
+type Notice = "same" | "added" | null;
+
+/** A file prepared on this visit, shown until the summary lists it. */
+type PreparedFile = Pick<MonthFile, "importId" | "fileName" | "displayName">;
 
 const ROW_ICONS = {
   neutral: { icon: Circle, className: "text-text-disabled" },
@@ -48,12 +60,16 @@ function plural(count: number, one: string, other: string) {
   return `${count} ${count === 1 ? one : other}`;
 }
 
+const retryKey = (importId: string, mode: ImportMode) => `${importId}:${mode}`;
+
 /**
  * Step 1 "Import" (spec Feature 1, step 1): upload the Abrechnungsdatei (the
  * backend also registers it as RZH evidence), then "Alle importieren" runs the
- * four Pflegekonten one after the other. Results and failures stay inline and
- * come back after a reload from GET /dashboard/summary and
- * GET /imports/{id}/failures.
+ * four Pflegekonten one after the other. RZH sometimes returns a month in two
+ * files: "Weitere Datei hochladen" adds one, and its accounts run right away
+ * (Michael, 17 Dec 2026: one place to upload). Results and failures stay
+ * inline, per file, and come back after a reload from GET /dashboard/summary
+ * and GET /imports/{id}/failures.
  *
  * `onActionDone(wasDone)` tells the page an action finished, so it can refresh
  * the summary and move on when this step just became "Erledigt" (BR-3).
@@ -74,26 +90,32 @@ export function ImportStep({
   const queryClient = useQueryClient();
   const monthLabel = billingMonthLabel(month);
 
-  const [replacing, setReplacing] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<File | null>(null);
   const [uploaded, setUploaded] = useState<UploadResult | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [fileError, setFileError] = useState<string | null>(null);
-  const [prepared, setPrepared] = useState<CurrentFile | null>(null);
+  const [prepared, setPrepared] = useState<PreparedFile | null>(null);
   const [runs, setRuns] = useState<AccountRuns>({});
-  const [retried, setRetried] = useState<Set<ImportMode>>(new Set());
+  const [retried, setRetried] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  /** The same file again: the backend returns the same import, so nothing new happens (review PR 8, N4). */
-  const [sameFile, setSameFile] = useState(false);
+  /** "same": the file was already uploaded, nothing new (review PR 8, N4). "added": a further file of the month. */
+  const [notice, setNotice] = useState<Notice>(null);
 
-  const fromSummary = currentFileFromSummary(summary);
-  // The file prepared on this visit wins until the summary knows it too.
-  const current = prepared ?? fromSummary;
-  const rows = accountRows(summary, current?.importId ?? null, runs);
+  const files = monthFiles(summary);
+  const rows = accountRows(summary, runs);
   const pending = rows.filter((row) => row.pending);
+  const toRun = pendingRuns(files);
+  // Nothing ran yet on any file of the month.
+  const allOpen = toRun.length === files.length * IMPORT_ORDER.length;
   const busy = running || phase !== "idle";
-  const showDropZone = !current || replacing;
+  // The file prepared on this visit is listed until the summary knows it too.
+  const preparedOnly = prepared && !files.some((file) => file.importId === prepared.importId) ? prepared : null;
+  const hasFiles = files.length > 0 || preparedOnly !== null;
+  const showDropZone = !hasFiles || adding;
+  const line = filesLine(summary);
+  const conflictCount = samePeriodConflictCount(summary);
 
   const setRun = (mode: ImportMode, run: AccountRun | null) =>
     setRuns((previous) => {
@@ -103,32 +125,115 @@ export function ImportStep({
       return next;
     });
 
+  // ---------- import runs ----------
+
+  /** process_pdf for each (account, file), account by account; one failing does not stop the others. */
+  const runImports = async (work: PendingRun[]) => {
+    if (work.length === 0) return;
+    const modes = IMPORT_ORDER.filter((mode) => work.some((item) => item.mode === mode));
+    onBusyChange(true);
+    setRunning(true);
+    setRuns((previous) => queueRuns(previous, modes));
+    let failedAccounts = 0;
+    for (const mode of modes) {
+      setRun(mode, { status: "running" });
+      const failedIds: string[] = [];
+      let message = "";
+      for (const item of work.filter((w) => w.mode === mode)) {
+        try {
+          await processPdfAPI({ file_name: item.fileName, abrechnungsmonat: month, mode, import_id: item.importId });
+        } catch (error) {
+          failedIds.push(item.importId);
+          message = importErrorText(error, "process");
+        }
+        void queryClient.invalidateQueries({ queryKey: ["import-failures", item.importId, mode] });
+      }
+      // Counts come from the summary: refresh before the row leaves "Wird importiert …".
+      await onRefresh();
+      if (failedIds.length > 0) {
+        failedAccounts += 1;
+        setRun(mode, { status: "error", message, importIds: failedIds });
+      } else {
+        setRun(mode, null);
+        setAnnouncement(`${ACCOUNT_LABELS[mode]} importiert.`);
+      }
+    }
+    setRunning(false);
+    onBusyChange(false);
+    if (failedAccounts === 0) toast.success(`${plural(modes.length, "Pflegekonto", "Pflegekonten")} importiert.`);
+    onActionDone();
+  };
+
+  /** "Erneut versuchen" on an account row after an error (see retryAction). */
+  const retryRun = (row: AccountRow) => {
+    const known = [...files, ...(preparedOnly ? [preparedOnly] : [])];
+    const action = retryAction(runs[row.mode], row.mode, files, known);
+    if (action.kind === "retry-failed") void retryFailed(row.mode, action.importId);
+    else void runImports(action.runs);
+  };
+
+  const retryFailed = async (mode: ImportMode, importId: string) => {
+    onBusyChange(true);
+    setRunning(true);
+    setRun(mode, { status: "running" });
+    try {
+      await retryFailedImportAPI(importId, mode);
+      await onRefresh();
+      await queryClient.invalidateQueries({ queryKey: ["import-failures", importId, mode] });
+      setRetried((previous) => new Set(previous).add(retryKey(importId, mode)));
+      setRun(mode, null);
+    } catch (error) {
+      // Shown at that file's failures, whose "Erneut versuchen" tries the same again.
+      setRun(mode, { status: "error", message: importErrorText(error, "process"), retryFailedId: importId });
+    }
+    setRunning(false);
+    onBusyChange(false);
+    onActionDone();
+  };
+
+  /** A same-period conflict was resolved: drafts change, so the page refreshes like after an import. */
+  const conflictResolved = async () => {
+    onBusyChange(true);
+    try {
+      await onRefresh();
+    } finally {
+      onBusyChange(false);
+    }
+    onActionDone();
+  };
+
   // ---------- upload and prepare ----------
 
-  const prepare = async (file: File, upload: UploadResult) => {
+  /** Returns the new file when it is a further file of the month: its accounts run right away. */
+  const prepare = async (file: File, upload: UploadResult): Promise<PreparedFile | null> => {
     setPhase("preparing");
-    setSameFile(false);
-    const previousImportId = current?.importId ?? null;
+    setNotice(null);
+    const knownIds = files.map((f) => f.importId);
+    let further: PreparedFile | null = null;
     try {
       const result = await preparePdfAPI({
         file_name: upload.filename,
         abrechnungsmonat: month,
         display_name: upload.display_name ?? file.name,
       });
-      setPrepared({
+      const preparedFile: PreparedFile = {
         importId: result.import_id,
         fileName: upload.filename,
         displayName: result.display_name ?? upload.display_name ?? file.name,
-        size: upload.size ?? file.size,
-      });
-      setReplacing(false);
+      };
+      // Older backends don't say: the same import id is the same file.
+      const same = result.already_uploaded ?? knownIds.includes(result.import_id);
+      const monthFileCount = result.month_files ?? knownIds.length + (same ? 0 : 1);
+      setPrepared(preparedFile);
+      setAdding(false);
       setChosen(null);
       setUploaded(null);
       setFileError(null);
-      setRuns({});
-      setRetried(new Set());
-      if (previousImportId && result.import_id === previousImportId) setSameFile(true);
-      else toast.success("Abrechnungsdatei hochgeladen.");
+      if (same) setNotice("same");
+      else if (monthFileCount > 1) {
+        setNotice("added");
+        further = preparedFile;
+      } else toast.success("Abrechnungsdatei hochgeladen.");
       await onRefresh();
     } catch (error) {
       // The uploaded file is kept: "Erneut versuchen" only prepares again.
@@ -136,15 +241,16 @@ export function ImportStep({
     } finally {
       setPhase("idle");
     }
+    return further;
   };
 
-  const upload = async (file: File) => {
+  const upload = async (file: File): Promise<PreparedFile | null> => {
     const problem = fileProblem(file);
     if (problem) {
       setChosen(null);
       setUploaded(null);
       setFileError(problem);
-      return;
+      return null;
     }
     setChosen(file);
     setUploaded(null);
@@ -157,19 +263,21 @@ export function ImportStep({
     } catch (error) {
       setFileError(importErrorText(error, "upload"));
       setPhase("idle");
-      return;
+      return null;
     }
-    await prepare(file, result);
+    return prepare(file, result);
   };
 
-  /** Upload and prepare: the month select is locked meanwhile. */
-  const track = async (work: () => Promise<void>) => {
+  /** Upload and prepare (the month select is locked meanwhile), then import a further file. */
+  const track = async (work: () => Promise<PreparedFile | null>) => {
     onBusyChange(true);
+    let further: PreparedFile | null = null;
     try {
-      await work();
+      further = await work();
     } finally {
       onBusyChange(false);
     }
+    if (further) await runImports(runsForFile(further));
   };
 
   const chooseFile = (file: File) => void track(() => upload(file));
@@ -180,54 +288,6 @@ export function ImportStep({
     else void track(() => upload(chosen));
   };
 
-  // ---------- import runs ----------
-
-  const runAccounts = async (modes: ImportMode[]) => {
-    if (!current || modes.length === 0) return;
-    onBusyChange(true);
-    setRunning(true);
-    setRuns((previous) => queueRuns(previous, modes));
-    let failedCalls = 0;
-    for (const mode of modes) {
-      setRun(mode, { status: "running" });
-      try {
-        await processPdfAPI({ file_name: current.fileName, abrechnungsmonat: month, mode, import_id: current.importId });
-        // Counts come from the summary: refresh before the row leaves "Wird importiert …".
-        await onRefresh();
-        void queryClient.invalidateQueries({ queryKey: ["import-failures", current.importId, mode] });
-        setRun(mode, null);
-        setAnnouncement(`${rows.find((row) => row.mode === mode)?.label ?? mode} importiert.`);
-      } catch (error) {
-        failedCalls += 1;
-        // One account failing does not stop the others (spec step 1).
-        setRun(mode, { status: "error", message: importErrorText(error, "process") });
-      }
-    }
-    setRunning(false);
-    onBusyChange(false);
-    if (failedCalls === 0) toast.success(`${plural(modes.length, "Pflegekonto", "Pflegekonten")} importiert.`);
-    onActionDone();
-  };
-
-  const retryFailed = async (row: AccountRow) => {
-    if (!row.importId) return;
-    onBusyChange(true);
-    setRunning(true);
-    setRun(row.mode, { status: "running" });
-    try {
-      await retryFailedImportAPI(row.importId, row.mode);
-      await onRefresh();
-      await queryClient.invalidateQueries({ queryKey: ["import-failures", row.importId, row.mode] });
-      setRetried((previous) => new Set(previous).add(row.mode));
-      setRun(row.mode, null);
-    } catch (error) {
-      setRun(row.mode, { status: "error", message: importErrorText(error, "process") });
-    }
-    setRunning(false);
-    onBusyChange(false);
-    onActionDone();
-  };
-
   // ---------- render ----------
 
   const fileErrorId = "import-datei-fehler";
@@ -235,10 +295,56 @@ export function ImportStep({
 
   return (
     <div className="flex flex-col gap-4">
-      {showDropZone ? (
+      {hasFiles && (
+        <div className="rounded-lg border border-border-default bg-surface-subtle">
+          <ul className="divide-y divide-border-subtle" aria-label={`Abrechnungsdateien für ${monthLabel}`}>
+            {files.map((file) => {
+              const count = fileCountText(file);
+              return (
+                <li key={file.importId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                  <FileText className="size-4 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-table font-medium text-text-primary" title={file.displayName}>
+                    {file.displayName}
+                  </span>
+                  {count && <span className="text-table text-text-secondary tabular-nums">{count}</span>}
+                </li>
+              );
+            })}
+            {preparedOnly && (
+              <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                <FileText className="size-4 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-table font-medium text-text-primary">{preparedOnly.displayName}</span>
+              </li>
+            )}
+          </ul>
+          {(line || !adding) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-subtle px-4 py-2">
+              {line && <span className="flex-1 text-label text-text-secondary tabular-nums">{line}</span>}
+              {!adding && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="ml-auto h-auto px-0"
+                  disabled={busy}
+                  onClick={() => {
+                    setAdding(true);
+                    setFileError(null);
+                    setNotice(null);
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  Weitere Datei hochladen
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {showDropZone && (
         <div className="flex flex-col gap-3">
           <PdfDropZone
-            title={`Abrechnungsdatei für ${monthLabel} hochladen`}
+            title={hasFiles ? `Weitere Abrechnungsdatei für ${monthLabel} hochladen` : `Abrechnungsdatei für ${monthLabel} hochladen`}
             busyText={busyText}
             onFile={chooseFile}
             errorId={fileError ? fileErrorId : undefined}
@@ -260,49 +366,26 @@ export function ImportStep({
               </AlertDescription>
             </Alert>
           )}
-          {replacing && current && (
+          {adding && (
             <Button
               variant="link"
               size="sm"
               className="h-auto w-fit px-0"
               disabled={busy}
               onClick={() => {
-                setReplacing(false);
+                setAdding(false);
                 setChosen(null);
                 setUploaded(null);
                 setFileError(null);
               }}
             >
-              Bei {current.displayName} bleiben
+              Abbrechen
             </Button>
           )}
         </div>
-      ) : (
-        current && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border-default bg-surface-subtle px-4 py-3">
-            <FileText className="size-4 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
-            <p className="min-w-0 flex-1 truncate text-table">
-              <span className="font-medium text-text-primary">{current.displayName}</span>
-              {current.size !== null && <span className="text-text-secondary"> · {formatFileSize(current.size)}</span>}
-            </p>
-            <Button
-              variant="link"
-              size="sm"
-              className="h-auto px-0"
-              disabled={busy}
-              onClick={() => {
-                setReplacing(true);
-                setFileError(null);
-                setSameFile(false);
-              }}
-            >
-              Andere Datei verwenden
-            </Button>
-          </div>
-        )
       )}
 
-      {current && !replacing && sameFile && (
+      {notice === "same" && !adding && (
         <Alert role="status">
           <Info aria-hidden="true" />
           <AlertDescription>
@@ -312,36 +395,46 @@ export function ImportStep({
           </AlertDescription>
         </Alert>
       )}
+      {notice === "added" && !adding && (
+        <Alert role="status">
+          <Info aria-hidden="true" />
+          <AlertDescription>Weitere Abrechnungsdatei für {monthLabel} hochgeladen.</AlertDescription>
+        </Alert>
+      )}
 
-      {current && !replacing && (
+      {hasFiles && (
         <>
           <ul className="divide-y divide-border-subtle rounded-lg border border-border-default" aria-label="Pflegekonten">
             {rows.map((row) => (
               <AccountRowItem
                 key={row.mode}
                 row={row}
-                retried={retried.has(row.mode)}
+                showFileNames={files.length > 1}
+                retried={retried}
                 busy={busy}
-                onRetryFailed={() => retryFailed(row)}
-                onRetryRun={() => runAccounts([row.mode])}
+                onRetryFailed={(importId) => retryFailed(row.mode, importId)}
+                onRetryRun={() => retryRun(row)}
               />
             ))}
           </ul>
           <p className="sr-only" aria-live="polite">
             {announcement}
           </p>
-          {pending.length > 0 && (
+          {toRun.length > 0 && (
             <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={() => runAccounts(pending.map((row) => row.mode))} disabled={busy} aria-busy={running}>
+              <Button onClick={() => runImports(toRun)} disabled={busy} aria-busy={running}>
                 {running && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                {running ? "Wird importiert …" : pending.length === rows.length ? "Alle importieren" : "Übrige importieren"}
+                {running ? "Wird importiert …" : allOpen ? "Alle importieren" : "Übrige importieren"}
               </Button>
-              {!running && pending.length < rows.length && (
+              {!running && !allOpen && (
                 <p className="text-label text-text-secondary">
                   {plural(pending.length, "Pflegekonto ist", "Pflegekonten sind")} noch nicht importiert.
                 </p>
               )}
             </div>
+          )}
+          {conflictCount > 0 && (
+            <SamePeriodConflicts month={month} count={conflictCount} disabled={busy} onResolved={conflictResolved} />
           )}
         </>
       )}
@@ -351,15 +444,18 @@ export function ImportStep({
 
 function AccountRowItem({
   row,
+  showFileNames,
   retried,
   busy,
   onRetryFailed,
   onRetryRun,
 }: {
   row: AccountRow;
-  retried: boolean;
+  /** Two or more files: each failures list under its file's name. */
+  showFileNames: boolean;
+  retried: Set<string>;
   busy: boolean;
-  onRetryFailed: () => void;
+  onRetryFailed: (importId: string) => void;
   onRetryRun: () => void;
 }) {
   const { icon: Icon, className } = ROW_ICONS[row.tone];
@@ -388,29 +484,41 @@ function AccountRowItem({
           </Button>
         </div>
       )}
-      {!row.error && row.failedOpen > 0 && row.importId && (
-        <AccountFailures row={row} importId={row.importId} retried={retried} busy={busy} onRetry={onRetryFailed} />
-      )}
+      {!row.error &&
+        row.failureFiles.map((file) => (
+          <FileFailures
+            key={file.importId}
+            row={row}
+            file={file}
+            showFileName={showFileNames}
+            retried={retried.has(retryKey(file.importId, row.mode))}
+            busy={busy}
+            onRetry={() => onRetryFailed(file.importId)}
+          />
+        ))}
     </li>
   );
 }
 
-function AccountFailures({
+/** The failed sections of one account on one file, with "Erneut versuchen" for that file. */
+function FileFailures({
   row,
-  importId,
+  file,
+  showFileName,
   retried,
   busy,
   onRetry,
 }: {
   row: AccountRow;
-  importId: string;
+  file: FailureFile;
+  showFileName: boolean;
   retried: boolean;
   busy: boolean;
   onRetry: () => void;
 }) {
   const failures = useQuery({
-    queryKey: ["import-failures", importId, row.mode, row.failedOpen],
-    queryFn: () => getImportFailuresAPI(importId, row.mode),
+    queryKey: ["import-failures", file.importId, row.mode, file.failedOpen],
+    queryFn: () => getImportFailuresAPI(file.importId, row.mode),
     // Patient names are read from the PDF on request: don't keep them around.
     staleTime: 0,
     gcTime: 0,
@@ -418,9 +526,15 @@ function AccountFailures({
 
   return (
     <div className="flex flex-col gap-2 pl-7">
+      {showFileName && (
+        <p className="flex items-center gap-2 text-label font-medium text-text-primary">
+          <FileText className="size-3.5 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+          <span className="min-w-0 truncate">{file.displayName}</span>
+        </p>
+      )}
       {failures.isPending ? (
         <div className="flex flex-col gap-2" aria-hidden="true">
-          {Array.from({ length: Math.min(row.failedOpen, 3) }).map((_, i) => (
+          {Array.from({ length: Math.min(file.failedOpen, 3) }).map((_, i) => (
             <Skeleton key={i} className="h-20 w-full rounded-lg" />
           ))}
         </div>
@@ -434,7 +548,12 @@ function AccountFailures({
       ) : (
         <ImportFailureList failures={failures.data.failures} />
       )}
-      {retried && (
+      {file.error && (
+        <p className="text-label text-danger-foreground" role="alert">
+          {file.error}
+        </p>
+      )}
+      {retried && !file.error && (
         <p className="text-label text-text-secondary">
           Wenn ein Eintrag weiterhin nicht übernommen wird, wenden Sie sich an die Systembetreuung.
         </p>
@@ -442,7 +561,10 @@ function AccountFailures({
       <Button variant="outline" size="sm" className="w-fit" onClick={onRetry} disabled={busy}>
         <RotateCcw aria-hidden="true" />
         Erneut versuchen
-        <span className="sr-only">: {row.label}</span>
+        <span className="sr-only">
+          : {row.label}
+          {showFileName ? `, ${file.displayName}` : ""}
+        </span>
       </Button>
     </div>
   );

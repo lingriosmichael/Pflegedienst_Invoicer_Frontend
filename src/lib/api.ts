@@ -132,6 +132,14 @@ export interface PrepareResult {
   imported_chunks: number;
   summary_available: boolean;
   rzh?: PrepareRzhResult;
+  /**
+   * True: this file (same content, any name) was already uploaded for the
+   * month; nothing new was registered. False: a new file of the month, e.g.
+   * RZH's second batch, counted in addition to the others. Backend PR 13.
+   */
+  already_uploaded?: boolean;
+  /** Files (import jobs) of the month after this prepare. Backend PR 13. */
+  month_files?: number;
 }
 
 export async function preparePdfAPI(params: {
@@ -220,6 +228,68 @@ export async function getImportFailuresAPI(
   return ok(response, "Die nicht übernommenen Einträge konnten nicht geladen werden");
 }
 
+/** One entry of a same-period conflict: what one file bills for the period. Contains amounts; staff page only. */
+export interface SamePeriodEntry {
+  care_event_id: string;
+  /** The entry the newer file brought in (held back from billing). */
+  flagged: boolean;
+  source_import_id: string | null;
+  /** Null for entries imported before files were recorded on them. */
+  file_display_name: string | null;
+  sum_total_cents: number;
+  sum_covered_cents: number;
+  services: { service_code: string | null; service_description: string | null; quantity_value: number | null; line_total_cents: number }[];
+  billing_detail_id: string | null;
+  billing_status: string | null;
+  invoice_number: string | null;
+  /** False: this entry can only be kept (issued invoice, RZH match or ledger booking). */
+  can_discard: boolean;
+  discard_blocked_reason: "invoice_issued" | "rzh_matched" | "entlastung_ledger" | null;
+}
+
+/**
+ * Two files of the month bill the same patient, Pflegekonto and period with
+ * other lines or amounts (RZH corrected a section in its second file). The
+ * newer entry is held back from drafts until staff keep one. Backend PR 13.
+ */
+export interface SamePeriodConflict {
+  care_event_id: string;
+  patient_id: string | null;
+  patient_name: string;
+  event_type: string | null;
+  care_account: string | null;
+  period_start_date: string | null;
+  period_end_date: string | null;
+  /** Every entry staff can keep, oldest first. */
+  entries: SamePeriodEntry[];
+}
+
+export async function getSamePeriodConflictsAPI(
+  abrechnungsmonat: string,
+): Promise<{ status: string; invoicing_month: string; count: number; conflicts: SamePeriodConflict[] }> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/imports/same-period-conflicts?abrechnungsmonat=${encodeURIComponent(abrechnungsmonat)}`,
+    { cache: "no-store" },
+  );
+  return ok(response, "Die unterschiedlichen Einträge konnten nicht geladen werden");
+}
+
+/** Keep one entry of a conflict; the others are removed with their unissued drafts (409 when one can't be removed). */
+export async function resolveSamePeriodConflictAPI(
+  careEventId: string,
+  keepCareEventId: string,
+): Promise<{ status: string; invoicing_month: string; kept_care_event_id: string; discarded_care_event_ids: string[] }> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/imports/same-period-conflicts/${encodeURIComponent(careEventId)}/resolve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keep_care_event_id: keepCareEventId }),
+    },
+  );
+  return ok(response, "Der Eintrag konnte nicht übernommen werden");
+}
+
 export async function processPdfAPI(params: {
   file_name: string;
   abrechnungsmonat: string;
@@ -248,18 +318,8 @@ export async function listPreviousImportsAPI(): Promise<{ files: ImportedFile[] 
   return ok(response, "Fehler bei /previous_imports");
 }
 
-export async function reimportPdfAPI(params: {
-  filename: string;
-  abrechnungsmonat: string;
-  import_mode: string;
-}): Promise<ProcessResult> {
-  const form = new FormData();
-  form.append("filename", params.filename);
-  form.append("abrechnungsmonat", params.abrechnungsmonat);
-  form.append("import_mode", params.import_mode);
-  const response = await apiFetch(`${API_BASE_URL}/reimport_pdf`, { method: "POST", body: form });
-  return ok(response, "Fehler bei /reimport_pdf");
-}
+// POST /reimport_pdf is no longer called from the staff app: files are uploaded
+// and imported only in step 1 of "Monat abschließen" (Michael, 17 Dec 2026).
 
 // ==============================
 // Invoice generation
@@ -1283,12 +1343,62 @@ export interface DashboardImportModeSummary {
   imported: boolean;
   committed: number;
   duplicates: number;
+  /** Open failures of the newest run of `import_id` (its failures list and retry). */
   failed_open: number;
+  /** Open failures over every file of the month (a section printed in two files counts once). Backend PR 13. */
+  failed_open_month?: number;
+  /** Entries of this account held back as same-period conflicts. Backend PR 13. */
+  same_period_conflicts?: number;
   /**
    * The import job these counts come from (`GET /imports/{id}/failures?mode=`,
    * `POST /retry_failed`). Null before any run of this account.
    */
   import_id?: string | null;
+}
+
+/** One account of one file of the month (`import.files[].modes`). */
+export interface DashboardImportFileMode {
+  /** This account ran on this file. */
+  imported: boolean;
+  /** Sections the newest run on this file recognised as already stored. */
+  duplicates: number;
+  /** Open failed sections of the newest run on this file (`GET /imports/{import_id}/failures?mode=`). */
+  failed_open: number;
+}
+
+/**
+ * The file as RZH evidence: "parsed", "incomplete", "failed", "registered"
+ * (not evaluated yet); `null` on the file when it was never registered.
+ */
+export type RzhFileParseStatus = "parsed" | "incomplete" | "failed" | "registered";
+
+/**
+ * One file (import job) of the month. RZH sometimes returns an
+ * Abrechnungsmonat in two files (two batches); both count. Backend PR 13.
+ */
+export interface DashboardImportFile {
+  import_id: string;
+  /** Stored name (for `process_pdf` and `/reconciliation/parse`). */
+  file_name: string;
+  /** The original upload name, shown to staff. */
+  display_name: string;
+  uploaded_at: string | null;
+  last_run_at: string | null;
+  /** Sections first stored from this file; `null` when older events can't be attributed to a file. */
+  committed: number | null;
+  modes: Record<ImportMode, DashboardImportFileMode>;
+  rzh_parse_status: RzhFileParseStatus | null;
+  rzh_items: number;
+  /** Entries this file brought in that are held back as same-period conflicts. */
+  same_period_conflicts?: number;
+}
+
+/** An entry held back because another file of the month bills the same patient, account and period differently (ids only). */
+export interface DashboardSamePeriodConflict {
+  care_event_id: string;
+  mode: ImportMode | null;
+  source_import_id: string | null;
+  conflicts_with: string[];
 }
 
 export interface DashboardRzhCounts {
@@ -1321,7 +1431,15 @@ export interface DashboardSummary {
     file_name: string | null;
     /** The original upload name, shown to staff. */
     display_name?: string | null;
+    /** Month totals over every file of the month. */
     modes: Record<ImportMode, DashboardImportModeSummary>;
+    /** Number of files of the month. Backend PR 13; absent before. */
+    file_count?: number;
+    /** Every file of the month, oldest upload first. Backend PR 13; absent before. */
+    files?: DashboardImportFile[];
+    /** Entries held back as same-period conflicts (staff keep one). Backend PR 13. */
+    same_period_conflict_count?: number;
+    same_period_conflicts?: DashboardSamePeriodConflict[];
   } | null;
   rzh: {
     month: DashboardRzhCounts & {
@@ -1334,6 +1452,8 @@ export interface DashboardSummary {
   corrections: {
     sgbxi_unprepared: number;
     late_blocks_held_back: number;
+    /** SGB XI entries held back as same-period conflicts. Backend PR 13. */
+    same_period_held_back?: number;
     drafts: number;
   } | null;
   invoices: {

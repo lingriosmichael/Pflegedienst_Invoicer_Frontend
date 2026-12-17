@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CalendarCheck, CircleAlert, History, Upload } from "lucide-react";
+import { CalendarCheck, CircleAlert } from "lucide-react";
 
 import { listInvoicesAPI, type DashboardSummary } from "@/lib/api";
 import { billingMonthHint, billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
@@ -184,24 +184,14 @@ function Dashboard() {
         actions={
           <>
             <MonthSwitcher month={month} monthsWithImport={data?.months_with_import ?? undefined} onChange={changeMonth} />
-            {/* Fixed width, and a second import path when the import is the next step, so
-                nothing in the header moves when the summary arrives. */}
-            {next?.step === "import" ? (
-              <Link href="/previous-imports" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "min-w-48")}>
-                <History aria-hidden="true" strokeWidth={1.75} />
-                Importierte Dateien
-              </Link>
+            {/* One place to upload (Michael, 17 Dec 2026): files are added in step 1 of
+                "Monat abschließen", which this button opens at the next open step. */}
+            {loading ? (
+              <Skeleton className="h-11 w-44 rounded-lg" />
             ) : (
-              <Link href={closingHref(month, "import")} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "min-w-48")}>
-                <Upload aria-hidden="true" strokeWidth={1.75} />
-                Datei importieren
-              </Link>
-            )}
-            {loading && <Skeleton className="h-11 w-44 rounded-lg" />}
-            {next && (
-              <Link href={next.href} className={buttonVariants({ size: "lg" })}>
+              <Link href={next?.href ?? closingHref(month)} className={buttonVariants({ size: "lg" })}>
                 <CalendarCheck aria-hidden="true" strokeWidth={2} />
-                {next.label}
+                Monat abschließen
               </Link>
             )}
           </>

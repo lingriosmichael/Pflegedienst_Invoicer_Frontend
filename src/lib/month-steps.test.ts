@@ -2,8 +2,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { DASHBOARD_FIXTURES, baseSummary } from "./dashboard-fixtures.ts"
-import { deriveMonthOverview, type StepState } from "./month-steps.ts"
+import { DASHBOARD_FIXTURES, FILE_2, baseSummary, monthFile } from "./dashboard-fixtures.ts"
+import { canLeaveStep, deriveMonthOverview, rzhFileProblems, type StepState } from "./month-steps.ts"
 import {
   billingMonthOptions,
   closingHref,
@@ -316,4 +316,92 @@ test("Monat abschließen: the first open step skips blocked and unavailable step
   assert.equal(firstOpenStep(steps, baseSummary()), "corrections")
   // Everything done: step 1.
   assert.equal(firstOpenStep(steps.map((x) => ({ ...x, state: "done" as const })), baseSummary()), "import")
+})
+
+// ---------- two RZH files of one month (Michael, 17 Dec 2026) ----------
+
+const notRun = { imported: false, committed: 0, duplicates: 0, failed_open: 0 }
+
+test("I: two files 173 + 41, both imported; the incomplete one is named in step 2", () => {
+  const o = deriveMonthOverview(DASHBOARD_FIXTURES.I())
+  assert.equal(o.steps[0].state, "done")
+  assert.equal(o.steps[0].title, "2 Abrechnungsdateien importiert")
+  assert.equal(o.steps[0].details[0].text, "214 Einträge übernommen am 12.12.2026")
+  assert.equal(o.steps[1].state, "needs_attention")
+  assert.equal(o.steps[1].title, "Abrechnung November Teil 2.pdf ausgewertet, einige Einträge prüfen Sie im RZH-Abgleich")
+  assert.equal(o.next?.step, "rzh")
+})
+
+test("a further file that has not run opens step 1 again, by name", () => {
+  const s = baseSummary()
+  s.import!.files!.push(monthFile(FILE_2, "Abrechnung November Teil 2.pdf", { sgbxi: notRun, sgbv: notRun, verhinderungspflege: notRun, entleistung: notRun }))
+  const o = deriveMonthOverview(s)
+  assert.equal(o.steps[0].state, "in_progress")
+  assert.equal(o.steps[0].title, "Abrechnung November Teil 2.pdf noch nicht importiert")
+  assert.equal(o.next?.step, "import")
+  // "Weiter" under step 1 waits for the further file's SGB XI and Entlastungsleistung.
+  assert.equal(canLeaveStep("import", s), false)
+  for (const mode of ["sgbxi", "entleistung"] as const) s.import!.files![1].modes[mode].imported = true
+  assert.equal(canLeaveStep("import", s), true)
+})
+
+test("step 2 names each file by its RZH status", () => {
+  const s = DASHBOARD_FIXTURES.I()
+  s.import!.files![0].rzh_parse_status = "failed"
+  s.import!.files![1].rzh_parse_status = null
+  s.rzh!.month.files_needing_review = 1
+  assert.deepEqual(
+    rzhFileProblems(s).map((p) => [p.displayName, p.status]),
+    [
+      ["Abrechnung November Teil 1.pdf", "failed"],
+      ["Abrechnung November Teil 2.pdf", "not_evaluated"],
+    ]
+  )
+  const step = deriveMonthOverview(s).steps[1]
+  assert.equal(step.state, "needs_attention")
+  assert.equal(step.title, "2 Abrechnungsdateien prüfen")
+  assert.deepEqual(step.details.map((d) => d.text), [
+    "Abrechnung November Teil 1.pdf konnte nicht ausgewertet werden",
+    "Abrechnung November Teil 2.pdf noch nicht ausgewertet",
+  ])
+
+  // One file still registered while the other was parsed: not "done" any more.
+  const registered = DASHBOARD_FIXTURES.I()
+  registered.import!.files![1].rzh_parse_status = "registered"
+  registered.rzh!.month.files_needing_review = 0
+  const r = deriveMonthOverview(registered).steps[1]
+  assert.equal(r.state, "needs_attention")
+  assert.equal(r.title, "Abrechnung November Teil 2.pdf noch nicht ausgewertet")
+
+  // Absetzungen waiting: the file is a detail of the step.
+  const waiting = DASHBOARD_FIXTURES.I()
+  waiting.rzh!.month.decision_needed = 2
+  const w = deriveMonthOverview(waiting).steps[1]
+  assert.equal(w.title, "2 Absetzungen warten auf Ihre Entscheidung")
+  assert.ok(w.details.some((d) => d.text.startsWith("Abrechnung November Teil 2.pdf ausgewertet")))
+
+  // Every file parsed: nothing named.
+  assert.deepEqual(rzhFileProblems(baseSummary()), [])
+})
+
+test("step 1: failures count over both files (failed_open_month), conflicts need attention", () => {
+  const s = DASHBOARD_FIXTURES.I()
+  // failed_open is the newest file's run only; the month count covers both files.
+  s.import!.modes.sgbxi.failed_open = 1
+  s.import!.modes.sgbxi.failed_open_month = 2
+  let step = deriveMonthOverview(s).steps[0]
+  assert.equal(step.state, "needs_attention")
+  assert.equal(step.title, "2 Einträge nicht übernommen")
+
+  const c = DASHBOARD_FIXTURES.I()
+  c.import!.same_period_conflict_count = 1
+  step = deriveMonthOverview(c).steps[0]
+  assert.equal(step.state, "needs_attention")
+  assert.equal(step.title, "1 Eintrag steht in beiden Dateien unterschiedlich")
+  assert.equal(step.href, "/monatsabschluss?monat=112026#import")
+
+  c.import!.modes.sgbv.failed_open_month = 1
+  step = deriveMonthOverview(c).steps[0]
+  assert.equal(step.title, "1 Eintrag nicht übernommen")
+  assert.ok(step.details.some((d) => d.text === "1 Eintrag steht in beiden Dateien unterschiedlich" && d.tone === "warning"))
 })
