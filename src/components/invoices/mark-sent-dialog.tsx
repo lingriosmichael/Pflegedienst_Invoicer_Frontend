@@ -29,15 +29,18 @@ export function MarkSentDialog({
   rows,
   onOpenChange,
   onDone,
+  finalFocus,
 }: {
   /** null: closed. */
   rows: InvoiceListRow[] | null;
   onOpenChange: (open: boolean) => void;
   onDone: (result: MarkInvoicesSentResult) => void;
+  /** m9: where focus goes on close when the button that opened the dialog is gone (selection cleared). */
+  finalFocus?: () => HTMLElement | null;
 }) {
   return (
     <Dialog open={!!rows} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg" finalFocus={finalFocus ? () => finalFocus() ?? true : undefined}>
         {/* Keyed by the selection: every opening starts with today's date. */}
         {rows && (
           <MarkSentForm

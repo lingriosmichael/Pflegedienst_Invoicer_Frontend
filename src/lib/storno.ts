@@ -72,15 +72,28 @@ export function isCorrectionDraft(row: Pick<InvoiceListRow, "correction_of" | "s
 }
 
 /**
+ * m12: issued korrigierte Rechnungen on the page, by the cancelled invoice they replace.
+ */
+export function correctionNumbers(rows: Pick<InvoiceListRow, "correction_of" | "invoice_number" | "status">[]): Map<string, number> {
+  const numbers = new Map<string, number>()
+  for (const row of rows) {
+    if (row.correction_of && row.invoice_number && row.status !== "draft") numbers.set(row.correction_of, row.invoice_number)
+  }
+  return numbers
+}
+
+/**
  * The caption under a row's status: "Storniert durch Nr. 4791", "zu Rechnung Nr. 4711" or
  * "korrigiert Nr. 4711" (NBSP: the number stays with "Nr." when the caption wraps). Null otherwise.
  */
-export function relationCaption(row: StornoRow): string | null {
+export function relationCaption(row: StornoRow, correctedBy?: number | null): string | null {
   const related = row.related_invoice_number ?? null
   if (isStornoDocument(row)) return related ? `zu Rechnung Nr.\u00a0${related}` : null
   if (row.status === "cancelled") {
     const number = row.storno?.invoice_number ?? related
-    return number ? `Storniert durch Nr.\u00a0${number}` : null
+    // m12: and the korrigierte Rechnung that replaced it, when its number is known.
+    const corrected = correctedBy ? `korrigiert durch Nr.\u00a0${correctedBy}` : null
+    return [number ? `Storniert durch Nr.\u00a0${number}` : null, corrected].filter(Boolean).join(" · ") || null
   }
   if (row.correction_of) return related ? `korrigiert Nr.\u00a0${related}` : "korrigierte Rechnung"
   return null

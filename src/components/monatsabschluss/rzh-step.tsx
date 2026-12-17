@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { billingMonthLabel } from "@/lib/billing-month";
 import { plural } from "@/lib/month-issue";
-import { rzhFileProblems, rzhFileText } from "@/lib/month-steps";
+import { openAbsetzungen, rzhFileProblems, rzhFileText } from "@/lib/month-steps";
 import { currentIndex, needsItemsForAutoCases, resultLine, stepCases } from "@/lib/rzh-cases";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RzhCaseCard, RzhCaseCardSkeleton } from "@/components/monatsabschluss/rzh-case-card";
 import { EntlastungIssueBlock, entlastungDraftsKey } from "@/components/rzh/entlastung-issue-block";
+
+/** What in the summary changes when a file of the month adds or changes Absetzungen (M5). */
+function rzhFilesKey(summary: DashboardSummary): string {
+  const files = (summary.import?.files ?? []).map((file) => `${file.import_id}:${file.rzh_parse_status ?? ""}:${file.rzh_items}`);
+  const open = openAbsetzungen(summary);
+  return [summary.import?.file_count ?? 0, ...files, open ? open.count : ""].join("|");
+}
 
 /** Query keys the RZH-Abgleich page reads; refreshed after an answer here. */
 const RZH_PAGE_KEYS = [["rzh-reconciliation-items"], ["entlastung-drafts"], ["rzh-reconciliation-batches"]];
@@ -61,6 +68,18 @@ export function RzhStep({
     queryFn: () => listReconciliationItemsAPI().then((result) => result.items || []),
     enabled: needsItemsForAutoCases(data),
   });
+
+  // M5: another file of the month (step 1, "Weitere Datei hochladen") brings new Absetzungen.
+  // The summary says so (files, their RZH status, the open count); then the cases are read again.
+  const filesKey = rzhFilesKey(summary);
+  const seenFilesKey = useRef(filesKey);
+  const { refetch: refetchCases } = casesQuery;
+  useEffect(() => {
+    if (seenFilesKey.current === filesKey) return;
+    seenFilesKey.current = filesKey;
+    for (const key of RZH_PAGE_KEYS) void queryClient.invalidateQueries({ queryKey: key });
+    void refetchCases();
+  }, [filesKey, queryClient, refetchCases]);
 
   const [cursor, setCursor] = useState(0);
   const titleRef = useRef<HTMLHeadingElement>(null);

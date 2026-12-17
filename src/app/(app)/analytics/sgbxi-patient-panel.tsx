@@ -94,7 +94,7 @@ export function SgbxiPatientPanel({ patients, years, selectedYear, onSelectYear 
       )}
 
       {selectedPatients.length === 0 ? (
-        <EmptyState title="Noch kein Patient ausgewählt." description="Wählen Sie oben einen oder mehrere Patienten." />
+        <EmptyState title="Noch kein Patient ausgewählt." />
       ) : (
         <div className="flex flex-col gap-4">
           {selectedPatients.map((patient) => (

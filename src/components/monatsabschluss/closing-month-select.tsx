@@ -2,14 +2,8 @@
 
 import { useId } from "react";
 
-import { billingMonthLabel, closingMonthOptions, currentBillingMonth, defaultBillingMonth } from "@/lib/billing-month";
+import { billingMonthLabel, closingMonthOptions } from "@/lib/billing-month";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-
-const monthName = new Intl.DateTimeFormat("de-DE", { month: "long" });
-
-function nameOf(month: string): string {
-  return monthName.format(new Date(Number(month.slice(2)), Number(month.slice(0, 2)) - 1, 1));
-}
 
 /**
  * "Abrechnungsmonat" select (spec BR-1): the last 12 months up to last month,
@@ -28,7 +22,6 @@ export function ClosingMonthSelect({
   disabled?: boolean;
 }) {
   const labelId = useId();
-  const helpId = useId();
   const options = closingMonthOptions();
   // A deep link to an older month stays selectable.
   if (!options.includes(month)) options.push(month);
@@ -44,7 +37,6 @@ export function ClosingMonthSelect({
         <Select items={items} value={month} onValueChange={(value) => value && onChange(value)} disabled={disabled}>
           <SelectTrigger
             aria-labelledby={labelId}
-            aria-describedby={helpId}
             className="h-10 min-w-52 bg-surface font-semibold text-text-primary tabular-nums"
           >
             <SelectValue />
@@ -60,9 +52,6 @@ export function ClosingMonthSelect({
             ))}
           </SelectContent>
         </Select>
-        <p id={helpId} className="text-label text-text-secondary">
-          Im {nameOf(currentBillingMonth())} rechnen Sie in der Regel den {nameOf(defaultBillingMonth())} ab.
-        </p>
       </div>
     </div>
   );

@@ -29,7 +29,7 @@ export default function AnalyticsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Auswertungen" description="Abgerechnete Beträge und Leistungen nach Monat, Leistungsart und Patient." />
+      <PageHeader title="Auswertungen" />
 
       <div className="flex flex-col gap-6">
       <Tabs value={tab} onValueChange={setTab}>

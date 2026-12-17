@@ -186,3 +186,18 @@ test("busy (429, two builds running): the backend's German text and a retry", ()
   assert.equal(view.retry, true)
   assert.equal(view.description, "Es wurde keine Datei gespeichert.")
 })
+
+test("m8: the check names cancelled and already sent invoices in the file", async () => {
+  const { includedStatusNote } = await import("./invoice-files.ts")
+  const check = { included: [{ billing_detail_id: "a", invoice_number: 1 }, { billing_detail_id: "b", invoice_number: 2 }, { billing_detail_id: "c", invoice_number: 3 }, { billing_detail_id: "d", invoice_number: 4 }] }
+  const rows = [
+    { billing_detail_id: "a", status: "cancelled" },
+    { billing_detail_id: "b", status: "sent" },
+    { billing_detail_id: "c", status: "overdue" },
+    { billing_detail_id: "d", status: "issued" },
+    { billing_detail_id: "e", status: "cancelled" }, // selected, but skipped by the check
+  ]
+  assert.equal(includedStatusNote(check, rows), "1 storniert · 2 bereits versendet")
+  assert.equal(includedStatusNote(check, rows.filter((row) => row.status === "issued")), null)
+  assert.equal(includedStatusNote(check, undefined), null)
+})

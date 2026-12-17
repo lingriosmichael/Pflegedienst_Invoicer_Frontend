@@ -357,9 +357,7 @@ export function IssueStep({
         <AlertDialogContent initialFocus={cancelRef}>
           <AlertDialogHeader>
             <AlertDialogTitle>{issueConfirmTitle(scope.count, alreadyIssued)}</AlertDialogTitle>
-            <AlertDialogDescription>
-              Jede Rechnung erhält eine feste Rechnungsnummer. Das lässt sich nicht rückgängig machen.
-            </AlertDialogDescription>
+            <AlertDialogDescription>Das lässt sich nicht rückgängig machen.</AlertDialogDescription>
           </AlertDialogHeader>
           <p className="text-table font-medium tabular-nums text-text-primary">
             {monthLabel} · {countAndTotal(scope.count, scope.cents)}

@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -70,14 +70,10 @@ export default function PreviousImportsPage() {
             variant="inline"
             icon={History}
             title="Noch keine Abrechnungsdateien importiert."
-            description={
-              <>
-                Neue Dateien laden Sie unter{" "}
-                <Link href={closingHref(null, "import")} className="font-medium text-primary underline-offset-4 hover:underline">
-                  Monat abschließen
-                </Link>{" "}
-                hoch.
-              </>
+            action={
+              <Link href={closingHref(null, "import")} className={buttonVariants({ variant: "outline" })}>
+                Monat abschließen
+              </Link>
             }
           />
         ) : (

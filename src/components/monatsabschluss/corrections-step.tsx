@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { CircleAlert, CircleCheck, Pencil } from "lucide-react";
 
 import type { DashboardSummary, SgbxiInvoiceCandidate } from "@/lib/api";
@@ -10,7 +11,8 @@ import { nachberechnungBadge, nachberechnungHint } from "@/lib/late-blocks";
 import { countAndTotal, draftCents, draftsHeadline, totalCents } from "@/lib/month-issue";
 import { deriveMonthOverview } from "@/lib/month-steps";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -32,12 +34,15 @@ export function CorrectionsStep({
   summary,
   drafts,
   onChanged,
+  locked = false,
 }: {
   month: string;
   summary: DashboardSummary;
   drafts: MonthDrafts;
   /** After a save: refresh the drafts and the month's state. */
   onChanged: () => Promise<unknown>;
+  /** m4: invoices are being issued in step 4; no edits meanwhile. */
+  locked?: boolean;
 }) {
   const [editing, setEditing] = useState<ServicesDialogTarget | null>(null);
   const monthLabel = billingMonthLabel(month);
@@ -107,9 +112,9 @@ export function CorrectionsStep({
               : `Für ${monthLabel} gibt es keine SGB-XI-Rechnungsentwürfe.`}
           </p>
           {issued > 0 && (
-            <p className="max-w-prose text-label text-text-secondary">
-              Ausgestellte Rechnungen korrigieren Sie unter „Rechnungen“; die Rechnungsnummer bleibt.
-            </p>
+            <Link href={`/rechnungen?monat=${month}`} className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
+              Rechnungen ansehen
+            </Link>
           )}
         </div>
       ) : (
@@ -128,7 +133,7 @@ export function CorrectionsStep({
             </TableHeader>
             <TableBody>
               {candidates.map((candidate) => (
-                <DraftRow key={candidate.billing_detail_id} candidate={candidate} onEdit={setEditing} />
+                <DraftRow key={candidate.billing_detail_id} candidate={candidate} onEdit={setEditing} locked={locked} />
               ))}
             </TableBody>
             <TableFooter>
@@ -160,9 +165,11 @@ export function CorrectionsStep({
 function DraftRow({
   candidate,
   onEdit,
+  locked,
 }: {
   candidate: SgbxiInvoiceCandidate;
   onEdit: (target: ServicesDialogTarget) => void;
+  locked: boolean;
 }) {
   const packetOnly = candidate.event_type === "ServicePacket";
   const failed = candidate.issue_failed ?? !!candidate.invoice_number;
@@ -201,6 +208,7 @@ function DraftRow({
           <Button
             variant="outline"
             size="sm"
+            disabled={locked}
             onClick={() =>
               onEdit({
                 billingDetailId: candidate.billing_detail_id,

@@ -114,6 +114,8 @@ test("Stornieren: offered when the backend allows it, inactive with a German rea
 
 test("captions: cancelled, Stornorechnung and korrigierte Rechnung name each other's numbers", () => {
   assert.equal(relationCaption(cancelled), "Storniert durch Nr.\u00a04791")
+  // m12: the korrigierte Rechnung is named too, once it has a number.
+  assert.equal(relationCaption(cancelled, 4792), "Storniert durch Nr.\u00a04791 · korrigiert durch Nr.\u00a04792")
   assert.equal(relationCaption(stornoRow), "zu Rechnung Nr.\u00a04711")
   assert.equal(relationCaption(correctionDraft), "korrigiert Nr.\u00a04711")
   assert.equal(relationCaption(row()), null)
@@ -215,4 +217,14 @@ test("korrigierte Rechnung: Ausstellen only for a freshly loaded draft without a
   // A number in any copy is final, even while refetching or after a failed refetch.
   assert.deepEqual(correctionIssueState({ ...opening, data: issued }), { kind: "issued", invoiceNumber: 4802 })
   assert.deepEqual(correctionIssueState({ ...fresh, isError: true, data: issued }), { kind: "issued", invoiceNumber: 4802 })
+})
+
+test("m12: issued korrigierte Rechnungen by the invoice they replace", async () => {
+  const { correctionNumbers } = await import("./storno.ts")
+  const numbers = correctionNumbers([
+    { correction_of: "bd_1", invoice_number: 4792, status: "issued" },
+    { correction_of: "bd_2", invoice_number: null, status: "draft" },
+    { correction_of: null, invoice_number: 4711, status: "cancelled" },
+  ])
+  assert.deepEqual([...numbers], [["bd_1", 4792]])
 })

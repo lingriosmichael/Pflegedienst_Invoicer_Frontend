@@ -402,13 +402,13 @@ test("A2/A3 are only reported: they become one-click dismiss cases with the back
 test("result line: files, Absetzungen, decided and what needs her, with correct plurals", () => {
   assert.equal(
     resultLine(casesResponse(), 3),
-    "Abrechnungsdatei November 2026 ausgewertet · 12 Absetzungen · 9 entschieden · 3 brauchen Sie"
+    "Abrechnungsdatei November 2026 ausgewertet · 12 Absetzungen · 9 entschieden · 3 offen"
   )
   const two = casesResponse({
     files: [...casesResponse().files, { ...casesResponse().files[0], import_id: "i2", batch_id: "b2" }],
     counts: { absetzungen: 1, decided: 0, open: 1, auto_settled: 0, cases: 1 },
   })
-  assert.equal(resultLine(two, 1), "2 Abrechnungsdateien November 2026 ausgewertet · 1 Absetzung · 1 braucht Sie")
+  assert.equal(resultLine(two, 1), "2 Abrechnungsdateien November 2026 ausgewertet · 1 Absetzung · 1 offen")
   assert.equal(resultLine(casesResponse({ files: [] }), 0), "Für November 2026 ist noch keine Abrechnungsdatei ausgewertet.")
   const incomplete = casesResponse({ files: [{ ...casesResponse().files[0], parse_status: "incomplete" }] })
   assert.match(resultLine(incomplete, 0), /^Abrechnungsdatei November 2026 erfasst · 12 Absetzungen · 9 entschieden$/)

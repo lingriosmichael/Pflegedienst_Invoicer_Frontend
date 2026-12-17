@@ -47,6 +47,7 @@ import { RECONCILIATION_STATUS, RZH_STATUS, StatusBadge, billingStatus, statusFo
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBillingMonth, formatEuro, formatPeriod } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { UnavailableMonthNote } from "@/components/unavailable-month-note";
 
 // Keys are the backend's reason_code constants (shared with step 2 "RZH prüfen").
 const reasonLabels = RZH_REASON_LABELS;
@@ -397,6 +398,8 @@ function RzhAbgleich() {
         }
       />
 
+      <UnavailableMonthNote requested={monatParam} shown={issueMonth} />
+
       {loadError && (
         // R10: one error for the page, no counts, one way out.
         <Alert variant="destructive">
@@ -427,11 +430,6 @@ function RzhAbgleich() {
             />
             <CardTitle>Andere RZH-Datei erfassen</CardTitle>
           </button>
-          {!uploadOpen && (
-            <p className="text-label text-text-secondary">
-              Die Abrechnungsdatei des Monats wird beim Import schon erfasst. Hier nur eine weitere RZH-Datei hochladen.
-            </p>
-          )}
         </CardHeader>
         <CardContent id="rzh-upload" hidden={!uploadOpen} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex flex-1 flex-col gap-2">
@@ -449,7 +447,6 @@ function RzhAbgleich() {
               </label>
               <span className="min-w-0 truncate text-table text-text-secondary">{statementFile ? statementFile.name : "Keine Datei ausgewählt"}</span>
             </div>
-            <p className="text-label text-text-secondary">Die Datei wird nur als RZH-Nachweis ausgewertet. Es werden keine Leistungen übernommen und keine Rechnungen ausgestellt.</p>
           </div>
           <Button disabled={!statementFile || statementMutation.isPending} onClick={() => statementFile && statementMutation.mutate(statementFile)}>
             {statementMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileUp strokeWidth={1.75} aria-hidden="true" />}
@@ -465,7 +462,7 @@ function RzhAbgleich() {
             {!batchesQuery.data ? (
               <ListSkeleton label="RZH-Dateien werden geladen …" />
             ) : batchesQuery.data.length === 0 ? (
-              <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." description="Die Abrechnungsdatei wird beim Import in „Monat abschließen“ erfasst." />
+              <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." />
             ) : (
               <Table>
                 <TableHeader>
@@ -497,7 +494,7 @@ function RzhAbgleich() {
       )}
 
       {agedReviewCount > 0 && (
-        <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>{agedReviewCount === 1 ? "1 Absetzung ist seit mehr als 7 Tagen offen." : `${agedReviewCount} Absetzungen sind seit mehr als 7 Tagen offen.`}</AlertTitle><AlertDescription>Nach einem neuen Import klicken Sie zuerst „Erneut prüfen“. Ordnen Sie danach zu, bestätigen Sie den Betrag oder schließen Sie die Absetzung ohne Rechnung ab.</AlertDescription></Alert>
+        <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>{agedReviewCount === 1 ? "1 Absetzung ist seit mehr als 7 Tagen offen." : `${agedReviewCount} Absetzungen sind seit mehr als 7 Tagen offen.`}</AlertTitle></Alert>
       )}
 
       {!itemsFailed && (
@@ -512,7 +509,7 @@ function RzhAbgleich() {
             <EmptyState variant="inline" icon={CircleCheck} title="Keine Absetzungen zu prüfen." />
           ) : (
             <Table>
-              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="text-right">Restguthaben 2026 laut App</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="w-28 text-right whitespace-normal">Restguthaben 2026 laut App</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader>
               <TableBody>
                 {sortedReviewItems.map((item) => {
                   const expanded = expandedItemIds.has(item.reconciliation_item_id);
@@ -550,7 +547,8 @@ function RzhAbgleich() {
                           {balance2026(item) == null ? <span className="text-text-secondary">—</span> : euroFromAmount(balance2026(item))}
                         </TableCell>
                         <TableCell>
-                          <div className="flex flex-wrap gap-2">
+                          {/* m2: actions stacked, so the table fits at 1440 px without cutting them off. */}
+                          <div className="flex flex-col items-start gap-1.5">
                             {isOpen && item.match_status !== "matched" && (
                               <Button size="sm" variant="outline" onClick={() => setSelectedItem(item)}>
                                 Zuordnen
@@ -636,7 +634,7 @@ function RzhAbgleich() {
               placeholder="z. B. bereits mit der Kasse geklärt"
               aria-describedby="dismiss-reason-hint"
             />
-            <p id="dismiss-reason-hint" className="text-label text-text-secondary">Pflichtfeld. Der Grund bleibt in der Historie sichtbar.</p>
+            <p id="dismiss-reason-hint" className="text-label text-text-secondary">Pflichtfeld</p>
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>Abbrechen</AlertDialogCancel>

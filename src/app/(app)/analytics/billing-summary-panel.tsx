@@ -67,12 +67,8 @@ export function BillingSummaryPanel() {
       <YearChips years={years} selected={effectiveYear} onSelect={setSelectedYear} />
 
       <div>
-        <h3 className="text-title font-semibold text-text-primary">Summe der Leistungen nach Leistungsart</h3>
-        {/* W3: say whose money it is. */}
-        <p className="mb-2 text-label text-text-secondary">
-          Wert aller importierten Leistungen je Leistungsmonat, vor Abzug der Kasse. Das ist nicht der Betrag der
-          Rechnungen an Patienten.
-        </p>
+        {/* W3: say whose money it is, in the label (no explaining text, QA M2). */}
+        <h3 className="mb-2 text-title font-semibold text-text-primary">Summe der Leistungen nach Leistungsart (vor Abzug der Kasse)</h3>
         <ResponsiveContainer width="100%" height={480}>
           <BarChart data={filtered} margin={{ top: 20, right: 24, left: 16, bottom: 60 }}>
             <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />

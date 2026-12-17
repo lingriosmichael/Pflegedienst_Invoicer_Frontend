@@ -58,9 +58,6 @@ export function ImportFailureList({
             <p className="font-medium text-text-primary">{failure.patient_name ?? "Patient unbekannt"}</p>
             {details.length > 0 && <p className="text-label text-text-secondary">{details.join(" · ")}</p>}
             <p className="mt-1 text-danger-foreground">{describe(failure)}</p>
-            <p className="mt-1 break-all font-mono text-caption text-text-secondary" title={failure.chunk_id}>
-              Kennung {failure.chunk_id.slice(0, 12)}…
-            </p>
             {onCloseFailure && (
               <Button
                 variant="outline"
