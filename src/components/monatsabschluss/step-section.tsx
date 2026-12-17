@@ -30,6 +30,7 @@ export function StepSection({
   blockedBy,
   onToggle,
   headingRef,
+  help,
   footer,
   children,
 }: {
@@ -44,6 +45,8 @@ export function StepSection({
   blockedBy?: string | null;
   onToggle: () => void;
   headingRef?: Ref<HTMLHeadingElement>;
+  /** One short sentence at the top of the open step: what it is for (audit X5). */
+  help?: string;
   footer?: ReactNode;
   children?: ReactNode;
 }) {
@@ -105,6 +108,7 @@ export function StepSection({
         hidden={!isOpen}
         className="flex flex-col gap-5 border-t border-border-subtle px-4 py-5 sm:px-6 sm:pl-18"
       >
+        {help && <p className="max-w-prose text-body text-text-secondary">{help}</p>}
         {children}
         {footer && <div className="flex flex-wrap items-center justify-end gap-3">{footer}</div>}
       </div>

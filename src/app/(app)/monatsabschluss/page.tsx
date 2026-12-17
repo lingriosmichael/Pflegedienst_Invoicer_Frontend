@@ -30,6 +30,18 @@ const STEP_NAMES: Record<StepKey, string> = {
   corrections: "Leistungen korrigieren",
   issue: "Rechnungen ausstellen",
 };
+/**
+ * One help line per step (audit X5). Step 2 explains RZH in its own body.
+ * The full guide is the "Hilfe" page.
+ */
+const STEP_HELP: Partial<Record<StepKey, string>> = {
+  import:
+    "Laden Sie die Abrechnungsdatei des Rechenzentrums für diesen Monat hoch und importieren Sie alle Pflegekonten. Bereits übernommene Einträge werden erkannt und nicht doppelt angelegt.",
+  corrections:
+    "Prüfen Sie die Rechnungsentwürfe, bevor Sie sie ausstellen. Noch hat keine Rechnung eine Nummer; Mengen und Leistungen lassen sich ändern.",
+  issue:
+    "Beim Ausstellen bekommt jede Rechnung eine feste Rechnungsnummer und ein PDF. Die App fragt vorher noch einmal nach.",
+};
 const ANCHOR_TO_STEP = Object.fromEntries(STEP_ORDER.map((key) => [STEP_ANCHORS[key], key])) as Record<string, StepKey>;
 
 function nextStepOf(key: StepKey): StepKey | null {
@@ -221,7 +233,17 @@ function MonthClosing() {
 
   return (
     <div className="flex flex-col gap-8" aria-busy={isFetching}>
-      <PageHeader title="Monat abschließen" description={`Abrechnungsmonat ${monthLabel}`} />
+      <PageHeader
+        title="Monat abschließen"
+        description={
+          <>
+            Abrechnungsmonat {monthLabel} ·{" "}
+            <Link href="/hilfe#monat" className="font-medium text-primary underline-offset-4 hover:underline">
+              So funktioniert der Monat
+            </Link>
+          </>
+        }
+      />
 
       <ClosingMonthSelect
         month={month}
@@ -285,6 +307,7 @@ function MonthClosing() {
                   headingRef={(el) => {
                     headingRefs.current[key] = el;
                   }}
+                  help={STEP_HELP[key]}
                   footer={
                     next && !nextBlocked && canLeaveStep(key, fresh) ? (
                       <Button variant="outline" onClick={() => advance(key)} disabled={running}>
