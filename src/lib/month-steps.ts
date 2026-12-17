@@ -117,8 +117,7 @@ export const STEP_ANCHORS: Record<StepKey, ClosingStepAnchor> = {
 
 // Every link carries the month (spec "Changes to existing screens", U7).
 // Steps 1, 3 and 4 live on /monatsabschluss; Absetzungen are decided in the
-// RZH-Abgleich; the invoice list is the Rechnungsverwaltung until "Rechnungen"
-// ships (spec Feature 2).
+// RZH-Abgleich; invoices are listed under "Rechnungen" (spec Feature 2).
 function links(summary: DashboardSummary) {
   const m = encodeURIComponent(summary.month)
   const importStep = closingHref(summary.month, "import")
@@ -132,7 +131,9 @@ function links(summary: DashboardSummary) {
     drafts: corrections,
     lateBlocks: corrections,
     issue: closingHref(summary.month, "ausstellen"),
-    billing: `/rechnungsverwaltung?monat=${m}`,
+    billing: `/rechnungen?monat=${m}`,
+    // "noch nicht versendet" lands on the issued invoices of the month (spec Feature 2, flow 1).
+    billingUnsent: `/rechnungen?monat=${m}&status=ausgestellt`,
   }
 }
 
@@ -492,7 +493,7 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
       key: "pdf-outdated",
       tone: "warning",
       title: `${count(outdated, "PDF zeigt", "PDFs zeigen")} noch alte Beträge`,
-      details: [{ text: "In der Rechnungsverwaltung neu erstellen; die Rechnungsnummern bleiben" }],
+      details: [{ text: "Unter „Rechnungen“ neu erstellen; die Rechnungsnummern bleiben" }],
       href: href.billing,
       linkLabel: "Öffnen",
     })
@@ -504,8 +505,8 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
       key: "issued-not-sent",
       tone: "neutral",
       title: `${count(notSent, "Rechnung", "Rechnungen")} ausgestellt, noch nicht versendet`,
-      details: [{ text: "Nach dem Versand den Status in der Rechnungsverwaltung setzen" }],
-      href: href.billing,
+      details: [{ text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" }],
+      href: href.billingUnsent,
       linkLabel: "Öffnen",
     })
   }

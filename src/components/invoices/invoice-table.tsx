@@ -67,6 +67,7 @@ export function InvoiceTable({
   onTogglePage,
   onToggleExpanded,
   onMarkSent,
+  onEditLines,
   onSaved,
 }: {
   rows: InvoiceListRow[];
@@ -80,6 +81,8 @@ export function InvoiceTable({
   onTogglePage: (checked: boolean) => void;
   onToggleExpanded: (id: string, open?: boolean) => void;
   onMarkSent: (row: InvoiceListRow) => void;
+  /** "Leistungen bearbeiten": the shared dialog (spec step 3, reused here). */
+  onEditLines: (row: InvoiceListRow) => void;
   onSaved: () => void;
 }) {
   const selectedOnPage = rows.filter((row) => selected.has(row.billing_detail_id)).length;
@@ -134,6 +137,7 @@ export function InvoiceTable({
             onToggle={(checked) => onToggleRow(row, checked)}
             onToggleOpen={(open) => onToggleExpanded(row.billing_detail_id, open)}
             onMarkSent={() => onMarkSent(row)}
+            onEditLines={() => onEditLines(row)}
             onSaved={onSaved}
           />
         ))}
@@ -152,6 +156,7 @@ function InvoiceRow({
   onToggle,
   onToggleOpen,
   onMarkSent,
+  onEditLines,
   onSaved,
 }: {
   row: InvoiceListRow;
@@ -163,6 +168,7 @@ function InvoiceRow({
   onToggle: (checked: boolean) => void;
   onToggleOpen: (open?: boolean) => void;
   onMarkSent: () => void;
+  onEditLines: () => void;
   onSaved: () => void;
 }) {
   const reduceMotion = useReducedMotion();
@@ -173,6 +179,8 @@ function InvoiceRow({
   const status = STATUS[row.status] ?? BILLING_STATUS[""];
   const outdated = row.pdf_state === "outdated" && !row.locked;
   const canMarkSent = sendBlocker(row) === null;
+  // Sent and paid invoices (V7) and the Leistungspaket have nothing to edit: show their lines instead.
+  const editable = !row.locked && row.art !== "leistungspaket";
 
   useEffect(() => {
     if (!highlighted) return;
@@ -308,7 +316,9 @@ function InvoiceRow({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => {
-                    if (open) {
+                    if (editable) {
+                      onEditLines();
+                    } else if (open) {
                       document.getElementById(panelId)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
                     } else {
                       setScrollOnOpen(true);
@@ -317,7 +327,7 @@ function InvoiceRow({
                   }}
                 >
                   <PencilLine strokeWidth={1.75} aria-hidden="true" />
-                  {row.locked || row.art === "leistungspaket" ? "Leistungen ansehen" : "Leistungen bearbeiten"}
+                  {editable ? "Leistungen bearbeiten" : "Leistungen ansehen"}
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={!canMarkSent} onClick={onMarkSent}>
                   <Send strokeWidth={1.75} aria-hidden="true" />

@@ -50,9 +50,9 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { ServicePacketBlockAlert } from "@/components/invoices/service-packet-block-alert";
 import type { MonthDrafts } from "@/components/monatsabschluss/use-month-drafts";
 
-/** Until "Rechnungen" ships (spec Feature 2) the list is Rechnungsverwaltung. */
+/** "Rechnungen ansehen": the invoice list for this month (spec Feature 2). */
 export function invoiceListHref(month: string): string {
-  return `/rechnungsverwaltung?monat=${month}`;
+  return `/rechnungen?monat=${month}`;
 }
 
 /**

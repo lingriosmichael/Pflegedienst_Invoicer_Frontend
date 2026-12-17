@@ -16,6 +16,7 @@ import {
 import { closingHref } from "@/lib/billing-month";
 import {
   ALL_MONTHS,
+  EVENT_TYPE_BY_ART,
   formatCents,
   hasActiveFilter,
   invoiceApiParams,
@@ -39,6 +40,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { InvoiceFilterBar } from "@/components/invoices/invoice-filters";
 import { InvoiceTable, InvoiceTableSkeleton } from "@/components/invoices/invoice-table";
 import { MarkSentDialog } from "@/components/invoices/mark-sent-dialog";
+import { ServicesDialog, type ServicesDialogTarget } from "@/components/invoices/services-dialog";
 
 /** Most ids one bulk request takes (backend MAX_BULK_IDS). */
 const MAX_SELECTION = 500;
@@ -57,6 +59,7 @@ function InvoiceList() {
   const selected = selection.key === filterKey ? selection.rows : new Map<string, InvoiceListRow>();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialogRows, setDialogRows] = useState<InvoiceListRow[] | null>(null);
+  const [editing, setEditing] = useState<ServicesDialogTarget | null>(null);
   const [result, setResult] = useState<MarkInvoicesSentResult | null>(null);
 
   const query = useQuery({
@@ -334,6 +337,16 @@ function InvoiceList() {
                 }
                 onToggleExpanded={toggleExpanded}
                 onMarkSent={(row) => setDialogRows([row])}
+                onEditLines={(row) =>
+                  setEditing({
+                    billingDetailId: row.billing_detail_id,
+                    patientName: row.patient_name ?? "",
+                    eventType: EVENT_TYPE_BY_ART[row.art] ?? "",
+                    periodStart: row.period_start,
+                    periodEnd: row.period_end,
+                    servicePacketAmount: row.service_packet_cents / 100,
+                  })
+                }
                 onSaved={refresh}
               />
             </div>
@@ -370,6 +383,7 @@ function InvoiceList() {
         </section>
       )}
 
+      <ServicesDialog target={editing} onOpenChange={(open) => !open && setEditing(null)} onSaved={refresh} />
       <MarkSentDialog rows={dialogRows} onOpenChange={(open) => !open && setDialogRows(null)} onDone={onMarked} />
     </div>
   );
