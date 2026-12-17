@@ -2,7 +2,7 @@
 // line. Pure and without React so `node --test` can load it
 // (invoice-list.test.ts). Type-only imports from ./api are erased.
 
-import type { InvoiceArt, InvoiceListTotals, InvoiceSkipReason, InvoiceStatusCode } from "./api"
+import type { InvoiceArt, InvoiceListTotals, InvoiceSkipReason, InvoiceStatusCode, PdfState } from "./api"
 import { billingMonthLabel, isBillingMonth, resolveBillingMonth } from "./billing-month.ts"
 
 export const ALL_MONTHS = "alle"
@@ -129,9 +129,11 @@ export function invoicesHref(options: { month?: string | null; patientId?: strin
 export function invoiceApiParams(filters: InvoiceFilters, options: { page?: number | null; pageSize?: number } = {}): URLSearchParams {
   const params = new URLSearchParams()
   params.set("abrechnungsmonat", filters.month)
-  const status = STATUS_CHIPS.find((chip) => chip.slug === filters.status)
+  // A number search "jumps to that row" (spec flow 2): status and Art chips must not hide it.
+  const numberSearch = isNumberSearch(filters.q)
+  const status = numberSearch ? undefined : STATUS_CHIPS.find((chip) => chip.slug === filters.status)
   if (status) params.set("status", status.code)
-  if (filters.art) params.set("art", filters.art)
+  if (filters.art && !numberSearch) params.set("art", filters.art)
   if (filters.q.trim()) params.set("q", filters.q.trim())
   if (filters.patientId) params.set("patient_id", filters.patientId)
   params.set("nur_rechnungen", filters.onlyInvoices ? "true" : "false")
@@ -193,7 +195,9 @@ export function summaryLine(options: {
     const breakdown: [number, string][] = [
       [n("draft"), n("draft") === 1 ? "Entwurf" : "Entwürfe"],
       [n("issued"), "ausgestellt"],
-      [n("sent") + n("overdue"), "versendet"],
+      // Same split as the chips: "Versendet 2 · Überfällig 1" reads "2 versendet · 1 überfällig".
+      [n("sent"), "versendet"],
+      [n("overdue"), "überfällig"],
       [n("paid"), "bezahlt"],
       [n("issue_failed"), "Ausstellung fehlgeschlagen"],
     ]
@@ -202,6 +206,52 @@ export function summaryLine(options: {
     }
   }
   return parts.join(" · ")
+}
+
+// ---------- row actions ----------
+
+type RowState = {
+  status: InvoiceStatusCode
+  invoice_number: number | null
+  pdf_state: PdfState
+  locked: boolean
+}
+
+/**
+ * The PDF action a row offers besides downloading it:
+ * - `regenerate`: issued, lines changed since the PDF (V6), not locked: "PDF neu erstellen (Nummer … bleibt)".
+ * - `issue_in_closing`: a draft. Issuing gives it a permanent number, so it only happens in step 4 of
+ *   "Monat abschließen", behind its confirmation (spec A4, A10), never with one click from the list.
+ */
+export function rowPdfAction(row: RowState): "regenerate" | "issue_in_closing" | null {
+  if (row.invoice_number === null) return row.status === "draft" ? "issue_in_closing" : null
+  if (!row.locked && row.pdf_state === "outdated") return "regenerate"
+  return null
+}
+
+/**
+ * The PDF button in the lines panel. Without an invoice number there is none (creating the PDF would
+ * issue the invoice); a number that already exists stays when the PDF is created again.
+ */
+export function panelPdfAction(invoice: {
+  invoice_number: number | null | undefined
+  pdf_state: PdfState
+  locked: boolean
+}): "create" | "recreate" | null {
+  if (invoice.locked || invoice.invoice_number === null || invoice.invoice_number === undefined) return null
+  return invoice.pdf_state === "current" || invoice.pdf_state === "outdated" ? "recreate" : "create"
+}
+
+/** "Als bezahlt markieren" (kept from the Rechnungsverwaltung): one sent invoice at a time, overdue included. */
+export function canMarkPaid(row: { status: InvoiceStatusCode; invoice_number: number | null }): boolean {
+  return (row.status === "sent" || row.status === "overdue") && row.invoice_number !== null
+}
+
+/** The confirmation names the invoice and the patient. */
+export function markPaidQuestion(row: { invoice_number: number | null; patient_name: string | null }): string {
+  // Names come as "Nachname, Vorname", so they go in brackets.
+  const patient = row.patient_name ? ` (${row.patient_name})` : ""
+  return `Rechnung ${row.invoice_number ?? "–"}${patient} als bezahlt markieren?`
 }
 
 // ---------- "Als versendet markieren" ----------

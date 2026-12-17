@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,6 +39,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InvoiceFilterBar } from "@/components/invoices/invoice-filters";
 import { InvoiceTable, InvoiceTableSkeleton } from "@/components/invoices/invoice-table";
+import { MarkPaidDialog } from "@/components/invoices/mark-paid-dialog";
 import { MarkSentDialog } from "@/components/invoices/mark-sent-dialog";
 import { ServicesDialog, type ServicesDialogTarget } from "@/components/invoices/services-dialog";
 
@@ -59,6 +60,7 @@ function InvoiceList() {
   const selected = selection.key === filterKey ? selection.rows : new Map<string, InvoiceListRow>();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialogRows, setDialogRows] = useState<InvoiceListRow[] | null>(null);
+  const [paidRow, setPaidRow] = useState<InvoiceListRow | null>(null);
   const [editing, setEditing] = useState<ServicesDialogTarget | null>(null);
   const [result, setResult] = useState<MarkInvoicesSentResult | null>(null);
 
@@ -80,6 +82,14 @@ function InvoiceList() {
     },
     [filters, router]
   );
+
+  // A page past the end (the last rows were marked, or an old ?seite= link): go to the last page.
+  const pastLastPage = !!data && !isPlaceholderData && data.page > data.pages;
+  useEffect(() => {
+    if (pastLastPage && data) {
+      router.replace(invoiceListHref({ ...filters, page: data.pages }), { scroll: false });
+    }
+  }, [pastLastPage, data, filters, router]);
 
   // The chip needs a name: from the rows, else from the patient list.
   const nameFromRows = filters.patientId
@@ -164,7 +174,8 @@ function InvoiceList() {
   const allOnPageSelected = rows.length > 0 && rows.every((row) => selected.has(row.billing_detail_id));
   const filteredCount = totals?.count ?? 0;
   const showError = isError && !data;
-  const loading = isPending && !data;
+  // Rows but none on this page: the effect above moves to the last page.
+  const loading = (isPending && !data) || (rows.length === 0 && (totals?.count ?? 0) > 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -244,7 +255,8 @@ function InvoiceList() {
             ) : (
               <p className="text-body font-medium text-text-primary tabular-nums" aria-live="polite">
                 {data?.number_search
-                  ? summaryLine({ scope: "Rechnungsnummer, alle Monate", totals, statusFiltered: !!filters.status })
+                  ? // A number search ignores the status chip (N4), so the breakdown shows.
+                    summaryLine({ scope: "Rechnungsnummer, alle Monate", totals, statusFiltered: false })
                   : summaryLine({ scope, totals, statusFiltered: !!filters.status })}
               </p>
             )}
@@ -287,7 +299,7 @@ function InvoiceList() {
 
           {loading ? (
             <InvoiceTableSkeleton />
-          ) : rows.length === 0 ? (
+          ) : (totals?.count ?? 0) === 0 ? (
             hasActiveFilter(filters) ? (
               <EmptyState
                 variant="inline"
@@ -337,6 +349,7 @@ function InvoiceList() {
                 }
                 onToggleExpanded={toggleExpanded}
                 onMarkSent={(row) => setDialogRows([row])}
+                onMarkPaid={setPaidRow}
                 onEditLines={(row) =>
                   setEditing({
                     billingDetailId: row.billing_detail_id,
@@ -383,7 +396,13 @@ function InvoiceList() {
         </section>
       )}
 
-      <ServicesDialog target={editing} onOpenChange={(open) => !open && setEditing(null)} onSaved={refresh} />
+      <ServicesDialog
+        target={editing}
+        onOpenChange={(open) => !open && setEditing(null)}
+        onSaved={refresh}
+        outdatedHint="Erstellen Sie es in der Zeile mit „PDF neu erstellen“ neu; die Nummer bleibt."
+      />
+      <MarkPaidDialog row={paidRow} onOpenChange={(open) => !open && setPaidRow(null)} onDone={refresh} />
       <MarkSentDialog rows={dialogRows} onOpenChange={(open) => !open && setDialogRows(null)} onDone={onMarked} />
     </div>
   );

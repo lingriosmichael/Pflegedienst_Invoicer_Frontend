@@ -53,3 +53,19 @@ export function coveredProblem(covered: number | null, serviceTotal: number): st
 export function isValidQuantity(value: number): boolean {
   return Number.isFinite(value) && value >= 0
 }
+
+/** One cache entry per invoice's lines, shared by the dialog and the lines panel in "Rechnungen". */
+export function servicesQueryKey(billingDetailId: string): readonly ["billing-detail-services", string] {
+  return ["billing-detail-services", billingDetailId]
+}
+
+/**
+ * After a save: every open view of these lines loads them again, so an open panel never writes its
+ * older copy back over the change (review N1, lost update).
+ */
+export function refreshSavedLines(
+  client: { invalidateQueries: (filters: { queryKey: readonly unknown[] }) => unknown },
+  billingDetailId: string
+): void {
+  void client.invalidateQueries({ queryKey: servicesQueryKey(billingDetailId) })
+}

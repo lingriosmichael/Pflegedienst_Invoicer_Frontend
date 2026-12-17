@@ -1,13 +1,35 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import Link from "next/link";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, Download, Eye, Loader2, MoreHorizontal, PencilLine, Send } from "lucide-react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  ChevronDown,
+  Download,
+  Eye,
+  Loader2,
+  MoreHorizontal,
+  PencilLine,
+  RefreshCw,
+  Send,
+} from "lucide-react";
 
-import { openBillingPdfAPI, viewBillingPdfAPI, type InvoiceListRow } from "@/lib/api";
+import { openBillingPdfAPI, regenerateBillingPdfAPI, viewBillingPdfAPI, type InvoiceListRow } from "@/lib/api";
+import { closingHref } from "@/lib/billing-month";
 import { formatBillingMonth, formatDate } from "@/lib/format";
-import { ART_LABELS, EVENT_TYPE_BY_ART, billingStatusOf, formatCents, sendBlocker } from "@/lib/invoice-list";
+import {
+  ART_LABELS,
+  EVENT_TYPE_BY_ART,
+  billingStatusOf,
+  canMarkPaid,
+  formatCents,
+  rowPdfAction,
+  sendBlocker,
+} from "@/lib/invoice-list";
+import { refreshSavedLines } from "@/lib/services-edit";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -16,6 +38,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -67,6 +90,7 @@ export function InvoiceTable({
   onTogglePage,
   onToggleExpanded,
   onMarkSent,
+  onMarkPaid,
   onEditLines,
   onSaved,
 }: {
@@ -81,6 +105,8 @@ export function InvoiceTable({
   onTogglePage: (checked: boolean) => void;
   onToggleExpanded: (id: string, open?: boolean) => void;
   onMarkSent: (row: InvoiceListRow) => void;
+  /** "Als bezahlt markieren" for one sent invoice (asks first). */
+  onMarkPaid: (row: InvoiceListRow) => void;
   /** "Leistungen bearbeiten": the shared dialog (spec step 3, reused here). */
   onEditLines: (row: InvoiceListRow) => void;
   onSaved: () => void;
@@ -137,6 +163,7 @@ export function InvoiceTable({
             onToggle={(checked) => onToggleRow(row, checked)}
             onToggleOpen={(open) => onToggleExpanded(row.billing_detail_id, open)}
             onMarkSent={() => onMarkSent(row)}
+            onMarkPaid={() => onMarkPaid(row)}
             onEditLines={() => onEditLines(row)}
             onSaved={onSaved}
           />
@@ -156,6 +183,7 @@ function InvoiceRow({
   onToggle,
   onToggleOpen,
   onMarkSent,
+  onMarkPaid,
   onEditLines,
   onSaved,
 }: {
@@ -168,9 +196,11 @@ function InvoiceRow({
   onToggle: (checked: boolean) => void;
   onToggleOpen: (open?: boolean) => void;
   onMarkSent: () => void;
+  onMarkPaid: () => void;
   onEditLines: () => void;
   onSaved: () => void;
 }) {
+  const queryClient = useQueryClient();
   const reduceMotion = useReducedMotion();
   const rowRef = useRef<HTMLTableRowElement>(null);
   const [scrollOnOpen, setScrollOnOpen] = useState(false);
@@ -179,6 +209,8 @@ function InvoiceRow({
   const status = STATUS[row.status] ?? BILLING_STATUS[""];
   const outdated = row.pdf_state === "outdated" && !row.locked;
   const canMarkSent = sendBlocker(row) === null;
+  const pdfAction = rowPdfAction(row);
+  const issueHref = closingHref(row.list_month, "ausstellen");
   // Sent and paid invoices (V7) and the Leistungspaket have nothing to edit: show their lines instead.
   const editable = !row.locked && row.art !== "leistungspaket";
 
@@ -201,13 +233,25 @@ function InvoiceRow({
     onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht geöffnet werden."),
   });
 
+  // V6, spec flow 7: the number stays, only the PDF is created again with the current lines.
+  const regenerate = useMutation({
+    mutationFn: () => regenerateBillingPdfAPI(row.billing_detail_id),
+    onSuccess: () => {
+      toast.success(`PDF für ${label} neu erstellt. Die Nummer bleibt.`);
+      refreshSavedLines(queryClient, row.billing_detail_id);
+      onSaved();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht neu erstellt werden."),
+  });
+  const regenerateLabel = `PDF neu erstellen (Nummer ${row.invoice_number} bleibt)`;
+
   const pdfHint = row.pdf_available
     ? null
     : row.pdf_state === "outdated"
-      ? "Das PDF zeigt noch die alten Beträge. Erstellen Sie es unter „Leistungen bearbeiten“ neu."
+      ? "Das PDF zeigt noch die alten Beträge."
       : row.invoice_number
         ? "Für diese Rechnung gibt es kein PDF."
-        : "Entwürfe haben noch kein PDF.";
+        : "Entwürfe haben noch kein PDF. Sie werden in „Monat abschließen“ ausgestellt.";
 
   const cellBg = highlighted ? "bg-primary-soft/60" : checked ? "bg-surface-selected" : undefined;
 
@@ -283,26 +327,57 @@ function InvoiceRow({
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.paid_at)}</TableCell>
         <TableCell className="pr-3 pl-2">
           <div className="flex items-center justify-end gap-0.5">
-            <IconButton
-              label={pdfHint ?? "PDF herunterladen"}
-              variant="ghost"
-              size="icon-sm"
-              // Disabled buttons get no tooltip; keep it focusable and refuse the click instead.
-              aria-disabled={!row.pdf_available || download.isPending}
-              className={cn(!row.pdf_available && "cursor-not-allowed opacity-40 hover:bg-transparent")}
-              onClick={() => row.pdf_available && !download.isPending && download.mutate()}
-            >
-              {download.isPending ? (
-                <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              ) : (
-                <Download strokeWidth={1.75} aria-hidden="true" />
-              )}
-            </IconButton>
+            {pdfAction === "regenerate" ? (
+              // The fix sits where the download would be: one click, the number stays.
+              <IconButton
+                label={regenerateLabel}
+                variant="ghost"
+                size="icon-sm"
+                className="text-warning-foreground"
+                aria-disabled={regenerate.isPending}
+                onClick={() => !regenerate.isPending && regenerate.mutate()}
+              >
+                {regenerate.isPending ? (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </IconButton>
+            ) : (
+              <IconButton
+                label={pdfHint ?? "PDF herunterladen"}
+                variant="ghost"
+                size="icon-sm"
+                // Disabled buttons get no tooltip; keep it focusable and refuse the click instead.
+                aria-disabled={!row.pdf_available || download.isPending}
+                className={cn(!row.pdf_available && "cursor-not-allowed opacity-40 hover:bg-transparent")}
+                onClick={() => row.pdf_available && !download.isPending && download.mutate()}
+              >
+                {download.isPending ? (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <Download strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </IconButton>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Weitere Aktionen für ${label}`} />}>
                 <MoreHorizontal strokeWidth={1.75} aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-auto min-w-52">
+                {pdfAction === "regenerate" && (
+                  <DropdownMenuItem disabled={regenerate.isPending} onClick={() => regenerate.mutate()}>
+                    <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+                    {regenerateLabel}
+                  </DropdownMenuItem>
+                )}
+                {pdfAction === "issue_in_closing" && (
+                  // Issuing gives a permanent number: only in step 4, behind its confirmation (spec A4, A10).
+                  <DropdownMenuItem render={<Link href={issueHref} />}>
+                    <ArrowRight strokeWidth={1.75} aria-hidden="true" />
+                    In „Monat abschließen“ ausstellen
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   disabled={!row.pdf_available}
                   onClick={() => {
@@ -329,10 +404,20 @@ function InvoiceRow({
                   <PencilLine strokeWidth={1.75} aria-hidden="true" />
                   {editable ? "Leistungen bearbeiten" : "Leistungen ansehen"}
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={!canMarkSent} onClick={onMarkSent}>
-                  <Send strokeWidth={1.75} aria-hidden="true" />
-                  Als versendet markieren
-                </DropdownMenuItem>
+                {canMarkPaid(row) ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={onMarkPaid}>
+                      <BadgeCheck strokeWidth={1.75} aria-hidden="true" />
+                      Als bezahlt markieren
+                    </DropdownMenuItem>
+                  </>
+                ) : (
+                  <DropdownMenuItem disabled={!canMarkSent} onClick={onMarkSent}>
+                    <Send strokeWidth={1.75} aria-hidden="true" />
+                    Als versendet markieren
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -373,6 +458,7 @@ function InvoiceRow({
                     locked: row.locked,
                   }}
                   onSaved={onSaved}
+                  issueHref={row.status === "draft" ? issueHref : undefined}
                 />
               </motion.div>
             )}

@@ -4,15 +4,19 @@ import assert from "node:assert/strict"
 
 import type { InvoiceListTotals, InvoiceStatusCode } from "./api"
 import {
+  canMarkPaid,
   chipCount,
   hasActiveFilter,
   invoiceApiParams,
   invoiceListHref,
   invoicesHref,
   isNumberSearch,
+  markPaidQuestion,
   markSentMessage,
+  panelPdfAction,
   parseInvoiceFilters,
   reasonSummary,
+  rowPdfAction,
   sendBlocker,
   summaryLine,
 } from "./invoice-list.ts"
@@ -94,7 +98,7 @@ test("summary line and chip counts (spec example)", () => {
   const t = totals({ issued: 40, sent: 10, overdue: 2, paid: 2 }, 481240)
   assert.equal(
     summaryLine({ scope: "November 2026", totals: t, statusFiltered: false }),
-    "November 2026 · 54 Rechnungen · 4.812,40\u00a0€ · 40 ausgestellt · 12 versendet · 2 bezahlt"
+    "November 2026 · 54 Rechnungen · 4.812,40\u00a0€ · 40 ausgestellt · 10 versendet · 2 überfällig · 2 bezahlt"
   )
   assert.equal(chipCount(t, null), 54)
   assert.equal(chipCount(t, "versendet"), 10)
@@ -126,4 +130,74 @@ test("bulk result message (spec states)", () => {
   )
   assert.equal(reasonSummary(["draft", "already_sent", "draft"]), "2 noch nicht ausgestellt, 1 bereits versendet")
   assert.equal(markSentMessage(0, ["something_new"]), "0 Rechnungen als versendet markiert, 1 nicht (inzwischen geändert).")
+})
+
+test("summary line counts versendet and überfällig apart, like the chips (N5)", () => {
+  const t = totals({ sent: 2, overdue: 1 }, 30000)
+  assert.equal(summaryLine({ scope: "Oktober 2026", totals: t, statusFiltered: false }), "Oktober 2026 · 3 Rechnungen · 300,00\u00a0€ · 2 versendet · 1 überfällig")
+  assert.equal(chipCount(t, "versendet"), 2)
+  assert.equal(chipCount(t, "ueberfaellig"), 1)
+})
+
+test("a number search ignores the status and Art chips, so it always finds the row (N4)", () => {
+  const filters = parseInvoiceFilters(params("monat=112026&status=ausgestellt&art=sgbxi&q=900033"), DEC_17)
+  const api = invoiceApiParams(filters)
+  assert.equal(api.get("q"), "900033")
+  assert.equal(api.get("status"), null)
+  assert.equal(api.get("art"), null)
+  // The chips stay in the URL for when the search is cleared.
+  assert.equal(invoiceListHref(filters), "/rechnungen?monat=112026&status=ausgestellt&art=sgbxi&q=900033")
+  // A name search keeps them.
+  const byName = invoiceApiParams({ ...filters, q: "Beispiel" })
+  assert.equal(byName.get("status"), "issued")
+  assert.equal(byName.get("art"), "sgbxi")
+})
+
+// ---------- B1: "Als bezahlt markieren" kept as a one-row action ----------
+
+test("only a sent invoice (overdue included) can be marked paid", () => {
+  assert.equal(canMarkPaid({ status: "sent", invoice_number: 900033 }), true)
+  assert.equal(canMarkPaid({ status: "overdue", invoice_number: 900033 }), true)
+  for (const status of ["draft", "issued", "issue_failed", "paid", "covered_insurance", "not_needed", "awaiting_reconciliation", "no_status"] as const) {
+    assert.equal(canMarkPaid({ status, invoice_number: status === "draft" ? null : 900033 }), false, status)
+  }
+  assert.equal(canMarkPaid({ status: "sent", invoice_number: null }), false)
+})
+
+test("the paid confirmation names invoice and patient", () => {
+  assert.equal(
+    markPaidQuestion({ invoice_number: 900033, patient_name: "Beispiel, Erika" }),
+    "Rechnung 900033 (Beispiel, Erika) als bezahlt markieren?"
+  )
+  assert.equal(markPaidQuestion({ invoice_number: 900034, patient_name: null }), "Rechnung 900034 als bezahlt markieren?")
+})
+
+// ---------- B2/B3: PDF actions on the row and in the panel ----------
+
+const row = (patch: Partial<Parameters<typeof rowPdfAction>[0]>) =>
+  ({ status: "issued", invoice_number: 900033, pdf_state: "current", locked: false, ...patch }) as Parameters<typeof rowPdfAction>[0]
+
+test("an outdated, unlocked PDF offers 'PDF neu erstellen' on the row (B2)", () => {
+  assert.equal(rowPdfAction(row({ pdf_state: "outdated" })), "regenerate")
+  assert.equal(rowPdfAction(row({ pdf_state: "current" })), null)
+  // Sent and paid invoices are locked (V7): no new PDF.
+  assert.equal(rowPdfAction(row({ status: "sent", pdf_state: "outdated", locked: true })), null)
+})
+
+test("a draft is never issued from the list; it links to step 4 instead (B3)", () => {
+  assert.equal(rowPdfAction(row({ status: "draft", invoice_number: null, pdf_state: "none" })), "issue_in_closing")
+  // Rows without a number that are no invoice ("Nur Rechnungen" off) get nothing.
+  assert.equal(rowPdfAction(row({ status: "covered_insurance", invoice_number: null, pdf_state: "none" })), null)
+  // The lines panel has no "PDF erstellen" without a number: that click would allocate one.
+  assert.equal(panelPdfAction({ invoice_number: null, pdf_state: "none", locked: false }), null)
+  assert.equal(panelPdfAction({ invoice_number: undefined, pdf_state: "none", locked: false }), null)
+})
+
+test("with a number the panel creates or recreates the PDF; the number stays", () => {
+  // "Ausstellung fehlgeschlagen": the number exists, the PDF does not.
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "none", locked: false }), "create")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "missing", locked: false }), "create")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "current", locked: false }), "recreate")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "outdated", locked: false }), "recreate")
+  assert.equal(panelPdfAction({ invoice_number: 900033, pdf_state: "current", locked: true }), null)
 })
