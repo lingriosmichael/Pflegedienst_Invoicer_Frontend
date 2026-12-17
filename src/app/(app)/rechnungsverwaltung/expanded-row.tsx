@@ -274,7 +274,7 @@ export function ExpandedRow({
             <p className="text-table text-text-secondary tabular-nums">Leistungspaket: {euro.format(packet)}</p>
           )}
           <p className="text-table font-semibold text-text-primary tabular-nums">
-            Patient zahlt: {euro.format(patientPays)}
+            Rechnungsbetrag: {euro.format(patientPays)}
             {dirty && <span className="ml-1 font-normal text-text-secondary">(nach dem Speichern)</span>}
           </p>
         </div>

@@ -418,7 +418,7 @@ export async function regenerateBillingPdfAPI(
 }
 
 /**
- * Downloads the invoice PDF under the server's name (`Rechnung_<Nummer>.pdf`,
+ * Downloads the invoice PDF under the server's name (`Rechnung_<Nr>_<Nachname-Vorname>_<JJJJ-MM>.pdf`,
  * Content-Disposition). Returns the file name used.
  */
 export async function viewBillingPdfAPI(billingDetailId: string, invoiceNumber?: number | null): Promise<string> {

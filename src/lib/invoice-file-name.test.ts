@@ -8,6 +8,10 @@ test("reads the server's file name", () => {
   assert.equal(fileNameFromContentDisposition('attachment; filename="Rechnung_900033.pdf"'), "Rechnung_900033.pdf")
   assert.equal(fileNameFromContentDisposition("attachment; filename=Rechnung_900033.pdf"), "Rechnung_900033.pdf")
   assert.equal(fileNameFromContentDisposition("attachment; filename*=utf-8''Rechnung_900033.pdf"), "Rechnung_900033.pdf")
+  assert.equal(
+    invoiceFileName('attachment; filename="Rechnung_900033_Beispiel-Erika_2026-11.pdf"', 900033),
+    "Rechnung_900033_Beispiel-Erika_2026-11.pdf",
+  )
   assert.equal(fileNameFromContentDisposition(null), null)
   assert.equal(fileNameFromContentDisposition("inline"), null)
 })

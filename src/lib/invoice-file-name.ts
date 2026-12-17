@@ -1,5 +1,5 @@
 // File name for a downloaded invoice PDF (V8): the server's Content-Disposition
-// name ("Rechnung_<Nummer>.pdf"), else one built from the invoice number. Pure;
+// name ("Rechnung_<Nr>_<Nachname-Vorname>_<JJJJ-MM>.pdf"), else one built from the invoice number. Pure;
 // covered by invoice-file-name.test.ts (`npm test`).
 
 const SAFE_NAME = /^[A-Za-z0-9._-]+\.pdf$/

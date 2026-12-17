@@ -128,7 +128,7 @@ export default function RechnungsverwaltungPage() {
                     <TableHead className="px-2" title="Rechnungsnummer" aria-label="Rechnungsnummer">Nr.</TableHead>
                     <TableHead className="px-2 text-right" title="Gesamtbetrag">Gesamt</TableHead>
                     <TableHead className="px-2 text-right">Abgedeckt</TableHead>
-                    <TableHead className="px-2 text-right" title="Privatanteil inkl. Leistungspaket, wie auf dem PDF">Patient zahlt</TableHead>
+                    <TableHead className="px-2 text-right" title="Privatanteil inkl. Leistungspaket, wie auf dem PDF">Rechnungsbetrag</TableHead>
                     <TableHead className="px-2">Status</TableHead>
                     <TableHead className="px-2 text-right">Erstellt</TableHead>
                     <TableHead className="pr-4 pl-2 text-right">Versendet</TableHead>

@@ -146,7 +146,7 @@ export default function GenerateInvoicesPage() {
               </div>
               <div className="flex items-baseline justify-between gap-3 border-b px-4 py-2 text-label text-text-secondary">
                 <span>Patient</span>
-                <span>Patient zahlt</span>
+                <span>Rechnungsbetrag</span>
               </div>
               <ul className="divide-y">
                 {candidates.map((candidate) => (
