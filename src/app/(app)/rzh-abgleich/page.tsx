@@ -38,7 +38,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RECONCILIATION_STATUS, RZH_STATUS, StatusBadge, billingStatus, statusFor } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatBillingMonth, formatPeriod } from "@/lib/format";
+import { formatBillingMonth, formatEuro, formatPeriod } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // Keys must match the backend's reason_code values (app/rzh_reconciliation.py)
@@ -181,13 +181,14 @@ function ReconciliationItemDetailRow({ reconciliationItemId, colSpan }: { reconc
                     label="Von Kasse übernommen"
                     value={detailQuery.data.claim.sum_covered != null ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(detailQuery.data.claim.sum_covered) : null}
                   />
+                  {/* R11: amount and Rechnungsstatus exactly as in Rechnungsverwaltung. */}
                   <DetailField
-                    label="Privatanteil (aktuell)"
-                    value={detailQuery.data.claim.amount_owed != null ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(detailQuery.data.claim.amount_owed) : null}
+                    label="Rechnungsbetrag"
+                    value={detailQuery.data.claim.patient_pays != null ? formatEuro(detailQuery.data.claim.patient_pays) : null}
                   />
                   <DetailField
                     label="Rechnungsstatus"
-                    value={detailQuery.data.claim.billing_status != null ? <StatusBadge status={billingStatus(detailQuery.data.claim.billing_status)} /> : null}
+                    value={detailQuery.data.claim.billing_status != null ? <StatusBadge status={billingStatus(detailQuery.data.claim.billing_status, detailQuery.data.claim.invoice_number, detailQuery.data.claim.pdf_state)} /> : null}
                   />
                   <DetailField
                     label="Abgleichsstatus"
@@ -504,8 +505,8 @@ export default function RzhAbgleichPage() {
         <CardHeader><CardTitle>Für Privatrechnung freigegeben ({(eligibleQuery.data || []).length})</CardTitle></CardHeader>
         <CardContent>
           {eligibleQuery.error && (eligibleQuery.data || []).length === 0 ? <p className="py-2 text-table text-text-secondary">Die freigegebenen Privatanteile konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</p> : (eligibleQuery.data || []).length === 0 ? <EmptyState variant="inline" icon={CircleCheck} title="Keine bestätigten Privatanteile offen." /> : (
-            <Table><TableHeader><TableRow><TableHead>Patient</TableHead><TableHead>Leistungszeitraum</TableHead><TableHead className="text-right">Leistungsmonat</TableHead><TableHead className="text-right">Privatanteil</TableHead><TableHead>Status</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader><TableBody>
-              {(eligibleQuery.data || []).map((invoice) => <TableRow key={invoice.billing_detail_id}><TableCell className="font-medium">{invoice.patient_name || "—"}</TableCell><TableCell className="tabular-nums">{formatPeriod(invoice.period_start_date, invoice.period_end_date, "—")}</TableCell><TableCell className="text-right tabular-nums">{formatBillingMonth(invoice.service_month, "short", "—")}</TableCell><TableCell className="text-right tabular-nums">{new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(invoice.confirmed_amount_owed)}</TableCell><TableCell><StatusBadge status={RZH_STATUS.apply_status.reviewed} /></TableCell><TableCell><Button size="sm" disabled={issueMutation.isPending} onClick={() => issueMutation.mutate(invoice.billing_detail_id)}>{issueMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Rechnung erstellen</Button></TableCell></TableRow>)}
+            <Table><TableHeader><TableRow><TableHead>Patient</TableHead><TableHead>Leistungszeitraum</TableHead><TableHead className="text-right">Leistungsmonat</TableHead><TableHead className="text-right">Rechnungsbetrag</TableHead><TableHead>Rechnungsstatus</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader><TableBody>
+              {(eligibleQuery.data || []).map((invoice) => <TableRow key={invoice.billing_detail_id}><TableCell className="font-medium">{invoice.patient_name || "—"}</TableCell><TableCell className="tabular-nums">{formatPeriod(invoice.period_start_date, invoice.period_end_date, "—")}</TableCell><TableCell className="text-right tabular-nums">{formatBillingMonth(invoice.service_month, "short", "—")}</TableCell><TableCell className="text-right tabular-nums">{formatEuro(invoice.patient_pays ?? invoice.confirmed_amount_owed)}</TableCell><TableCell><StatusBadge status={billingStatus(invoice.billing_status ?? "invoice_needed", invoice.invoice_number, invoice.pdf_state)} /></TableCell><TableCell><Button size="sm" disabled={issueMutation.isPending} onClick={() => issueMutation.mutate(invoice.billing_detail_id)}>{issueMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />} Rechnung erstellen</Button></TableCell></TableRow>)}
             </TableBody></Table>
           )}
         </CardContent>

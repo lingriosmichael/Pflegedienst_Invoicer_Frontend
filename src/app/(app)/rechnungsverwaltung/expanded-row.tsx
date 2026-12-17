@@ -3,21 +3,31 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { Loader2, Save, FileText, Eye, Trash2 } from "lucide-react";
+import { Download, FileText, Loader2, Lock, RefreshCw, Save, Trash2, TriangleAlert } from "lucide-react";
 import {
   BillingDetail,
+  PdfState,
   ServiceItem,
   getBillingDetailServicesAPI,
   updateBillingDetailServicesAPI,
   regenerateBillingPdfAPI,
   viewBillingPdfAPI,
 } from "@/lib/api";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const euro = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
+
+/** Sent or paid (V7): the backend refuses edits and a new PDF with the same reason. */
+function lockedNote(status: string): string {
+  return status === "paid"
+    ? "Diese Rechnung ist bezahlt. Bezahlte Rechnungen können in der App nicht mehr geändert werden; das PDF wird nicht neu erstellt."
+    : "Diese Rechnung ist versendet. Versendete Rechnungen können in der App nicht mehr geändert werden; das PDF wird nicht neu erstellt.";
+}
 
 export function ExpandedRow({
   billingDetail,
@@ -27,9 +37,10 @@ export function ExpandedRow({
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
-  const readOnly = ["sent", "paid"].includes(billingDetail.billing_status) || billingDetail.event_type === "ServicePacket";
+  const locked = billingDetail.locked ?? ["sent", "paid"].includes(billingDetail.billing_status);
+  const readOnly = locked || billingDetail.event_type === "ServicePacket";
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [sumCovered, setSumCovered] = useState(billingDetail.sum_covered || 0);
+  const [sumCovered, setSumCovered] = useState<number | null>(billingDetail.sum_covered || 0);
 
   const { data, isLoading } = useQuery({
     queryKey: ["billing-detail-services", billingDetail.billing_detail_id],
@@ -50,48 +61,79 @@ export function ExpandedRow({
     [services]
   );
 
+  // Unsaved changes: only then is the amount a preview; otherwise it is the backend's
+  // `patient_pays`, the same amount as in the table, the issue page and on the PDF.
+  const dirty =
+    !!data && (JSON.stringify(services) !== JSON.stringify(data.services) || sumCovered !== (data.sum_covered || 0));
+
   // Mirrors backend update_services: SGBXI adds 6% Investitionskosten, Entleistung is fully covered until RZH.
   const isSgbXI = billingDetail.event_type === "SGBXI";
   const isEntleistung = billingDetail.event_type === "Entleistung";
+  const covered = sumCovered ?? 0;
   const investment = isSgbXI ? Math.round(newTotal * 0.06 * 100) / 100 : 0;
   const amountOwed = isEntleistung
     ? 0
-    : Math.round(Math.max(0, newTotal - sumCovered + investment) * 100) / 100;
+    : Math.round(Math.max(0, newTotal - covered + investment) * 100) / 100;
+  const packet = billingDetail.service_packet_amount || 0;
+  const patientPays = dirty
+    ? Math.round((amountOwed + packet) * 100) / 100
+    : (data?.patient_pays ?? billingDetail.patient_pays);
+
+  const pdfState: PdfState = data?.pdf_state ?? billingDetail.pdf_state ?? "none";
+  const invoiceNumber = data?.invoice_number ?? billingDetail.invoice_number;
 
   const sumCoveredError =
-    sumCovered < 0
-      ? "Abgedeckter Betrag darf nicht negativ sein."
+    sumCovered === null
+      ? "Bitte geben Sie einen Betrag wie 1.497,00 ein."
       : sumCovered > newTotal
         ? "Abgedeckter Betrag darf die Leistungssumme nicht übersteigen."
         : null;
   const hasInvalidQuantity = services.some((s) => s.quantity_value < 0);
   const canSubmit = !sumCoveredError && !hasInvalidQuantity;
 
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["billing-detail-services", billingDetail.billing_detail_id] });
+    onSaved();
+  };
+
   const saveMutation = useMutation({
-    mutationFn: () => updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, sumCovered),
-    onSuccess: () => {
-      toast.success("Änderungen gespeichert.");
-      queryClient.invalidateQueries({ queryKey: ["billing-detail-services", billingDetail.billing_detail_id] });
-      onSaved();
+    mutationFn: () => updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, covered),
+    onSuccess: (result) => {
+      if (result.pdf_state === "outdated") {
+        // V6: an issued invoice's PDF still shows the old amounts.
+        toast.warning("Änderungen gespeichert. Das PDF zeigt noch die alten Beträge.");
+      } else {
+        toast.success("Änderungen gespeichert.");
+      }
+      refresh();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Die Änderungen konnten nicht gespeichert werden."),
   });
 
   const generateMutation = useMutation({
     mutationFn: async () => {
-      if (!readOnly) await updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, sumCovered);
+      if (!readOnly && dirty) await updateBillingDetailServicesAPI(billingDetail.billing_detail_id, services, covered);
       return regenerateBillingPdfAPI(billingDetail.billing_detail_id);
     },
-    onSuccess: () => {
-      toast.success("PDF erstellt.");
-      onSaved();
+    onSuccess: (result) => {
+      const number = result.invoice_number ?? invoiceNumber;
+      const again = pdfState === "current" || pdfState === "outdated";
+      toast.success(number ? `PDF für Rechnung ${number} ${again ? "neu " : ""}erstellt.` : "PDF erstellt.");
+      refresh();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht erstellt werden."),
+    onError: (e) => {
+      toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht erstellt werden.");
+      // A save that went through before the PDF failed must show up too.
+      refresh();
+    },
   });
 
   const viewMutation = useMutation({
-    mutationFn: () => viewBillingPdfAPI(billingDetail.billing_detail_id),
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht geöffnet werden."),
+    mutationFn: () => viewBillingPdfAPI(billingDetail.billing_detail_id, invoiceNumber),
+    onSuccess: () => {
+      toast.success(invoiceNumber ? `Rechnung ${invoiceNumber} heruntergeladen.` : "Rechnung heruntergeladen.");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Das PDF konnte nicht heruntergeladen werden."),
   });
 
   const updateService = (index: number, patch: Partial<ServiceItem>) => {
@@ -120,8 +162,40 @@ export function ExpandedRow({
     );
   }
 
+  const generateLabel = pdfState === "current" || pdfState === "outdated" ? "PDF neu erstellen" : "PDF erstellen";
+  const generateIcon = generateMutation.isPending ? (
+    <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+  ) : pdfState === "current" || pdfState === "outdated" ? (
+    <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+  ) : (
+    <FileText strokeWidth={1.75} aria-hidden="true" />
+  );
+
   return (
     <div className="flex flex-col gap-4 border-t border-border bg-surface-subtle p-5">
+      {locked && (
+        <Alert>
+          <Lock strokeWidth={1.75} aria-hidden="true" />
+          <AlertDescription>{lockedNote(billingDetail.billing_status)}</AlertDescription>
+        </Alert>
+      )}
+
+      {!locked && pdfState === "outdated" && (
+        <Alert variant="warning">
+          <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+          <AlertTitle>Das PDF zeigt noch die alten Beträge.</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <span>
+              Erstellen Sie das PDF neu, bevor Sie die Rechnung versenden. Die Rechnungsnummer {invoiceNumber} bleibt.
+            </span>
+            <Button onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
+              {generateIcon}
+              PDF neu erstellen
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       <p className="text-title font-semibold text-text-primary">Leistungen ({services.length})</p>
 
       <Table>
@@ -179,52 +253,60 @@ export function ExpandedRow({
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-6">
           <div className="flex items-center gap-2">
-            <Label htmlFor="sum-covered" className="whitespace-nowrap">
-              Abgedeckter Betrag (€)
+            <Label htmlFor={`sum-covered-${billingDetail.billing_detail_id}`} className="whitespace-nowrap">
+              Abgedeckter Betrag
             </Label>
-            <Input
-              id="sum-covered"
+            <MoneyInput
+              id={`sum-covered-${billingDetail.billing_detail_id}`}
               disabled={readOnly || billingDetail.event_type === "Entleistung"}
-              type="number"
-              min={0}
-              max={newTotal}
-              step={0.01}
               aria-invalid={!!sumCoveredError}
+              aria-describedby={sumCoveredError ? `sum-covered-error-${billingDetail.billing_detail_id}` : undefined}
               value={sumCovered}
-              onChange={(e) => setSumCovered(Number(e.target.value))}
-              className="h-8 w-32"
+              onValueChange={setSumCovered}
+              className="h-8 w-36 text-right tabular-nums"
             />
           </div>
           <p className="text-table font-medium text-text-primary tabular-nums">Leistungssumme: {euro.format(newTotal)}</p>
           {isSgbXI && (
             <p className="text-table text-text-secondary tabular-nums">Investitionskosten (6 %): {euro.format(investment)}</p>
           )}
-          <p className="text-table font-semibold text-text-primary tabular-nums">Privatanteil: {euro.format(amountOwed)}</p>
+          {packet > 0 && (
+            <p className="text-table text-text-secondary tabular-nums">Leistungspaket: {euro.format(packet)}</p>
+          )}
+          <p className="text-table font-semibold text-text-primary tabular-nums">
+            Rechnungsbetrag: {euro.format(patientPays)}
+            {dirty && <span className="ml-1 font-normal text-text-secondary">(nach dem Speichern)</span>}
+          </p>
         </div>
-        {sumCoveredError && <p className="text-table text-danger-foreground">{sumCoveredError}</p>}
+        {sumCoveredError && (
+          <p id={`sum-covered-error-${billingDetail.billing_detail_id}`} className="text-table text-danger-foreground">
+            {sumCoveredError}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
           onClick={() => viewMutation.mutate()}
-          disabled={busy || viewMutation.isPending || !billingDetail.invoice_number}
+          // An outdated PDF still exists, but it shows the old amounts: recreate it first.
+          disabled={busy || viewMutation.isPending || pdfState !== "current"}
         >
-          {viewMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Eye strokeWidth={1.75} aria-hidden="true" />}
+          {viewMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download strokeWidth={1.75} aria-hidden="true" />}
           PDF herunterladen
         </Button>
-        <Button variant="outline" onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
-          {generateMutation.isPending ? (
-            <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          ) : (
-            <FileText strokeWidth={1.75} aria-hidden="true" />
-          )}
-          PDF erstellen
-        </Button>
-        <Button onClick={() => saveMutation.mutate()} disabled={busy || readOnly || !canSubmit}>
-          {saveMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Save strokeWidth={1.75} aria-hidden="true" />}
-          Speichern
-        </Button>
+        {!locked && pdfState !== "outdated" && (
+          <Button variant="outline" onClick={() => generateMutation.mutate()} disabled={busy || !canSubmit}>
+            {generateIcon}
+            {generateLabel}
+          </Button>
+        )}
+        {!readOnly && (
+          <Button onClick={() => saveMutation.mutate()} disabled={busy || !canSubmit || !dirty}>
+            {saveMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Save strokeWidth={1.75} aria-hidden="true" />}
+            Speichern
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -28,6 +28,7 @@ const BILLING_STATUS: Record<string, StatusDefinition> = {
   "": { label: "Ohne Status", tone: "neutral" },
   invoice_needed: { label: "Entwurf", tone: "neutral" },
   issued: { label: "Ausgestellt", tone: "accent" },
+  issue_failed: { label: "Ausstellung fehlgeschlagen", tone: "danger" },
   sent: { label: "Versendet", tone: "accent" },
   paid: { label: "Bezahlt", tone: "success" },
   covered_insurance: { label: "Von der Kasse gedeckt", tone: "neutral" },
@@ -35,7 +36,12 @@ const BILLING_STATUS: Record<string, StatusDefinition> = {
   awaiting_reconciliation: { label: "Wartet auf RZH", tone: "neutral" },
 }
 
-function billingStatus(status: string, invoiceNumber?: string | number | null): StatusDefinition {
+/**
+ * `pdfState` (from the backend's `pdf_state`) turns a number without a PDF that
+ * was never rendered into "Ausstellung fehlgeschlagen" (glossary §5.1).
+ */
+function billingStatus(status: string, invoiceNumber?: string | number | null, pdfState?: string | null): StatusDefinition {
+  if (status === "invoice_needed" && invoiceNumber && pdfState === "missing") return BILLING_STATUS.issue_failed
   if (status === "invoice_needed" && invoiceNumber) return BILLING_STATUS.issued
   return BILLING_STATUS[status] ?? { label: status, tone: "neutral" }
 }

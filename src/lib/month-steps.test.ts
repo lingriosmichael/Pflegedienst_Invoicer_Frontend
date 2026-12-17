@@ -182,3 +182,20 @@ test("months: default is the previous calendar month, also across the year", () 
   assert.equal(options[0], "122026")
   assert.equal(options[23], "012025")
 })
+
+test("V6: outdated PDFs get their own row, the month is not marked as failed", () => {
+  const s = DASHBOARD_FIXTURES.D()
+  s.invoices = { ...s.invoices!, pdf_outdated: 2 }
+  const o = deriveMonthOverview(s)
+  const row = o.rows.find((r) => r.key === "pdf-outdated")
+  assert.ok(row)
+  assert.equal(row.title, "2 PDFs zeigen noch alte Beträge")
+  assert.equal(row.tone, "warning")
+  assert.match(row.href!, /^\/rechnungsverwaltung/)
+  assert.notEqual(o.steps[3].state, "needs_attention")
+
+  s.invoices = { ...s.invoices!, pdf_outdated: 1 }
+  assert.equal(deriveMonthOverview(s).rows.find((r) => r.key === "pdf-outdated")?.title, "1 PDF zeigt noch alte Beträge")
+  s.invoices = { ...s.invoices!, pdf_outdated: 0 }
+  assert.ok(!deriveMonthOverview(s).rows.some((r) => r.key === "pdf-outdated"))
+})

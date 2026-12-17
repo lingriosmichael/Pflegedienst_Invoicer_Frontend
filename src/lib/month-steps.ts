@@ -455,6 +455,19 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
     })
   }
 
+  // V6: issued, unsent invoices whose lines changed after their PDF was created.
+  const outdated = summary.invoices?.pdf_outdated ?? 0
+  if (outdated > 0) {
+    rows.push({
+      key: "pdf-outdated",
+      tone: "warning",
+      title: `${count(outdated, "PDF zeigt", "PDFs zeigen")} noch alte Beträge`,
+      details: [{ text: "In der Rechnungsverwaltung neu erstellen; die Rechnungsnummern bleiben" }],
+      href: href.billing,
+      linkLabel: "Öffnen",
+    })
+  }
+
   const notSent = summary.receivables?.issued_not_sent ?? 0
   if (notSent > 0) {
     rows.push({

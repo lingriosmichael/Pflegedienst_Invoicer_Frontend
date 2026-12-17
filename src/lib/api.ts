@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "./config";
 import { getToken, clearToken } from "./auth";
+import { invoiceFileName } from "./invoice-file-name.ts";
 
 /**
  * fetch() wrapper that attaches the session token to every backend request.
@@ -200,17 +201,37 @@ interface GenerateResult {
   failed: number;
 }
 
-export interface SgbxiInvoiceCandidate {
+/**
+ * Derived on the backend (`app/invoice_state.py`) the same way for every screen:
+ * - `patient_pays`: what the patient pays, Privatanteil incl. the 40 € Leistungspaket;
+ *   the amount printed on the PDF while the PDF is current.
+ * - `pdf_state`: `none` (no number yet), `current`, `outdated` (lines edited after the
+ *   PDF was created; recreate it, the number stays) or `missing` (number, no PDF).
+ * - `locked`: sent or paid; lines and PDF can no longer be changed.
+ */
+export type PdfState = "none" | "current" | "outdated" | "missing";
+
+export interface InvoiceView {
+  patient_pays: number;
+  service_packet_amount: number;
+  pdf_state: PdfState;
+  locked: boolean;
+}
+
+export interface SgbxiInvoiceCandidate extends InvoiceView {
   billing_detail_id: string;
   patient_name: string;
   care_event_id: string;
   event_type: "SGBXI" | "ServicePacket";
   service_period: string;
+  period_start_date: string | null;
+  period_end_date: string | null;
   sum_total: number;
   sum_covered: number;
   investment_cost: number;
-  service_packet_amount: number;
   amount_owed: number;
+  invoice_number: number | null;
+  /** Older name of `patient_pays`. */
   invoice_total: number;
 }
 
@@ -367,7 +388,7 @@ export interface BillingPatient {
   pending_count: number;
 }
 
-export interface BillingDetail {
+export interface BillingDetail extends InvoiceView {
   billing_detail_id: string;
   care_event_id: string;
   invoicing_month: string;
@@ -384,6 +405,8 @@ export interface BillingDetail {
   period_end_date: string;
   care_account: string;
   services_count: number;
+  /** Older name of `patient_pays`. */
+  invoice_total: number;
 }
 
 export interface ServiceItem {
@@ -406,13 +429,15 @@ export async function getPatientPendingBillingAPI(
   return ok(response, "Fehler bei /billing/patient/pending");
 }
 
-export async function getBillingDetailServicesAPI(billingDetailId: string): Promise<{
+export async function getBillingDetailServicesAPI(billingDetailId: string): Promise<InvoiceView & {
   status: string;
   billing_detail_id: string;
   care_event_id: string;
   services: ServiceItem[];
   sum_covered: number;
   sum_total: number;
+  invoice_number: number | null;
+  billing_status: string;
 }> {
   const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/services`);
   return ok(response, "Fehler bei /billing/detail/services GET");
@@ -422,7 +447,14 @@ export async function updateBillingDetailServicesAPI(
   billingDetailId: string,
   services: ServiceItem[],
   sumCovered?: number
-): Promise<{ status: string; message: string; sum_total: number; sum_covered: number; services_count: number }> {
+): Promise<InvoiceView & {
+  status: string;
+  sum_total: number;
+  sum_covered: number;
+  amount_owed: number;
+  services_count: number;
+  invoice_number: number | null;
+}> {
   const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/services`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -433,27 +465,33 @@ export async function updateBillingDetailServicesAPI(
 
 export async function regenerateBillingPdfAPI(
   billingDetailId: string
-): Promise<{ status: string; message: string }> {
+): Promise<InvoiceView & { status: string; message: string; invoice_number: number | null }> {
   const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/regenerate-pdf`, {
     method: "POST",
   });
   return ok(response, "Fehler bei /billing/detail/regenerate-pdf");
 }
 
-export async function viewBillingPdfAPI(billingDetailId: string): Promise<void> {
+/**
+ * Downloads the invoice PDF under the server's name (`Rechnung_<Nr>_<Nachname-Vorname>_<JJJJ-MM>.pdf`,
+ * Content-Disposition). Returns the file name used.
+ */
+export async function viewBillingPdfAPI(billingDetailId: string, invoiceNumber?: number | null): Promise<string> {
   const response = await apiFetch(`${API_BASE_URL}/billing/detail/${billingDetailId}/pdf`);
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || "PDF konnte nicht geladen werden");
+    throw new Error(typeof error.detail === "string" ? error.detail : "Das PDF konnte nicht geladen werden.");
   }
+  const fileName = invoiceFileName(response.headers.get("Content-Disposition"), invoiceNumber);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;
-  link.download = "Rechnung.pdf";
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return fileName;
 }
 
 export async function updateBillingStatusAPI(
@@ -544,11 +582,19 @@ export interface ReconciliationItemDetail {
     reconciliation_status: string | null;
     confirmed_sum_covered: number | null;
     confirmed_amount_owed: number | null;
+    invoice_number: number | null;
+    patient_pays: number | null;
+    pdf_state: PdfState | null;
   } | null;
 }
 
 export interface EligibleReconciliationInvoice {
   billing_detail_id: string;
+  /** Rechnungsstatus and amount exactly as the invoice screen shows them. */
+  billing_status: string;
+  invoice_number: number | null;
+  patient_pays: number;
+  pdf_state: PdfState;
   care_event_id: string;
   patient_id: string;
   patient_name: string | null;
@@ -894,6 +940,8 @@ export interface DashboardSummary {
     issued_total_cents: number;
     last_issued_at: string | null;
     issue_failed: number;
+    /** Issued, unsent invoices whose lines were edited after their PDF was created. */
+    pdf_outdated?: number;
     entlastung_confirmed_ready: number;
   } | null;
   receivables: {
