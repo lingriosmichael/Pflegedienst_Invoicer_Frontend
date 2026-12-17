@@ -10,7 +10,7 @@ import { DomainTabContent } from "./domain-tab-content";
 import { LeistungscodePanel } from "./leistungscode-panel";
 
 const TABS = [
-  { value: "billing-summary", label: "Abrechnungszusammenfassung" },
+  { value: "billing-summary", label: "Alle Leistungsarten" },
   { value: "sgbxi", label: "SGB\u00a0XI und Entlastungsleistung" },
   { value: "sgbxi-leistungscodes", label: "SGB-XI-Leistungscodes" },
   { value: "sgbv", label: "SGB\u00a0V" },
@@ -33,7 +33,8 @@ export default function AnalyticsPage() {
 
       <div className="flex flex-col gap-6">
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList variant="pill" className="w-full justify-start" aria-label="Auswertung wählen">
+        {/* W1: the tabs wrap onto a second line instead of cutting the last one off. */}
+        <TabsList variant="pill" className="w-full flex-wrap justify-start overflow-visible" aria-label="Auswertung wählen">
           {TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
@@ -47,6 +48,7 @@ export default function AnalyticsPage() {
         {tab === "sgbxi" && (
           <DomainTabContent
             domain="sgbxi"
+            topic="SGB XI und Entlastungsleistung"
             patients={patients || []}
             emptyOverviewMessage="Noch keine Daten zu SGB XI und Entlastungsleistung vorhanden."
             isSgbxi
@@ -56,6 +58,7 @@ export default function AnalyticsPage() {
         {tab === "sgbv" && (
           <DomainTabContent
             domain="sgbv"
+            topic="SGB V"
             patients={patients || []}
             emptyOverviewMessage="Noch keine Daten zu SGB V vorhanden."
             noDataMessage="Für diesen Patienten liegen keine Daten zu SGB V vor."
@@ -64,6 +67,7 @@ export default function AnalyticsPage() {
         {tab === "verhinderungspflege" && (
           <DomainTabContent
             domain="verhinderungspflege"
+            topic="Verhinderungspflege"
             patients={patients || []}
             emptyOverviewMessage="Noch keine Daten zur Verhinderungspflege vorhanden."
             noDataMessage="Für diesen Patienten liegen keine Daten zur Verhinderungspflege vor."
@@ -72,6 +76,7 @@ export default function AnalyticsPage() {
         {tab === "consultations" && (
           <DomainTabContent
             domain="consultations"
+            topic="Beratungsbesuche"
             patients={patients || []}
             emptyOverviewMessage="Noch keine Daten zu Beratungsbesuchen vorhanden."
             noDataMessage="Für diesen Patienten liegen keine Daten zu Beratungsbesuchen vor."
@@ -80,6 +85,7 @@ export default function AnalyticsPage() {
         {tab === "ausbildungspauschale" && (
           <DomainTabContent
             domain="ausbildungspauschale"
+            topic="Ausbildungspauschale"
             patients={patients || []}
             emptyOverviewMessage="Noch keine Daten zur Ausbildungspauschale vorhanden."
             noPatientMessage="Wählen Sie einen Patienten, um seine Ausbildungsdaten zu sehen."

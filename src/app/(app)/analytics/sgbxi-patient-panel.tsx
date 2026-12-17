@@ -11,6 +11,7 @@ import { PatientCombobox } from "@/components/patient-combobox";
 import { YearChips } from "./year-chips";
 import { AnalyticsTooltip } from "./analytics-tooltip";
 import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE, CHART_TEXT } from "./chart-theme";
+import { euroTick } from "@/lib/analytics-table";
 
 interface SgbxiPatientPanelProps {
   patients: AnalyticsPatient[];
@@ -39,7 +40,7 @@ function PatientHistogramCard({ patient }: { patient: AnalyticsPatient }) {
             <BarChart data={data} margin={{ top: 20, right: 24, left: 8, bottom: 20 }}>
               <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />
               <XAxis dataKey="month" tick={CHART_AXIS_TICK} axisLine={{ stroke: CHART_GRID_STROKE }} tickLine={false} />
-              <YAxis domain={[0, "auto"]} tick={CHART_AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Betrag (€)", angle: -90, position: "insideLeft", fill: CHART_TEXT, fontSize: 12 }} />
+              <YAxis domain={[0, "auto"]} tick={CHART_AXIS_TICK} axisLine={false} tickLine={false} width={80} tickFormatter={euroTick} />
               <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
               <Legend wrapperStyle={{ color: CHART_TEXT, fontSize: 12 }} />
               <Bar dataKey="SGBXI" name="SGB XI" fill={CHART_COLORS.sgbxi} barSize={40} radius={[6, 6, 0, 0]} />

@@ -11,6 +11,8 @@ import { SgbxiPatientPanel } from "./sgbxi-patient-panel";
 
 interface DomainTabContentProps {
   domain: AnalyticsDomain;
+  /** Tab name, for the CSV file name. */
+  topic: string;
   patients: AnalyticsPatient[];
   emptyOverviewMessage: string;
   noPatientMessage?: string;
@@ -22,6 +24,7 @@ interface DomainTabContentProps {
 
 export function DomainTabContent({
   domain,
+  topic,
   patients,
   emptyOverviewMessage,
   noPatientMessage = "Wählen Sie einen Patienten, um seine Abrechnungen zu sehen.",
@@ -46,11 +49,12 @@ export function DomainTabContent({
       <div className="md:min-w-[160px] md:border-r md:pr-2">
         <Tabs value={subTab} onValueChange={setSubTab} orientation="vertical">
           <TabsList className="flex h-auto flex-row items-stretch bg-transparent p-0 md:flex-col" aria-label="Ansicht wählen">
+            {/* W2: not a second "Übersicht" next to the app's Übersicht. */}
             <TabsTrigger value="overview" className="justify-start">
-              Übersicht
+              Jahresüberblick
             </TabsTrigger>
             <TabsTrigger value="search" className="justify-start">
-              Patientensuche
+              Je Patient
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -59,6 +63,7 @@ export function DomainTabContent({
         {subTab === "overview" ? (
           <OverviewPanel
             domain={domain}
+            topic={topic}
             emptyMessage={emptyOverviewMessage}
             countLabel={countLabel}
             showRunningTotal={showRunningTotal}
