@@ -60,7 +60,8 @@ export default function HelpPage() {
         <ol className="flex flex-col gap-2">
           <li>
             <strong>Import:</strong> die Abrechnungsdatei des Monats hochladen, dann <strong>Alle importieren</strong>. Sie
-            sehen für jede Abrechnungsart, was übernommen wurde und was nicht.
+            sehen für jede Abrechnungsart, was übernommen wurde und was nicht. Kommt der Monat in zwei Dateien, laden Sie
+            die zweite mit <strong>Weitere Datei hochladen</strong> dazu. Dateien laden Sie nur hier hoch.
           </li>
           <li>
             <strong>RZH prüfen:</strong> zeigt, wie viele Absetzungen noch warten. Mit <strong>Absetzungen prüfen</strong>{" "}

@@ -6,15 +6,17 @@ import { CircleAlert, CircleCheck, Loader2, RotateCcw } from "lucide-react";
 
 import { parseReconciliationSourceAPI, type DashboardSummary } from "@/lib/api";
 import { plural } from "@/lib/month-issue";
+import { rzhFileProblems, rzhFileText } from "@/lib/month-steps";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 
 /**
- * Step 2 "RZH prüfen" (spec Feature 1, step 2; audit R1): the Abrechnungsdatei
- * was registered and evaluated at the upload (D2). Says in plain German what
- * waits for a decision and links to the RZH-Abgleich, where staff decide.
+ * Step 2 "RZH prüfen" (spec Feature 1, step 2; audit R1): every file of the
+ * month was registered and evaluated at the upload (D2). Names the files
+ * whose evaluation needs a look, says what waits for a decision and links to
+ * the RZH-Abgleich, where staff decide. No intro text (Michael, 17 Dec 2026).
  * Never a blocker (D5): the hint says the SGB XI invoices can go out anyway.
  */
 export function RzhStep({
@@ -31,7 +33,6 @@ export function RzhStep({
   const [evaluateError, setEvaluateError] = useState(false);
 
   const rzh = summary.rzh;
-  const fileName = summary.import?.file_name ?? null;
   const reviewHref = `/rzh-abgleich?monat=${month}#pruefen`;
   if (!rzh) {
     return (
@@ -47,48 +48,53 @@ export function RzhStep({
   // Not comparable for this month: the counts of all months, said as such.
   const allMonths = rzh.month.statement_registered === null;
   const counts = allMonths ? rzh.all : rzh.month;
-  const notEvaluated = !allMonths && (rzh.month.files_needing_review > 0 || rzh.month.statement_registered === false);
+  const problems = allMonths ? [] : rzhFileProblems(summary);
+  // "Erneut auswerten" for files that could not be (or were never) evaluated; an incomplete one is checked by hand.
+  const toEvaluate = problems.filter((p) => p.status !== "incomplete");
   const waiting = counts.decision_needed;
   const overdue = counts.overdue;
   const later = counts.unmatched;
 
   const evaluate = async () => {
-    if (!fileName) return;
+    if (toEvaluate.length === 0) return;
     setEvaluating(true);
     setEvaluateError(false);
-    try {
-      const result = await parseReconciliationSourceAPI(fileName);
-      toast.success(
-        result.status === "parsed"
-          ? `Abrechnungsdatei ausgewertet: ${plural(result.parsed_items, "Absetzung", "Absetzungen")} gefunden.`
-          : "Abrechnungsdatei ausgewertet. Einige Einträge müssen Sie im RZH-Abgleich prüfen."
-      );
-      await onActionDone();
-    } catch {
-      setEvaluateError(true);
-    } finally {
-      setEvaluating(false);
+    let found = 0;
+    let incomplete = false;
+    let failed = false;
+    for (const problem of toEvaluate) {
+      try {
+        const result = await parseReconciliationSourceAPI(problem.fileName);
+        found += result.parsed_items;
+        if (result.status !== "parsed") incomplete = true;
+      } catch {
+        failed = true;
+      }
     }
+    if (failed) setEvaluateError(true);
+    else {
+      toast.success(
+        incomplete
+          ? "Ausgewertet. Einige Einträge prüfen Sie im RZH-Abgleich."
+          : `Ausgewertet: ${plural(found, "Absetzung", "Absetzungen")} gefunden.`
+      );
+    }
+    await onActionDone();
+    setEvaluating(false);
   };
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-prose text-body text-text-secondary">
-        Das Rechenzentrum (RZH) zahlt manche Entlastungsleistungen nicht ganz (Absetzungen). Sie entscheiden für jede, ob
-        der Patient den Betrag selbst zahlt oder ob Sie sie ohne Rechnung abschließen.
-      </p>
-
-      {notEvaluated && (
+      {problems.length > 0 && (
         <Alert variant="warning">
           <CircleAlert aria-hidden="true" />
-          <AlertTitle>Die Abrechnungsdatei konnte nicht als RZH-Nachweis ausgewertet werden.</AlertTitle>
           <AlertDescription className="flex flex-col items-start gap-3">
-            <span>
-              {fileName
-                ? "Werten Sie sie erneut aus. Wenn das nicht hilft, prüfen Sie die Datei im RZH-Abgleich."
-                : "Prüfen Sie die Datei im RZH-Abgleich."}
-            </span>
-            {fileName && (
+            <ul className="flex flex-col gap-1 text-text-primary">
+              {problems.map((problem) => (
+                <li key={problem.importId}>{rzhFileText(problem)}</li>
+              ))}
+            </ul>
+            {toEvaluate.length > 0 && (
               <Button variant="outline" className="text-text-primary" onClick={evaluate} disabled={evaluating}>
                 {evaluating ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <RotateCcw strokeWidth={1.75} aria-hidden="true" />}
                 Erneut auswerten

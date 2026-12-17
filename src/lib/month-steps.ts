@@ -14,6 +14,7 @@ import {
   shiftBillingMonth,
   type ClosingStepAnchor,
 } from "./billing-month.ts"
+import { importedOnEveryFile, monthFailedOpen, monthFiles, samePeriodConflictCount } from "./month-files.ts"
 
 export type StepKey = "import" | "rzh" | "corrections" | "issue"
 export type StepState = "open" | "in_progress" | "needs_attention" | "done" | "unavailable"
@@ -160,9 +161,11 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
     }
   }
 
-  const modes = MODE_ORDER.map((mode) => ({ mode, ...imp.modes[mode] }))
+  // `imported`: the account ran on every file of the month (a further file runs it again).
+  const modes = MODE_ORDER.map((mode) => ({ mode, ...imp.modes[mode], imported: importedOnEveryFile(summary, mode) }))
+  const fileCount = monthFiles(summary).length
   // Uploaded and prepared, but no Pflegekonto run yet.
-  if (!modes.some((m) => m.imported)) {
+  if (!MODE_ORDER.some((mode) => imp.modes[mode]?.imported)) {
     const uploaded = date(imp.last_import_at)
     return {
       ...base,
@@ -174,8 +177,11 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
     }
   }
   const committed = modes.reduce((sum, m) => sum + (m.committed || 0), 0)
-  const failed = modes.filter((m) => m.failed_open > 0)
-  const failedTotal = failed.reduce((sum, m) => sum + m.failed_open, 0)
+  const failed = modes.filter((m) => monthFailedOpen(m) > 0)
+  const failedTotal = failed.reduce((sum, m) => sum + monthFailedOpen(m), 0)
+  // Two files bill the same patient, account and period differently: held back until staff keep one.
+  const conflicts = samePeriodConflictCount(summary)
+  const conflictText = `${count(conflicts, "Eintrag steht", "Einträge stehen")} in beiden Dateien unterschiedlich`
   const missingRequired = modes.filter((m) => REQUIRED_MODES.includes(m.mode) && !m.imported)
   const missingOptional = modes.filter((m) => !REQUIRED_MODES.includes(m.mode) && !m.imported)
   const when = date(imp.last_import_at)
@@ -185,6 +191,7 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
 
   if (failedTotal > 0) {
     const details: DetailPart[] = [{ text: listFormat.format(failed.map((m) => MODE_LABELS[m.mode])) }]
+    if (conflicts > 0) details.push({ text: conflictText, tone: "warning" })
     if (missingRequired.length) details.push({ text: missingText(missingRequired) })
     return {
       ...base,
@@ -195,11 +202,23 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
       linkLabel: "Prüfen",
     }
   }
+  if (conflicts > 0) {
+    return {
+      ...base,
+      state: "needs_attention",
+      title: conflictText,
+      details: missingRequired.length ? [committedPart, { text: missingText(missingRequired) }] : [committedPart],
+      href: href.process,
+      linkLabel: "Prüfen",
+    }
+  }
   if (missingRequired.length) {
+    // A further file of the month that has not run at all is named (two RZH batches).
+    const unrun = fileCount > 1 ? monthFiles(summary).filter((file) => !MODE_ORDER.some((mode) => file.modes[mode]?.imported)) : []
     return {
       ...base,
       state: "in_progress",
-      title: missingText(missingRequired),
+      title: unrun.length === 1 ? `${unrun[0].displayName} noch nicht importiert` : missingText(missingRequired),
       details: [committedPart],
       href: href.process,
       linkLabel: "Fortsetzen",
@@ -207,7 +226,46 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
   }
   const details = [committedPart]
   if (missingOptional.length) details.push({ text: missingText(missingOptional) })
-  return { ...base, state: "done", title: "Abrechnungsdatei importiert", details, href: href.process, linkLabel: "Ansehen" }
+  const title = fileCount > 1 ? `${n(fileCount)} Abrechnungsdateien importiert` : "Abrechnungsdatei importiert"
+  return { ...base, state: "done", title, details, href: href.process, linkLabel: "Ansehen" }
+}
+
+/** A file of the month whose RZH evaluation needs a look (`import.files[].rzh_parse_status`). */
+export interface RzhFileProblem {
+  importId: string
+  /** Stored name, for POST /reconciliation/parse. */
+  fileName: string
+  displayName: string
+  /** "failed": could not be evaluated; "incomplete": evaluated, some entries to check; "not_evaluated": registered or never registered. */
+  status: "failed" | "incomplete" | "not_evaluated"
+}
+
+/**
+ * Files of the month that are not fully evaluated as RZH evidence. Without
+ * per-file statuses (a backend before PR 13), the month's file stands in when
+ * the summary says a file needs review or none was evaluated.
+ */
+export function rzhFileProblems(summary: DashboardSummary): RzhFileProblem[] {
+  const files = monthFiles(summary)
+  if (summary.import?.files) {
+    return files.flatMap((file): RzhFileProblem[] => {
+      const status = file.rzhParseStatus
+      if (status === "parsed") return []
+      const kind = status === "failed" ? "failed" : status === "incomplete" ? "incomplete" : "not_evaluated"
+      return [{ importId: file.importId, fileName: file.fileName, displayName: file.displayName, status: kind }]
+    })
+  }
+  const month = summary.rzh?.month
+  const file = files[0]
+  if (!file || !month || (month.files_needing_review === 0 && month.statement_registered !== false)) return []
+  return [{ importId: file.importId, fileName: file.fileName, displayName: file.displayName, status: "failed" }]
+}
+
+/** "Teil 2.pdf konnte nicht ausgewertet werden" */
+export function rzhFileText(problem: RzhFileProblem): string {
+  if (problem.status === "incomplete") return `${problem.displayName} ausgewertet, einige Einträge prüfen Sie im RZH-Abgleich`
+  if (problem.status === "failed") return `${problem.displayName} konnte nicht ausgewertet werden`
+  return `${problem.displayName} noch nicht ausgewertet`
 }
 
 function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, importStarted: boolean): Omit<MonthStep, "isNext"> {
@@ -224,9 +282,22 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
   // Not derivable for this month: fall back to all months (dashboard.md §3.3).
   const allMonths = rzh.month.statement_registered === null
   const counts = allMonths ? rzh.all : rzh.month
-  const filesNeedingReview = allMonths ? 0 : rzh.month.files_needing_review
   const scope: DetailPart[] = allMonths ? [{ text: "alle Monate" }] : []
+  // The files of the month that need a look, by name (two RZH batches: one can be fine, the other not).
+  const problems = allMonths ? [] : rzhFileProblems(summary)
+  const fileParts: DetailPart[] = problems.map((p) => ({ text: rzhFileText(p), tone: "warning" }))
+  const filesNeedingReview = allMonths ? 0 : Math.max(problems.length, rzh.month.files_needing_review)
 
+  if (rzh.month.statement_registered === false && counts.decision_needed + counts.overdue === 0) {
+    return {
+      ...base,
+      state: "open",
+      title: `RZH-Datei für ${billingMonthLabel(summary.month)} erfassen`,
+      details: fileParts.length ? fileParts.map(({ text }) => ({ text })) : [{ text: "Noch nicht erfasst" }],
+      href: href.rzhRegister,
+      linkLabel: "Erfassen",
+    }
+  }
   if (counts.decision_needed > 0 || counts.overdue > 0 || filesNeedingReview > 0) {
     const details: DetailPart[] = []
     let title: string
@@ -243,10 +314,16 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
       }
     } else if (counts.overdue > 0) {
       title = `${count(counts.overdue, "Absetzung", "Absetzungen")} seit mehr als 7 Tagen offen`
+    } else if (problems.length === 1) {
+      title = rzhFileText(problems[0])
+    } else if (problems.length > 1) {
+      title = `${n(problems.length)} Abrechnungsdateien prüfen`
     } else {
       title = "RZH-Datei manuell prüfen"
     }
-    if (filesNeedingReview > 0 && counts.decision_needed + counts.overdue > 0) {
+    if (problems.length > 0 && (counts.decision_needed + counts.overdue > 0 || problems.length > 1)) {
+      details.push(...fileParts)
+    } else if (problems.length === 0 && filesNeedingReview > 0 && counts.decision_needed + counts.overdue > 0) {
       details.push({ text: "RZH-Datei manuell prüfen", tone: "warning" })
     }
     return {
@@ -256,16 +333,6 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
       details: [...details, ...scope],
       href: counts.decision_needed + counts.overdue > 0 ? href.rzhReview : href.rzhRegister,
       linkLabel: "Prüfen",
-    }
-  }
-  if (rzh.month.statement_registered === false) {
-    return {
-      ...base,
-      state: "open",
-      title: `RZH-Datei für ${billingMonthLabel(summary.month)} erfassen`,
-      details: [{ text: "Noch nicht erfasst" }],
-      href: href.rzhRegister,
-      linkLabel: "Erfassen",
     }
   }
   if (counts.unmatched > 0) {
@@ -562,7 +629,7 @@ export function blockedBy(key: StepKey, summary: DashboardSummary): string | nul
  */
 export function canLeaveStep(key: StepKey, summary: DashboardSummary): boolean {
   if (key !== "import") return true
-  return REQUIRED_MODES.every((mode) => !!summary.import?.modes[mode]?.imported)
+  return REQUIRED_MODES.every((mode) => importedOnEveryFile(summary, mode))
 }
 
 /** First step that is not done and can be worked on; step 1 when nothing is open. */
