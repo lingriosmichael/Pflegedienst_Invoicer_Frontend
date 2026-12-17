@@ -69,10 +69,6 @@ export function OverviewPanel({
         </p>
       )}
 
-      <p className="text-label text-text-secondary">
-        Je Leistungsmonat: wie viele Einträge importiert wurden und welchen Wert die Leistungen haben (vor Abzug der Kasse).
-      </p>
-
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div>
           <h3 className="mb-2 text-title font-semibold text-text-primary">{countLabel}</h3>
@@ -87,7 +83,7 @@ export function OverviewPanel({
           </ResponsiveContainer>
         </div>
         <div>
-          <h3 className="mb-2 text-title font-semibold text-text-primary">Summe der Leistungen</h3>
+          <h3 className="mb-2 text-title font-semibold text-text-primary">Summe der Leistungen (vor Abzug der Kasse)</h3>
           <ResponsiveContainer width="100%" height={350}>
             <BarChart data={filtered} margin={{ top: 20, right: 24, left: 8, bottom: 50 }}>
               <CartesianGrid strokeDasharray="4 4" stroke={CHART_GRID_STROKE} vertical={false} />

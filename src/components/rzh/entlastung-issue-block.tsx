@@ -50,6 +50,8 @@ export function entlastungDraftsKey(month: string) {
   return ["entlastung-drafts", month] as const;
 }
 
+const RELOAD_FAILED = "Die Liste konnte nicht neu geladen werden. Bitte versuchen Sie es erneut.";
+
 const RUN_FAILED =
   "Die Rechnungen konnten nicht ausgestellt werden. Bitte versuchen Sie es erneut. Bereits vergebene Rechnungsnummern bleiben erhalten.";
 
@@ -76,6 +78,7 @@ export function EntlastungIssueBlock({
   });
 
   const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
+  const [checking, setChecking] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [state, setState] = useState<{ month: string; run: EntlastungRun } | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
@@ -89,7 +92,7 @@ export function EntlastungIssueBlock({
   const candidates = draftsQuery.data?.candidates ?? [];
   const drafts = openDrafts(candidates, run);
   const draftsCents = drafts.reduce((sum, draft) => sum + draft.amount_cents, 0);
-  const busy = issuing || retrying !== null;
+  const busy = issuing || retrying !== null || checking;
   const lines = run ? runLines(run) : [];
   const anyFailed = !!run?.rows.some((row) => row.state === "failed");
   const anyIssued = !!run?.rows.some((row) => row.state === "issued");
@@ -104,6 +107,24 @@ export function EntlastungIssueBlock({
       await Promise.all([draftsQuery.refetch(), onChanged?.()]);
     } catch {
       // The drafts query and the surrounding screen show their own error state.
+    }
+  };
+
+  // m5: read the list again before the confirm, so it never offers what was issued meanwhile
+  // (e.g. after a failed run while the backend was unreachable). The failed rows keep their number.
+  const openConfirm = async () => {
+    setChecking(true);
+    try {
+      const result = await draftsQuery.refetch();
+      if (!result.data) {
+        setRunError(RELOAD_FAILED);
+        return;
+      }
+      setRunError(null);
+      const fresh = openDrafts(result.data.candidates ?? [], run);
+      if (fresh.length > 0) setConfirmIds(fresh.map((draft) => draft.billing_detail_id));
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -245,10 +266,10 @@ export function EntlastungIssueBlock({
         <div className="flex flex-col items-start gap-3">
           <DraftTable drafts={drafts} cents={draftsCents} />
           <Button
-            onClick={() => setConfirmIds(drafts.map((draft) => draft.billing_detail_id))}
+            onClick={openConfirm}
             disabled={busy || draftsQuery.isFetching}
           >
-            {issuing ? (
+            {issuing || checking ? (
               <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : (
               <FileText strokeWidth={1.75} aria-hidden="true" />
@@ -269,7 +290,10 @@ export function EntlastungIssueBlock({
           <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto text-table text-text-primary" aria-label="Rechnungen">
             {confirmRows.map((draft) => (
               <li key={draft.billing_detail_id} className="flex justify-between gap-4">
-                <span className="min-w-0 truncate">{displayName(draft.patient_name)}</span>
+                <span className="min-w-0 truncate">
+                  {displayName(draft.patient_name)}
+                  {draft.invoice_number != null && <span className="text-text-secondary"> · Nr. {draft.invoice_number}</span>}
+                </span>
                 <span className="shrink-0 tabular-nums">{euroFromCents(draft.amount_cents)}</span>
               </li>
             ))}

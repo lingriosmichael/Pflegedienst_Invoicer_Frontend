@@ -108,9 +108,8 @@ function AssignForm({
       <DialogHeader>
         <DialogTitle>Absetzung zuordnen · {name}</DialogTitle>
         <DialogDescription>
-          RZH hat {absetzungEuro(item.amount_cents)}
-          {period ? ` für den Leistungszeitraum ${period}` : ""} abgesetzt. Wählen Sie die Entlastungsleistung, zu der
-          diese Absetzung gehört. Es werden keine Beträge geändert.
+          Absetzung {absetzungEuro(item.amount_cents)}
+          {period ? ` · Leistungszeitraum ${period}` : ""}
         </DialogDescription>
       </DialogHeader>
 
@@ -137,9 +136,9 @@ function AssignForm({
         {!patientsQuery.isPending && !patientsQuery.isError && (
           <p className="text-label text-text-secondary">
             {byInsurance && patientId === String(byInsurance.id)
-              ? "Vorgeschlagen anhand der Versicherungsnummer aus der RZH-Abrechnung."
+              ? "Vorschlag laut Versicherungsnummer"
               : !byInsurance
-                ? "Kein Patient hat die Versicherungsnummer aus der RZH-Abrechnung. Wählen Sie den Patienten aus oder legen Sie ihn unter „Patienten“ an."
+                ? "Kein Patient mit der Versicherungsnummer aus der RZH-Abrechnung"
                 : null}
           </p>
         )}

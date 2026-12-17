@@ -73,7 +73,7 @@ test("Leistungsmonat from the RZH dates", () => {
 test("R5: the confirm dialog names the patient and the amount", () => {
   const texts = confirmTexts(item())
   assert.equal(texts.title, "Erfunden, Gerhard zahlt 31,50\u00a0€ selbst?")
-  assert.match(texts.body, /^Die Kasse hat diesen Betrag für August 2026 abgesetzt\. Danach können Sie dafür eine Privatrechnung ausstellen\./)
+  assert.equal(texts.body, "Absetzung der Kasse für August 2026")
   assert.match(dismissTexts(item()).title, /^Absetzung von 31,50\u00a0€ für Erfunden, Gerhard ohne Rechnung abschließen\?$/)
 })
 

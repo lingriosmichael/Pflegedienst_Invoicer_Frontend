@@ -150,7 +150,7 @@ export function needsItemsForAutoCases(data: ReconciliationCases | undefined): b
 }
 
 /**
- * "Abrechnungsdatei November 2026 ausgewertet · 12 Absetzungen · 9 entschieden · 3 brauchen Sie"
+ * "Abrechnungsdatei November 2026 ausgewertet · 12 Absetzungen · 9 entschieden · 3 offen"
  * (spec §3.1). No "automatisch erledigt" yet: nothing is settled automatically
  * until the backend's step 3.
  */
@@ -162,7 +162,8 @@ export function resultLine(data: ReconciliationCases, open: number): string {
   const fileText = files === 1 ? `Abrechnungsdatei ${month}` : `${countFormat.format(files)} Abrechnungsdateien ${month}`
   const parts = [`${fileText} ${evaluated ? "ausgewertet" : "erfasst"}`, plural(data.counts.absetzungen, "Absetzung", "Absetzungen")]
   if (data.counts.decided > 0) parts.push(`${countFormat.format(data.counts.decided)} entschieden`)
-  if (open > 0) parts.push(plural(open, "braucht Sie", "brauchen Sie"))
+  // M6: the same "offen" count as the step header, the Übersicht and the sidebar.
+  if (open > 0) parts.push(`${countFormat.format(open)} offen`)
   return parts.join(" · ")
 }
 

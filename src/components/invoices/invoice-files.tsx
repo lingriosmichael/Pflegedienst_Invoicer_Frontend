@@ -23,6 +23,7 @@ import {
   FILE_KIND_WORDS,
   groupNumbers,
   groupSkipped,
+  includedStatusNote,
   missingAfterDownload,
   progressLabel,
 } from "@/lib/invoice-files";
@@ -39,6 +40,8 @@ export interface FilesRequest {
   source: InvoiceFilesSource;
   /** "Auswahl: 12 Rechnungen". */
   scope: string;
+  /** The selected rows when known: the check then names cancelled and sent ones (m8). */
+  rows?: { billing_detail_id: string; status: string }[];
 }
 
 interface FilesJob {
@@ -323,6 +326,12 @@ function FilesCheck({
             <dd className="text-text-primary">{scope}</dd>
             <dt className="text-text-secondary">Rechnungen</dt>
             <dd className="font-medium text-text-primary tabular-nums">{checkCounts(data)}</dd>
+            {includedStatusNote(data, request.rows) && (
+              <>
+                <dt className="text-text-secondary">Davon</dt>
+                <dd className="font-medium text-warning-foreground tabular-nums">{includedStatusNote(data, request.rows)}</dd>
+              </>
+            )}
             {data.included_count > 0 && (
               <>
                 <dt className="text-text-secondary">Datei</dt>

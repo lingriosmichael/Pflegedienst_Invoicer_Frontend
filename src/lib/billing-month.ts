@@ -89,10 +89,16 @@ export function closingHref(month: string | null | undefined, anchor?: ClosingSt
   return `/monatsabschluss${query}${anchor ? `#${anchor}` : ""}`
 }
 
-const monthName = new Intl.DateTimeFormat("de-DE", { month: "long" })
-
-/** "Im Dezember rechnen Sie in der Regel den November ab." (audit U6) */
-export function billingMonthHint(now: Date = new Date()): string {
-  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  return `Im ${monthName.format(now)} rechnen Sie in der Regel den ${monthName.format(previous)} ab.`
+/**
+ * M9 (QA 17 Dec 2026): the note when `?monat=` asked for a month the page
+ * cannot show, so the page never switches month silently. Null when nothing
+ * was asked for or the asked month is the one shown.
+ * "Dezember 2026 ist noch nicht verfügbar. Angezeigt: November 2026."
+ */
+export function unavailableMonthNote(param: string | null | undefined, shown: string): string | null {
+  if (param == null || param === "" || param === shown) return null
+  const shownText = `Angezeigt: ${billingMonthLabel(shown)}.`
+  if (MONTH_PATTERN.test(param)) return `${billingMonthLabel(param)} ist noch nicht verfügbar. ${shownText}`
+  const quoted = param.length > 20 ? `${param.slice(0, 20)}…` : param
+  return `„${quoted}“ ist kein Abrechnungsmonat. ${shownText}`
 }

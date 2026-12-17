@@ -268,10 +268,44 @@ export function rzhFileText(problem: RzhFileProblem): string {
   return `${problem.displayName} noch nicht ausgewertet`
 }
 
+/**
+ * M6 (QA 17 Dec 2026): the one count of open Absetzungen. Step 2 (header and
+ * body), the Übersicht and the sidebar pill all show this number. Every
+ * Absetzung of the month that is not closed counts, whether it waits for a
+ * decision, a patient or a later import: the same population as the cases of
+ * GET /reconciliation/cases (step 2 shows them one at a time). When the month
+ * cannot be told apart (`statement_registered === null`), all months count.
+ */
+export function openAbsetzungen(summary: Pick<DashboardSummary, "rzh">): {
+  count: number
+  overdue: number
+  allMonths: boolean
+  /** Open Absetzungen of other months (all months minus this one). */
+  otherMonths: number
+} | null {
+  const rzh = summary.rzh
+  if (!rzh) return null
+  const allMonths = rzh.month.statement_registered === null
+  const monthOpen = rzh.month.decision_needed + rzh.month.unmatched
+  const count = allMonths ? rzh.all.open : monthOpen
+  return {
+    count,
+    overdue: allMonths ? rzh.all.overdue : rzh.month.overdue,
+    allMonths,
+    otherMonths: allMonths ? 0 : Math.max(0, rzh.all.open - monthOpen),
+  }
+}
+
+/** "5 Absetzungen offen" */
+export function openAbsetzungenText(open: number): string {
+  return count(open, "Absetzung offen", "Absetzungen offen")
+}
+
 function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, importStarted: boolean): Omit<MonthStep, "isNext"> {
   const base = { key: "rzh" as const, number: 2 as const, name: "RZH prüfen" }
   const rzh = summary.rzh
-  if (!rzh) {
+  const open = openAbsetzungen(summary)
+  if (!rzh || !open) {
     return { ...base, state: "unavailable", title: "Stand des RZH-Abgleichs nicht verfügbar", details: UNAVAILABLE_DETAIL, href: href.rzhReview, linkLabel: "Öffnen" }
   }
   // Nothing imported yet: the RZH check comes after the import (state A),
@@ -280,15 +314,14 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
     return { ...base, state: "open", title: "RZH-Datei erfassen", details: [{ text: "Nach dem Import" }], href: href.rzhRegister, linkLabel: "Öffnen" }
   }
   // Not derivable for this month: fall back to all months (dashboard.md §3.3).
-  const allMonths = rzh.month.statement_registered === null
-  const counts = allMonths ? rzh.all : rzh.month
+  const allMonths = open.allMonths
   const scope: DetailPart[] = allMonths ? [{ text: "alle Monate" }] : []
   // The files of the month that need a look, by name (two RZH batches: one can be fine, the other not).
   const problems = allMonths ? [] : rzhFileProblems(summary)
   const fileParts: DetailPart[] = problems.map((p) => ({ text: rzhFileText(p), tone: "warning" }))
   const filesNeedingReview = allMonths ? 0 : Math.max(problems.length, rzh.month.files_needing_review)
 
-  if (rzh.month.statement_registered === false && counts.decision_needed + counts.overdue === 0) {
+  if (rzh.month.statement_registered === false && open.count === 0) {
     return {
       ...base,
       state: "open",
@@ -298,22 +331,13 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
       linkLabel: "Erfassen",
     }
   }
-  if (counts.decision_needed > 0 || counts.overdue > 0 || filesNeedingReview > 0) {
+  // Never "Erledigt" while an Absetzung is open (M6), also one that waits for a later import.
+  if (open.count > 0 || filesNeedingReview > 0) {
     const details: DetailPart[] = []
     let title: string
-    if (counts.decision_needed > 0) {
-      title = `${count(counts.decision_needed, "Absetzung wartet", "Absetzungen warten")} auf Ihre Entscheidung`
-      // "davon" only for a subset: the overdue count can include Absetzungen still waiting for an import.
-      if (counts.overdue > 0) {
-        details.push({
-          text: counts.overdue <= counts.decision_needed
-            ? `davon ${n(counts.overdue)} seit mehr als 7 Tagen`
-            : `${n(counts.overdue)} seit mehr als 7 Tagen offen`,
-          tone: "warning",
-        })
-      }
-    } else if (counts.overdue > 0) {
-      title = `${count(counts.overdue, "Absetzung", "Absetzungen")} seit mehr als 7 Tagen offen`
+    if (open.count > 0) {
+      title = openAbsetzungenText(open.count)
+      if (open.overdue > 0) details.push({ text: `davon ${n(open.overdue)} seit mehr als 7 Tagen`, tone: "warning" })
     } else if (problems.length === 1) {
       title = rzhFileText(problems[0])
     } else if (problems.length > 1) {
@@ -321,9 +345,9 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
     } else {
       title = "RZH-Datei manuell prüfen"
     }
-    if (problems.length > 0 && (counts.decision_needed + counts.overdue > 0 || problems.length > 1)) {
+    if (problems.length > 0 && (open.count > 0 || problems.length > 1)) {
       details.push(...fileParts)
-    } else if (problems.length === 0 && filesNeedingReview > 0 && counts.decision_needed + counts.overdue > 0) {
+    } else if (problems.length === 0 && filesNeedingReview > 0 && open.count > 0) {
       details.push({ text: "RZH-Datei manuell prüfen", tone: "warning" })
     }
     return {
@@ -331,18 +355,8 @@ function rzhStep(summary: DashboardSummary, href: ReturnType<typeof links>, impo
       state: "needs_attention",
       title,
       details: [...details, ...scope],
-      href: counts.decision_needed + counts.overdue > 0 ? href.rzhReview : href.rzhRegister,
+      href: open.count > 0 ? href.rzhReview : href.rzhRegister,
       linkLabel: "Prüfen",
-    }
-  }
-  if (counts.unmatched > 0) {
-    return {
-      ...base,
-      state: "done",
-      title: "Keine Absetzung wartet auf Ihre Entscheidung",
-      details: [{ text: `${count(counts.unmatched, "Absetzung wartet", "Absetzungen warten")} auf einen späteren Import` }, ...scope],
-      href: href.rzhReview,
-      linkLabel: "Ansehen",
     }
   }
   return { ...base, state: "done", title: "RZH-Datei geprüft", details: [{ text: "Keine offenen Absetzungen" }, ...scope], href: href.rzhReview, linkLabel: "Ansehen" }

@@ -13,7 +13,6 @@ export function AppNotFound() {
       <EmptyState
         icon={MapPinOff}
         title="Diese Seite gibt es nicht."
-        description="Vielleicht ist der Link veraltet oder die Adresse wurde falsch eingegeben. Über das Menü links finden Sie alle Bereiche der App."
         action={
           <Link href="/dashboard" className={buttonVariants()}>
             Zur Übersicht

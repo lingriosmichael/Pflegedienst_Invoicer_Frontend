@@ -259,7 +259,7 @@ export function RzhCaseCard({
             aria-describedby={`${id}-grund-hinweis`}
           />
           <p id={`${id}-grund-hinweis`} className="text-label text-text-secondary">
-            Der Patient erhält dafür keine Rechnung. Der Grund bleibt in der Historie sichtbar.
+            Der Patient erhält dafür keine Rechnung.
           </p>
         </div>
       )}

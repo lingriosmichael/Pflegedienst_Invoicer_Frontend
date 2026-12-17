@@ -7,9 +7,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck, CircleAlert } from "lucide-react";
 
 import { listInvoicesAPI, type DashboardSummary } from "@/lib/api";
-import { billingMonthHint, billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
+import { billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
 import { invoiceApiParams, parseInvoiceFilters } from "@/lib/invoice-list";
-import { deriveMonthOverview, euroFromCents } from "@/lib/month-steps";
+import { deriveMonthOverview, euroFromCents, openAbsetzungen } from "@/lib/month-steps";
 import { previewFor, useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MonthSwitcher } from "@/components/dashboard/month-switcher";
 import { TodoList, TodoListSkeleton } from "@/components/dashboard/todo-list";
+import { UnavailableMonthNote } from "@/components/unavailable-month-note";
 
 const countFormat = new Intl.NumberFormat("de-DE");
 const timestampFormat = new Intl.DateTimeFormat("de-DE", {
@@ -56,18 +57,13 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
   const lastImport = shortDate(s?.import?.last_import_at);
   const late = s?.corrections?.late_blocks_held_back ?? 0;
   const overdueReceivables = s?.receivables?.overdue ?? 0;
-  const openRzh = s?.rzh?.all.decision_needed ?? 0;
-  const overdueRzh = s?.rzh?.all.overdue ?? 0;
-  const unmatchedRzh = s?.rzh?.all.unmatched ?? 0;
-  // The overdue count covers every open Absetzung, "Nicht zugeordnet" included: name those, so the
-  // numbers add up ("1 · dazu 1 nicht zugeordnet · 2 offen seit mehr als 7 Tagen").
-  const unmatchedRzhText = unmatchedRzh > 0 ? `dazu ${countFormat.format(unmatchedRzh)} nicht zugeordnet` : null;
+  // M6: the same count as step 2 and the sidebar pill (every open Absetzung of the month).
+  const rzhOpen = s ? openAbsetzungen(s) : null;
+  const rzhScope = rzhOpen?.allMonths ? "alle Monate" : `für ${monthLabel}`;
+  const otherMonthsText =
+    rzhOpen && rzhOpen.otherMonths > 0 ? `dazu ${countFormat.format(rzhOpen.otherMonths)} aus anderen Monaten` : null;
   const overdueRzhText =
-    overdueRzh > 0
-      ? overdueRzh <= openRzh
-        ? `davon ${countFormat.format(overdueRzh)} seit mehr als 7 Tagen`
-        : `${countFormat.format(overdueRzh)} offen seit mehr als 7 Tagen`
-      : null;
+    rzhOpen && rzhOpen.overdue > 0 ? `davon ${countFormat.format(rzhOpen.overdue)} seit mehr als 7 Tagen` : null;
 
   return [
     {
@@ -107,15 +103,21 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
       isLoading,
     },
     {
-      // U2: the same count as the sidebar pill and step 2 (Absetzungen waiting for a decision), all months.
-      label: "Absetzungen zu prüfen",
-      value: s ? (s.rzh?.all.decision_needed ?? null) : 0,
-      href: "/rzh-abgleich#pruefen",
-      hintText: ["alle Monate", unmatchedRzhText, overdueRzhText ?? "keine älter als 7 Tage"].filter(Boolean).join(" · "),
-      hint: s?.rzh ? (
+      // U2/M6: the same count as the sidebar pill and step 2: every open Absetzung of the month.
+      label: "Absetzungen offen",
+      value: s ? (rzhOpen?.count ?? null) : 0,
+      href: `/rzh-abgleich?monat=${month}#pruefen`,
+      hintText: [rzhScope, otherMonthsText, overdueRzhText].filter(Boolean).join(" · "),
+      hint: rzhOpen ? (
         <>
-          alle Monate · {unmatchedRzhText && <>{unmatchedRzhText} · </>}
-          {overdueRzhText ? <Warn>{overdueRzhText}</Warn> : "keine älter als 7 Tage"}
+          {rzhScope}
+          {otherMonthsText && <> · {otherMonthsText}</>}
+          {overdueRzhText && (
+            <>
+              {" · "}
+              <Warn>{overdueRzhText}</Warn>
+            </>
+          )}
         </>
       ) : null,
       isLoading,
@@ -144,7 +146,8 @@ function Dashboard() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const month = resolveBillingMonth(searchParams.get("monat"));
+  const requestedMonth = searchParams.get("monat");
+  const month = resolveBillingMonth(requestedMonth);
   const preview = previewFor(searchParams.get("zustand"));
   const monthLabel = billingMonthLabel(month);
   const [changedByUser, setChangedByUser] = useState(false);
@@ -175,12 +178,7 @@ function Dashboard() {
       <PageHeader
         // U1 and dashboard.md §3.1: the month is the title; no greeting.
         title={`Abrechnung ${monthLabel}`}
-        description={
-          <>
-            {standText && `Stand ${standText} · `}
-            {billingMonthHint()}
-          </>
-        }
+        description={standText ? `Stand ${standText}` : undefined}
         actions={
           <>
             <MonthSwitcher month={month} monthsWithImport={data?.months_with_import ?? undefined} onChange={changeMonth} />
@@ -201,6 +199,8 @@ function Dashboard() {
       <p className="sr-only" aria-live="polite">
         {liveMessage}
       </p>
+
+      <UnavailableMonthNote requested={requestedMonth} shown={month} />
 
       {showError ? (
         <Alert variant="destructive">
