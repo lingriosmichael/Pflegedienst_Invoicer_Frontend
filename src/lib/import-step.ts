@@ -19,6 +19,19 @@ export const ACCOUNT_LABELS: Record<ImportMode, string> = {
 /** What happens to an account on this visit; the counts always come from the summary. */
 export type AccountRun = { status: "queued" } | { status: "running" } | { status: "error"; message: string }
 
+export type AccountRuns = Partial<Record<ImportMode, AccountRun>>
+
+/**
+ * Start a run for `modes`. Other accounts keep their state: an error stays
+ * next to its account until that account runs again (spec BR-4), so
+ * "Erneut versuchen" on one account does not clear another one's message.
+ */
+export function queueRuns(previous: AccountRuns, modes: ImportMode[]): AccountRuns {
+  const next: AccountRuns = { ...previous }
+  for (const mode of modes) next[mode] = { status: "queued" }
+  return next
+}
+
 export type AccountTone = "neutral" | "running" | "success" | "danger"
 
 export interface AccountPart {
@@ -62,6 +75,19 @@ function n(value: number): string {
   return countFormat.format(value)
 }
 
+/**
+ * "übernommen" is what is stored for the month over every run; "duplicates"
+ * is from the newest run only. Set side by side they would read as if they
+ * added up (a second file with only known entries: "58 übernommen, 58 bereits
+ * vorhanden"), so the known ones are told as part of the stored ones.
+ */
+export function committedText(committed: number, duplicates: number): string {
+  const known = Math.min(Math.max(duplicates, 0), committed)
+  if (known <= 0) return `${n(committed)} übernommen`
+  if (known === committed) return `${n(committed)} übernommen (alle schon vorher vorhanden)`
+  return `${n(committed)} übernommen, davon ${n(known)} schon vorher vorhanden`
+}
+
 /** The month's current file from the summary (after a reload). */
 export function currentFileFromSummary(summary: DashboardSummary | undefined): CurrentFile | null {
   const imp = summary?.import
@@ -72,12 +98,12 @@ export function currentFileFromSummary(summary: DashboardSummary | undefined): C
 /**
  * One row per Pflegekonto. An account is pending when its newest run belongs
  * to another file (or there is none): after "Andere Datei verwenden" every
- * account runs again on the new file; known sections stay "bereits vorhanden".
+ * account runs again on the new file; known sections count as "schon vorher vorhanden".
  */
 export function accountRows(
   summary: DashboardSummary | undefined,
   currentImportId: string | null,
-  runs: Partial<Record<ImportMode, AccountRun>>
+  runs: AccountRuns
 ): AccountRow[] {
   return IMPORT_ORDER.map((mode) => {
     const counts = summary?.import?.modes[mode]
@@ -94,8 +120,7 @@ export function accountRows(
     }
     if (pending || !counts) return { ...base, tone: "neutral", parts: [{ text: "Noch nicht importiert" }] }
 
-    const parts: AccountPart[] = [{ text: `${n(counts.committed)} übernommen` }]
-    if (counts.duplicates > 0) parts[0].text += `, ${n(counts.duplicates)} bereits vorhanden`
+    const parts: AccountPart[] = [{ text: committedText(counts.committed, counts.duplicates) }]
     if (failedOpen > 0) {
       parts.push({ text: `${n(failedOpen)} nicht übernommen`, tone: "danger" })
       return { ...base, tone: "danger", parts }
@@ -104,20 +129,20 @@ export function accountRows(
   })
 }
 
-/** "Importiert am 16.12.2026: 58 übernommen, 2 bereits vorhanden" (spec step 1, Erledigt). */
+/** "Importiert am 16.12.2026: 60 übernommen, davon 2 schon vorher vorhanden" (spec step 1, Erledigt). */
 export function importResultLine(summary: DashboardSummary | undefined): string | null {
   const imp = summary?.import
   if (!imp?.last_import_at) return null
   const modes = IMPORT_ORDER.map((mode) => imp.modes[mode])
   if (!modes.some((m) => m?.imported)) return null
   const committed = modes.reduce((sum, m) => sum + (m?.committed ?? 0), 0)
-  const duplicates = modes.reduce((sum, m) => sum + (m?.duplicates ?? 0), 0)
+  // Per account, never more known entries than stored ones (see committedText).
+  const duplicates = modes.reduce((sum, m) => sum + Math.min(m?.duplicates ?? 0, m?.committed ?? 0), 0)
   const failed = modes.reduce((sum, m) => sum + (m?.failed_open ?? 0), 0)
   const parsed = new Date(imp.last_import_at)
   const when = Number.isNaN(parsed.getTime()) ? null : dateFormat.format(parsed)
-  let line = `${when ? `Importiert am ${when}: ` : ""}${n(committed)} übernommen`
-  if (duplicates > 0) line += `, ${n(duplicates)} bereits vorhanden`
-  if (failed > 0) line += `, ${n(failed)} nicht übernommen`
+  let line = `${when ? `Importiert am ${when}: ` : ""}${committedText(committed, duplicates)}`
+  if (failed > 0) line += ` · ${n(failed)} nicht übernommen`
   return line
 }
 

@@ -103,7 +103,7 @@ const MODE_LABELS: Record<ImportMode, string> = {
 }
 const MODE_ORDER: ImportMode[] = ["sgbxi", "sgbv", "verhinderungspflege", "entleistung"]
 /** Required for "Import erledigt" (project_context §5.6). */
-const REQUIRED_MODES: ImportMode[] = ["sgbxi", "entleistung"]
+export const REQUIRED_MODES: ImportMode[] = ["sgbxi", "entleistung"]
 
 // ---------- links ----------
 
@@ -175,7 +175,7 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
   const missingRequired = modes.filter((m) => REQUIRED_MODES.includes(m.mode) && !m.imported)
   const missingOptional = modes.filter((m) => !REQUIRED_MODES.includes(m.mode) && !m.imported)
   const when = date(imp.last_import_at)
-  const committedPart: DetailPart = { text: `${count(committed, "Abschnitt", "Abschnitte")} übernommen${when ? ` am ${when}` : ""}` }
+  const committedPart: DetailPart = { text: `${count(committed, "Eintrag", "Einträge")} übernommen${when ? ` am ${when}` : ""}` }
   const missingText = (list: typeof modes) =>
     `${listFormat.format(list.map((m) => MODE_LABELS[m.mode]))} noch nicht importiert`
 
@@ -185,7 +185,7 @@ function importStep(summary: DashboardSummary, href: ReturnType<typeof links>): 
     return {
       ...base,
       state: "needs_attention",
-      title: `${count(failedTotal, "Abschnitt", "Abschnitte")} nicht übernommen`,
+      title: `${count(failedTotal, "Eintrag", "Einträge")} nicht übernommen`,
       details,
       href: href.process,
       linkLabel: "Prüfen",

@@ -8,7 +8,7 @@ import { ArrowRight, CircleAlert } from "lucide-react";
 import type { DashboardSummary } from "@/lib/api";
 import { billingMonthLabel, resolveClosingMonth } from "@/lib/billing-month";
 import { importResultLine } from "@/lib/import-step";
-import { deriveMonthOverview, STEP_ANCHORS, type MonthStep, type StepKey } from "@/lib/month-steps";
+import { deriveMonthOverview, REQUIRED_MODES, STEP_ANCHORS, type MonthStep, type StepKey } from "@/lib/month-steps";
 import { useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -57,6 +57,16 @@ function blockedBy(key: StepKey, summary: DashboardSummary): string | null {
     return importStarted ? "Nach Schritt 3" : "Nach dem Import";
   }
   return null;
+}
+
+/**
+ * "Weiter" under step 1 only once SGB XI and Entlastungsleistung have run:
+ * right after the upload, "Alle importieren" is the one next action, and the
+ * RZH check needs the Entlastung run to have matched Absetzungen (spec §6 Q3).
+ */
+function canLeaveStep(key: StepKey, summary: DashboardSummary): boolean {
+  if (key !== "import") return true;
+  return REQUIRED_MODES.every((mode) => !!summary.import?.modes[mode]?.imported);
 }
 
 /** First step that is not done and can be worked on; step 1 when nothing is open. */
@@ -233,7 +243,7 @@ function MonthClosing() {
                     headingRefs.current[key] = el;
                   }}
                   footer={
-                    next && !nextBlocked ? (
+                    next && !nextBlocked && canLeaveStep(key, fresh) ? (
                       <Button variant="outline" onClick={() => advance(key)} disabled={running}>
                         Weiter: {STEP_NAMES[next]}
                         <ArrowRight aria-hidden="true" />
@@ -272,10 +282,25 @@ function LaterStep({ step, summary }: { step: MonthStep; summary: DashboardSumma
   let text: string;
   let link: { href: string; label: string };
   let hint: string | null = null;
+  let warning = false;
 
   if (step.key === "rzh") {
-    text = "Absetzungen prüfen Sie im RZH-Abgleich. Die Abrechnungsdatei wurde beim Hochladen schon als RZH-Nachweis erfasst.";
-    link = { href: `/rzh-abgleich?monat=${m}#pruefen`, label: "Absetzungen prüfen" };
+    // "erfasst" only when the summary confirms it (spec D2: a parse error never
+    // fails the import, so this step is the only place it shows).
+    const rzhMonth = summary.rzh?.month;
+    const uploaded = !!summary.import?.last_import_at;
+    const notEvaluated = uploaded && !!rzhMonth && (rzhMonth.files_needing_review > 0 || rzhMonth.statement_registered === false);
+    if (notEvaluated) {
+      text = "Die Abrechnungsdatei konnte nicht als RZH-Nachweis ausgewertet werden. Bitte erfassen oder prüfen Sie die RZH-Datei im RZH-Abgleich.";
+      link = { href: step.href, label: "RZH-Abgleich öffnen" };
+      warning = true;
+    } else if (rzhMonth?.statement_registered === true) {
+      text = "Absetzungen prüfen Sie im RZH-Abgleich. Die Abrechnungsdatei wurde beim Hochladen schon als RZH-Nachweis erfasst.";
+      link = { href: `/rzh-abgleich?monat=${m}#pruefen`, label: "Absetzungen prüfen" };
+    } else {
+      text = "Absetzungen prüfen Sie im RZH-Abgleich.";
+      link = { href: step.href, label: "RZH-Abgleich öffnen" };
+    }
     if (step.state === "needs_attention") {
       hint = "Absetzungen betreffen nur Entlastungsleistungen. Die SGB-XI-Rechnungen können Sie trotzdem ausstellen.";
     }
@@ -294,7 +319,14 @@ function LaterStep({ step, summary }: { step: MonthStep; summary: DashboardSumma
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="max-w-prose text-body text-text-secondary">{text}</p>
+      {warning ? (
+        <Alert variant="warning">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{text}</AlertDescription>
+        </Alert>
+      ) : (
+        <p className="max-w-prose text-body text-text-secondary">{text}</p>
+      )}
       {hint && <p className="max-w-prose text-label text-text-secondary">{hint}</p>}
       <Link href={link.href} className={cn(buttonVariants({ variant: "default" }), "w-fit")}>
         {link.label}

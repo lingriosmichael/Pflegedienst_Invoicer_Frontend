@@ -43,7 +43,7 @@ test("A: no import and statement_registered null still waits for the import", ()
 test("B: failed sections block step 1", () => {
   const o = deriveMonthOverview(DASHBOARD_FIXTURES.B())
   assert.equal(o.steps[0].state, "needs_attention")
-  assert.equal(o.steps[0].title, "2 Abschnitte nicht übernommen")
+  assert.equal(o.steps[0].title, "2 Einträge nicht übernommen")
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#import")
   // No file name in the URL any more: the page finds the import by month.
   assert.doesNotMatch(o.steps[0].href, /file=/)

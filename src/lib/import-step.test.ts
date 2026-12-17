@@ -5,11 +5,13 @@ import assert from "node:assert/strict"
 import { baseSummary } from "./dashboard-fixtures.ts"
 import {
   accountRows,
+  committedText,
   currentFileFromSummary,
   fileProblem,
   formatFileSize,
   importErrorText,
   importResultLine,
+  queueRuns,
 } from "./import-step.ts"
 
 const JOB_A = "a".repeat(64)
@@ -30,7 +32,7 @@ test("rows: one per Pflegekonto in import order, counts from the summary", () =>
   assert.deepEqual(rows.map((r) => r.mode), ["sgbxi", "sgbv", "verhinderungspflege", "entleistung"])
   assert.equal(rows[0].label, "SGB\u00a0XI")
   assert.equal(rows[1].label, "SGB\u00a0V (Pflegekonto 4092)")
-  assert.deepEqual(rows[0].parts, [{ text: "58 übernommen, 2 bereits vorhanden" }])
+  assert.deepEqual(rows[0].parts, [{ text: "58 übernommen, davon 2 schon vorher vorhanden" }])
   assert.equal(rows[0].tone, "success")
   assert.ok(rows.every((r) => !r.pending))
 })
@@ -69,6 +71,49 @@ test("rows: live status while running, errors per account", () => {
   assert.equal(rows[3].error, "x")
 })
 
+test("counts: stored and known entries never read as if they added up", () => {
+  assert.equal(committedText(60, 0), "60 übernommen")
+  assert.equal(committedText(60, 2), "60 übernommen, davon 2 schon vorher vorhanden")
+  assert.equal(committedText(58, 58), "58 übernommen (alle schon vorher vorhanden)")
+  // Known entries are never more than stored ones.
+  assert.equal(committedText(58, 60), "58 übernommen (alle schon vorher vorhanden)")
+  assert.equal(committedText(1234, 0), "1.234 übernommen")
+})
+
+test("counts: a second file with only known entries is not shown as double", () => {
+  // "Andere Datei verwenden" with a corrected file: every SGB XI section of
+  // the new run was already stored by the first file.
+  const s = summaryWithJob()
+  s.import!.modes.sgbxi = { imported: true, committed: 58, duplicates: 58, failed_open: 0, import_id: JOB_A }
+  const row = accountRows(s, JOB_A, {})[0]
+  assert.deepEqual(row.parts, [{ text: "58 übernommen (alle schon vorher vorhanden)" }])
+  assert.ok(!row.parts[0].text.includes("58 übernommen, 58"))
+
+  // Step line over all accounts: 58 + 12 + 3 + 31 stored, 58 of them known.
+  assert.equal(importResultLine(s), "Importiert am 12.12.2026: 104 übernommen, davon 58 schon vorher vorhanden")
+  // Every account only known entries: no second number at all.
+  for (const mode of Object.values(s.import!.modes)) mode.duplicates = mode.committed
+  assert.equal(importResultLine(s), "Importiert am 12.12.2026: 104 übernommen (alle schon vorher vorhanden)")
+})
+
+test("runs: a retry on one account keeps the other accounts' errors", () => {
+  const before = {
+    sgbv: { status: "error" as const, message: "SGB V fehlgeschlagen" },
+    entleistung: { status: "error" as const, message: "Entlastung fehlgeschlagen" },
+  }
+  const after = queueRuns(before, ["sgbv"])
+  assert.deepEqual(after, {
+    sgbv: { status: "queued" },
+    entleistung: { status: "error", message: "Entlastung fehlgeschlagen" },
+  })
+  // The previous state is not changed in place (React state).
+  assert.equal(before.sgbv.status, "error")
+
+  const rows = accountRows(summaryWithJob(), JOB_A, after)
+  assert.equal(rows[3].error, "Entlastung fehlgeschlagen")
+  assert.equal(rows[3].tone, "danger")
+})
+
 test("current file after a reload comes from the summary", () => {
   assert.equal(currentFileFromSummary(baseSummary()), null)
   const file = currentFileFromSummary(summaryWithJob())
@@ -78,7 +123,7 @@ test("current file after a reload comes from the summary", () => {
 test("result line: date, committed and duplicates", () => {
   const s = summaryWithJob()
   s.import!.modes.sgbxi.duplicates = 2
-  assert.equal(importResultLine(s), "Importiert am 12.12.2026: 104 übernommen, 2 bereits vorhanden")
+  assert.equal(importResultLine(s), "Importiert am 12.12.2026: 104 übernommen, davon 2 schon vorher vorhanden")
   const empty = baseSummary()
   empty.import!.last_import_at = null
   assert.equal(importResultLine(empty), null)

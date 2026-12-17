@@ -21,8 +21,10 @@ import {
   fileProblem,
   formatFileSize,
   importErrorText,
+  queueRuns,
   type AccountRow,
   type AccountRun,
+  type AccountRuns,
   type CurrentFile,
 } from "@/lib/import-step";
 import { toast } from "@/lib/toast";
@@ -78,7 +80,7 @@ export function ImportStep({
   const [phase, setPhase] = useState<Phase>("idle");
   const [fileError, setFileError] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<CurrentFile | null>(null);
-  const [runs, setRuns] = useState<Partial<Record<ImportMode, AccountRun>>>({});
+  const [runs, setRuns] = useState<AccountRuns>({});
   const [retried, setRetried] = useState<Set<ImportMode>>(new Set());
   const [running, setRunning] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -180,7 +182,7 @@ export function ImportStep({
     if (!current || modes.length === 0) return;
     onBusyChange(true);
     setRunning(true);
-    setRuns(Object.fromEntries(modes.map((mode) => [mode, { status: "queued" }])));
+    setRuns((previous) => queueRuns(previous, modes));
     let failedCalls = 0;
     for (const mode of modes) {
       setRun(mode, { status: "running" });
