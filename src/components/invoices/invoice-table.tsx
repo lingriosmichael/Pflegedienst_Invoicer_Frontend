@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Download, Eye, Loader2, MoreHorizontal, PencilLine, Send } from "lucide-react";
 
 import { openBillingPdfAPI, viewBillingPdfAPI, type InvoiceListRow } from "@/lib/api";
-import { formatBillingMonth, formatDate, formatPeriod } from "@/lib/format";
+import { formatBillingMonth, formatDate } from "@/lib/format";
 import { ART_LABELS, EVENT_TYPE_BY_ART, billingStatusOf, formatCents, sendBlocker } from "@/lib/invoice-list";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,11 @@ const STATUS: Record<InvoiceListRow["status"], StatusDefinition> = {
   awaiting_reconciliation: BILLING_STATUS.awaiting_reconciliation,
   no_status: BILLING_STATUS[""],
 };
+
+/** A soft hyphen lets the long word break in a narrow table ("Entlastungs-leistung"). */
+function artLabel(art: InvoiceListRow["art"]): string {
+  return (ART_LABELS[art] ?? art).replace("Entlastungsleistung", "Entlastungs\u00adleistung");
+}
 
 function rowLabel(row: InvoiceListRow): string {
   return row.invoice_number ? `Rechnung ${row.invoice_number}` : `Entwurf für ${row.patient_name ?? "unbekannten Patienten"}`;
@@ -94,7 +99,7 @@ export function InvoiceTable({
               aria-label="Alle Rechnungen dieser Seite auswählen"
             />
           </TableHead>
-          <TableHead className="w-8 px-1">
+          <TableHead className="w-8 pr-0 pl-1">
             <span className="sr-only">Leistungen</span>
           </TableHead>
           <TableHead className="px-2" title="Rechnungsnummer">
@@ -103,7 +108,7 @@ export function InvoiceTable({
           <TableHead className="px-2">Patient</TableHead>
           <TableHead className="px-2">Art</TableHead>
           {showMonth && <TableHead className="px-2">Monat</TableHead>}
-          <TableHead className="px-2">Leistungszeitraum</TableHead>
+          <TableHead className="px-2 whitespace-normal">Leistungs­zeitraum</TableHead>
           <TableHead className="px-2 text-right" title="Rechnungsbetrag, wie auf dem PDF">
             Betrag
           </TableHead>
@@ -111,7 +116,7 @@ export function InvoiceTable({
           <TableHead className="px-2 text-right">Ausgestellt</TableHead>
           <TableHead className="px-2 text-right">Versendet</TableHead>
           <TableHead className="px-2 text-right">Bezahlt</TableHead>
-          <TableHead className="pr-4 pl-2 text-right">
+          <TableHead className="pr-3 pl-2 text-right">
             <span className="sr-only">Aktionen</span>
           </TableHead>
         </TableRow>
@@ -162,6 +167,7 @@ function InvoiceRow({
 }) {
   const reduceMotion = useReducedMotion();
   const rowRef = useRef<HTMLTableRowElement>(null);
+  const [scrollOnOpen, setScrollOnOpen] = useState(false);
   const panelId = `leistungen-${row.billing_detail_id}`;
   const label = rowLabel(row);
   const status = STATUS[row.status] ?? BILLING_STATUS[""];
@@ -208,7 +214,7 @@ function InvoiceRow({
         <TableCell className="w-10 pr-0 pl-4">
           <Checkbox checked={checked} onCheckedChange={(value) => onToggle(value === true)} aria-label={`${label} auswählen`} />
         </TableCell>
-        <TableCell className="w-8 px-1">
+        <TableCell className="w-8 pr-0 pl-1">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -230,12 +236,20 @@ function InvoiceRow({
         <TableCell className="px-2 font-medium text-text-primary tabular-nums">
           {row.invoice_number ?? <span className="text-text-muted">–</span>}
         </TableCell>
-        <TableCell className="max-w-56 truncate px-2 font-medium text-text-primary" title={row.patient_name ?? undefined}>
-          {row.patient_name ?? "–"}
-        </TableCell>
-        <TableCell className="px-2 text-text-secondary">{ART_LABELS[row.art] ?? row.art}</TableCell>
+        {/* Patient, Art and Leistungszeitraum wrap only when the table would not fit otherwise. */}
+        <TableCell className="min-w-28 px-2 font-medium whitespace-normal text-text-primary">{row.patient_name ?? "–"}</TableCell>
+        <TableCell className="px-2 whitespace-normal text-text-secondary">{artLabel(row.art)}</TableCell>
         {showMonth && <TableCell className="px-2 tabular-nums">{formatBillingMonth(row.list_month)}</TableCell>}
-        <TableCell className="px-2 tabular-nums">{formatPeriod(row.period_start, row.period_end)}</TableCell>
+        <TableCell className="px-2 whitespace-normal tabular-nums">
+          {row.period_start || row.period_end ? (
+            <>
+              <span className="whitespace-nowrap">{formatDate(row.period_start)} –</span>{" "}
+              <span className="whitespace-nowrap">{formatDate(row.period_end)}</span>
+            </>
+          ) : (
+            "–"
+          )}
+        </TableCell>
         <TableCell
           className="px-2 text-right font-semibold text-text-primary tabular-nums"
           title={row.service_packet_cents > 0 ? `inkl. ${formatCents(row.service_packet_cents)} Leistungspaket` : undefined}
@@ -259,8 +273,8 @@ function InvoiceRow({
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.issued_at)}</TableCell>
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.sent_at)}</TableCell>
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.paid_at)}</TableCell>
-        <TableCell className="pr-4 pl-2">
-          <div className="flex items-center justify-end gap-1">
+        <TableCell className="pr-3 pl-2">
+          <div className="flex items-center justify-end gap-0.5">
             <IconButton
               label={pdfHint ?? "PDF herunterladen"}
               variant="ghost"
@@ -294,10 +308,12 @@ function InvoiceRow({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => {
-                    onToggleOpen(true);
-                    window.setTimeout(() => {
+                    if (open) {
                       document.getElementById(panelId)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
-                    }, reduceMotion ? 0 : 220);
+                    } else {
+                      setScrollOnOpen(true);
+                      onToggleOpen(true);
+                    }
                   }}
                 >
                   <PencilLine strokeWidth={1.75} aria-hidden="true" />
@@ -323,7 +339,13 @@ function InvoiceRow({
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: reduceMotion ? 0 : 0.2, ease: [0.23, 1, 0.32, 1] }}
+                transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}
+                onAnimationComplete={() => {
+                  // "Leistungen bearbeiten" from the menu: bring the opened lines into view.
+                  if (!scrollOnOpen) return;
+                  setScrollOnOpen(false);
+                  document.getElementById(panelId)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+                }}
                 // Sized to the visible width, so its buttons stay in view if the table scrolls sideways.
                 className="sticky left-0 w-[100cqw] overflow-hidden border-b border-border-subtle"
               >

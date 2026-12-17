@@ -58,7 +58,6 @@ function InvoiceList() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialogRows, setDialogRows] = useState<InvoiceListRow[] | null>(null);
   const [result, setResult] = useState<MarkInvoicesSentResult | null>(null);
-  const [searchKey, setSearchKey] = useState(0);
 
   const query = useQuery({
     queryKey: ["invoices", apiParams.toString()],
@@ -84,15 +83,16 @@ function InvoiceList() {
     ? rows.find((row) => String(row.patient_id) === filters.patientId)?.patient_name ?? null
     : null;
   const patientsQuery = useQuery({
+    // Same key and shape as the Patienten page, which shares this cache.
     queryKey: ["patients"],
-    queryFn: () => listPatientsAPI(),
+    queryFn: () => listPatientsAPI().then((d) => d.patients || []),
     enabled: !!filters.patientId && !nameFromRows && !!data,
     staleTime: 5 * 60_000,
   });
   const patientName =
     nameFromRows ??
     (filters.patientId
-      ? patientsQuery.data?.patients.find((p) => String(p.id) === filters.patientId)?.name ??
+      ? patientsQuery.data?.find((p) => String(p.id) === filters.patientId)?.name ??
         (patientsQuery.isFetched ? "unbekannt" : null)
       : null);
 
@@ -151,11 +151,12 @@ function InvoiceList() {
     });
 
   const resetFilters = () => {
-    setSearchKey((k) => k + 1);
     setFilters({ status: null, art: null, q: "", patientId: null, onlyInvoices: true });
   };
 
-  const selectedRows = [...selected.values()];
+  // Fresh status and amount for selected rows on this page (a refresh may have changed them).
+  const rowsById = new Map(rows.map((row) => [row.billing_detail_id, row]));
+  const selectedRows = [...selected.values()].map((row) => rowsById.get(row.billing_detail_id) ?? row);
   const selectedSum = selectedRows.reduce((sum, row) => sum + row.amount_cents, 0);
   const allOnPageSelected = rows.length > 0 && rows.every((row) => selected.has(row.billing_detail_id));
   const filteredCount = totals?.count ?? 0;
@@ -187,7 +188,6 @@ function InvoiceList() {
         filters={filters}
         totals={totals}
         patientName={patientName}
-        searchKey={searchKey}
         onChange={setFilters}
       />
 

@@ -91,13 +91,23 @@ function ArtSelect({ art, onChange }: { art: ArtFilter | null; onChange: (art: A
 
 /**
  * One search for name or invoice number. Writes to the URL 300 ms after the
- * last key (Enter at once). Remounted (keyed) when the filters are reset.
+ * last key (Enter at once) and follows the URL when it changes elsewhere
+ * ("Filter zurücksetzen").
  */
-function SearchField({ initial, onSearch }: { initial: string; onSearch: (q: string) => void }) {
+function SearchField({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {
   const labelId = useId();
   const hintId = useId();
-  const [text, setText] = useState(initial);
-  const sent = useRef(initial);
+  const [text, setText] = useState(value);
+  // What this field last wrote; a URL value that differs came from elsewhere.
+  const [sent, setSent] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (value.trim() !== sent.trim()) {
+      setText(value);
+      setSent(value);
+    }
+  }
   const onSearchRef = useRef(onSearch);
 
   useEffect(() => {
@@ -105,17 +115,17 @@ function SearchField({ initial, onSearch }: { initial: string; onSearch: (q: str
   }, [onSearch]);
 
   useEffect(() => {
-    if (text.trim() === sent.current.trim()) return;
+    if (text.trim() === sent.trim()) return;
     const timer = window.setTimeout(() => {
-      sent.current = text;
+      setSent(text);
       onSearchRef.current(text);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [text]);
+  }, [text, sent]);
 
-  const submit = (value: string) => {
-    sent.current = value;
-    onSearchRef.current(value);
+  const submit = (next: string) => {
+    setSent(next);
+    onSearchRef.current(next);
   };
 
   return (
@@ -223,15 +233,12 @@ export function InvoiceFilterBar({
   filters,
   totals,
   patientName,
-  searchKey,
   onChange,
 }: {
   filters: InvoiceFilters;
   totals: InvoiceListTotals | undefined;
   /** Name for the patient chip; null while unknown. */
   patientName: string | null;
-  /** Changes when the filters are reset, so the search field starts empty. */
-  searchKey: number;
   onChange: (patch: Partial<InvoiceFilters>) => void;
 }) {
   const onlyInvoicesId = useId();
@@ -240,7 +247,7 @@ export function InvoiceFilterBar({
       <div className="flex flex-wrap items-end gap-x-3 gap-y-4">
         <MonthSelect month={filters.month} onChange={(month) => onChange({ month })} />
         <ArtSelect art={filters.art} onChange={(art) => onChange({ art })} />
-        <SearchField key={searchKey} initial={filters.q} onSearch={(q) => onChange({ q })} />
+        <SearchField value={filters.q} onSearch={(q) => onChange({ q })} />
         <div className="flex h-10 items-center gap-2">
           <Checkbox
             id={onlyInvoicesId}
