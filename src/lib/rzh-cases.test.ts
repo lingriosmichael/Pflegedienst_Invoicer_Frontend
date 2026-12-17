@@ -5,6 +5,7 @@ import assert from "node:assert/strict"
 
 import type { ReconciliationCase, ReconciliationCases, ReconciliationItem } from "./api"
 import {
+  answersOnEnter,
   autoSettledCase,
   caseCard,
   currentIndex,
@@ -12,6 +13,7 @@ import {
   doneText,
   monthLabel,
   needsItemsForAutoCases,
+  patientPickPath,
   resultLine,
   stepCases,
 } from "./rzh-cases.ts"
@@ -109,8 +111,38 @@ test("a suggestion with enabled false stays visible, disabled, with a German rea
   )
   assert.equal(card.primary.kind, "confirm")
   assert.equal(card.primary.enabled, false)
-  assert.equal(card.primary.disabledReason, "Bei Direktzahlung kann die App den Privatanteil noch nicht bestätigen.")
+  assert.equal(
+    card.primary.disabledReason,
+    "Bei Direktzahlung kann die App den Privatanteil noch nicht bestätigen. Die Absetzung bleibt offen, bis die App sie dem Patienten in Rechnung stellen kann."
+  )
   assert.equal(disabledReasonText("something_new"), "Diese Antwort ist in der App noch nicht möglich.")
+})
+
+test("Direktzahlung is billed to the patient: never closed without an invoice while confirm is disabled (B1)", () => {
+  const direct = (enabled: boolean) =>
+    caseCard(
+      rzhCase({
+        reason_code: "DIRECT_PAYMENT",
+        suggestion: {
+          action: "confirm_private_amount",
+          care_event_id: "evt_1",
+          requires_match: false,
+          enabled,
+          ...(enabled ? {} : { disabled_reason: "reason_not_confirmable_yet" }),
+        },
+        alternatives: [{ action: "dismiss", reason_text: "Direktzahlung" }],
+      })
+    )
+  // Backend allows the confirm: it is the main button, closing without an invoice only a link.
+  const open = direct(true)
+  assert.equal(open.primary.kind, "confirm")
+  assert.equal(open.primary.enabled, true)
+  assert.equal(nbsp(open.primary.label), "Ja, Beispiel, Erika zahlt 31,50 € für August 2026 selbst")
+  assert.deepEqual(open.secondary.map((a) => a.label), ["Ohne Rechnung abschließen"])
+  // Backend cannot confirm yet: no way to close it without an invoice, the case stays open.
+  const waiting = direct(false)
+  assert.equal(waiting.primary.enabled, false)
+  assert.deepEqual(waiting.secondary, [])
 })
 
 test("several entries: the suggested entry needs a match first; the others form one pick list", () => {
@@ -240,6 +272,30 @@ test("name differs: the name in the file is a fact, any patient can be picked", 
   assert.deepEqual(card.facts.at(-1), { label: "Name in der RZH-Datei", value: "Beispiel-Neu, Erika" })
   assert.deepEqual(card.secondary.map((a) => a.label), ["Anderen Patienten wählen", "Ohne Rechnung abschließen"])
   assert.deepEqual(card.secondary[0].patients, [])
+})
+
+test("name differs, other patient: a matched case is re-matched, never given the number on a second patient (B2)", () => {
+  const rzhNumber = "X100000001"
+  // Matched (name_differs): a patient without the number cannot get it written on.
+  assert.equal(patientPickPath({ matched: true, rzhNumber, fromChoices: null, pickedNumber: "" }), "wrong_number")
+  assert.equal(patientPickPath({ matched: true, rzhNumber, fromChoices: null, pickedNumber: null }), "wrong_number")
+  assert.equal(patientPickPath({ matched: true, rzhNumber, fromChoices: null, pickedNumber: "Y200000002" }), "wrong_number")
+  assert.equal(patientPickPath({ matched: true, rzhNumber, fromChoices: { setsNumber: true }, pickedNumber: null }), "wrong_number")
+  // A second profile with the same number: re-match the case to it (POST /match).
+  assert.equal(patientPickPath({ matched: true, rzhNumber, fromChoices: null, pickedNumber: "x10 0000001" }), "match")
+  assert.equal(patientPickPath({ matched: true, rzhNumber, fromChoices: { setsNumber: false }, pickedNumber: null }), "match")
+  // Unmatched (patient not found): writing the number onto the picked patient stays possible.
+  assert.equal(patientPickPath({ matched: false, rzhNumber, fromChoices: null, pickedNumber: "" }), "set_number")
+  assert.equal(patientPickPath({ matched: false, rzhNumber, fromChoices: { setsNumber: true }, pickedNumber: null }), "set_number")
+  assert.equal(patientPickPath({ matched: false, rzhNumber, fromChoices: null, pickedNumber: "Y200000002" }), "wrong_number")
+  // A text row without a number matches by the original invoice number.
+  assert.equal(patientPickPath({ matched: true, rzhNumber: null, fromChoices: null, pickedNumber: "" }), "match")
+})
+
+test("Enter answers once: a held key (auto-repeat) never confirms the next case (B3)", () => {
+  assert.equal(answersOnEnter({ key: "Enter", repeat: false }), true)
+  assert.equal(answersOnEnter({ key: "Enter", repeat: true }), false)
+  assert.equal(answersOnEnter({ key: " ", repeat: false }), false)
 })
 
 test("entry not found: wait, with the import hint when that month has no Entlastungsleistung", () => {

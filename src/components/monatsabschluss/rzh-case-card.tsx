@@ -24,10 +24,12 @@ import { plural } from "@/lib/month-issue";
 import { savePatient } from "@/lib/save-patient";
 import type { PacketAction } from "@/lib/service-packet";
 import {
+  answersOnEnter,
   caseCard,
   doneText,
   euroCents,
   monthLabel,
+  patientPickPath,
   type CardAction,
   type PatientChoice,
   type StepCase,
@@ -42,8 +44,6 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PatientCombobox } from "@/components/patient-combobox";
 import { PatientFormDialog, type PatientPrefill } from "@/components/patients/patient-form-dialog";
-
-const normalizeInsurance = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, "").toUpperCase();
 
 type Panel = "dismiss" | "choose_patient" | "choose_entry" | null;
 type PatientForm = { mode: "create" | "edit"; patientId?: string; prefill: PatientPrefill } | null;
@@ -197,7 +197,7 @@ export function RzhCaseCard({
 
   // Enter on the focused title answers with the suggestion (spec §3 keyboard).
   const onTitleKey = (event: KeyboardEvent<HTMLHeadingElement>) => {
-    if (event.key === "Enter" && card.primary.enabled && !busy) {
+    if (answersOnEnter(event) && card.primary.enabled && !busy) {
       event.preventDefault();
       primaryRef.current?.click();
     }
@@ -251,7 +251,7 @@ export function RzhCaseCard({
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && reason.trim() && !isBusy) {
+              if (answersOnEnter(event) && reason.trim() && !isBusy) {
                 event.preventDefault();
                 dismiss();
               }
@@ -402,11 +402,20 @@ function PatientPick({
   const fromAll = (patients ?? []).find((p) => String(p.id) === pickedId) ?? null;
   const pickedName = fromList?.name ?? fromAll?.name ?? null;
 
-  // Picked from all patients: the backend accepts only the patient with the RZH Versicherungsnummer.
-  const rzhNumber = normalizeInsurance(item.facts.insurance_number);
-  const ownNumber = fromAll ? normalizeInsurance(fromAll.insurance_number) : null;
-  const needsNumber = !!fromList?.insuranceNumber || (!!fromAll && !!rzhNumber && ownNumber === "");
-  const wrongNumber = !fromList && !!fromAll && !!rzhNumber && ownNumber !== "" && ownNumber !== rzhNumber;
+  // The backend matches only to the patient with the RZH Versicherungsnummer. A matched
+  // case (name_differs) is re-matched, never given a second patient with that number.
+  const matched = item.match_status === "matched";
+  const path =
+    fromList || fromAll
+      ? patientPickPath({
+          matched,
+          rzhNumber: item.facts.insurance_number,
+          fromChoices: fromList ? { setsNumber: !!fromList.insuranceNumber } : null,
+          pickedNumber: fromAll?.insurance_number,
+        })
+      : null;
+  const needsNumber = path === "set_number";
+  const wrongNumber = path === "wrong_number";
 
   return (
     <fieldset className="flex flex-col gap-3">
@@ -451,7 +460,9 @@ function PatientPick({
 
       {wrongNumber && (
         <p className="text-body text-warning-foreground">
-          {pickedName} hat eine andere Versicherungsnummer als die RZH-Datei. Diese Zuordnung ist nicht möglich.
+          {matched
+            ? `${pickedName} hat nicht die Versicherungsnummer aus der RZH-Datei. Zuordnen ist nur zu einem Patienten mit dieser Nummer möglich.`
+            : `${pickedName} hat eine andere Versicherungsnummer als die RZH-Datei. Diese Zuordnung ist nicht möglich.`}
         </p>
       )}
 

@@ -58,7 +58,8 @@ export function reasonLabel(code: string | null | undefined): string | null {
 
 /** Why a suggestion is shown but cannot be used yet (`enabled: false`). */
 const DISABLED_REASONS: Record<string, string> = {
-  reason_not_confirmable_yet: "Bei Direktzahlung kann die App den Privatanteil noch nicht bestätigen.",
+  reason_not_confirmable_yet:
+    "Bei Direktzahlung kann die App den Privatanteil noch nicht bestätigen. Die Absetzung bleibt offen, bis die App sie dem Patienten in Rechnung stellen kann.",
 }
 
 export function disabledReasonText(code: string | null | undefined): string {
@@ -411,6 +412,10 @@ export function caseCard(c: StepCase): CardModel {
     } else if (action.kind === "choose_entry") {
       if (has("choose_entry")) continue
       secondary.push({ kind: "choose_entry", label: "Andere Leistung wählen", enabled: true, entries })
+    } else if (action.kind === "dismiss" && primary.kind === "confirm" && !primary.enabled) {
+      // The patient is billed (Direktzahlung, Michael 17 Dec 2026): while the app
+      // cannot confirm yet, closing without an invoice would lose it for good.
+      continue
     } else if (!has(action.kind)) {
       secondary.push(action)
     }
@@ -456,6 +461,49 @@ export function doneText(card: Pick<CardModel, "name" | "amount" | "month">, kin
   if (kind === "confirm") return `Bestätigt: ${card.name} zahlt ${what} selbst.`
   if (kind === "dismiss") return `Absetzung über ${card.amount} für ${card.name}${card.month ? ` (${card.month})` : ""} ohne Rechnung abgeschlossen.`
   return `Absetzung über ${what} für ${card.name} zugeordnet. Es wurden keine Beträge geändert.`
+}
+
+/**
+ * A patient picked in "Patienten wählen". An unmatched case can write the RZH
+ * Versicherungsnummer onto the picked patient (the case then matches by it).
+ * A matched case (name_differs) already belongs to the patient with that
+ * number: it is only re-matched (POST /match), which the backend allows only
+ * for a patient with the same number. Writing the number onto a second patient
+ * would leave the case where it was and give two patients one number.
+ */
+export type PickPath = "set_number" | "match" | "wrong_number"
+
+export function patientPickPath({
+  matched,
+  rzhNumber,
+  fromChoices,
+  pickedNumber,
+}: {
+  /** The case's item is matched already (`match_status === "matched"`). */
+  matched: boolean
+  /** The Versicherungsnummer in the RZH file; empty for a text row. */
+  rzhNumber: string | null | undefined
+  /** Picked from the backend's choices: whether it offers writing the number. */
+  fromChoices: { setsNumber: boolean } | null
+  /** Picked from all patients: their own number ("" for none). */
+  pickedNumber: string | null | undefined
+}): PickPath {
+  const rzh = normalizeInsuranceNumber(rzhNumber)
+  if (fromChoices) return fromChoices.setsNumber ? (matched ? "wrong_number" : "set_number") : "match"
+  if (!rzh) return "match"
+  const own = normalizeInsuranceNumber(pickedNumber)
+  if (own === rzh) return "match"
+  if (own === "" && !matched) return "set_number"
+  return "wrong_number"
+}
+
+export function normalizeInsuranceNumber(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/g, "").toUpperCase()
+}
+
+/** Enter answers with the suggestion; a held key (auto-repeat) never does, or it would answer the next case too. */
+export function answersOnEnter(event: { key: string; repeat: boolean }): boolean {
+  return event.key === "Enter" && !event.repeat
 }
 
 /** "Absetzung 2 von 3": the card at `cursor`, wrapping when cases were decided meanwhile. */
