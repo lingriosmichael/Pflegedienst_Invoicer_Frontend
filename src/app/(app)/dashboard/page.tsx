@@ -1,12 +1,14 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck, CircleAlert, History, Upload } from "lucide-react";
 
-import type { DashboardSummary } from "@/lib/api";
+import { listInvoicesAPI, type DashboardSummary } from "@/lib/api";
 import { billingMonthHint, billingMonthLabel, closingHref, resolveBillingMonth } from "@/lib/billing-month";
+import { invoiceApiParams, parseInvoiceFilters } from "@/lib/invoice-list";
 import { deriveMonthOverview, euroFromCents } from "@/lib/month-steps";
 import { previewFor, useDashboardSummary } from "@/lib/use-dashboard-summary";
 import { cn } from "@/lib/utils";
@@ -121,6 +123,23 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
   ];
 }
 
+/**
+ * Issued, unsent invoices of `month`: the total of the list the "noch nicht versendet" row opens
+ * (`/rechnungen?monat=…&status=ausgestellt`), so the row and the list agree (Michael, 17 Dec 2026).
+ * Under the summary's key, so every mutation refreshes it with the summary (providers.tsx).
+ */
+function useIssuedNotSentThisMonth(month: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["dashboard-summary", month, "issued-not-sent"],
+    queryFn: ({ signal }) => {
+      const filters = parseInvoiceFilters(new URLSearchParams({ monat: month, status: "ausgestellt" }));
+      return listInvoicesAPI(invoiceApiParams(filters, { page: 1, pageSize: 1 }), signal).then((r) => r.totals.count);
+    },
+    enabled,
+    refetchOnMount: "always",
+  });
+}
+
 function Dashboard() {
   const router = useRouter();
   const pathname = usePathname();
@@ -133,7 +152,10 @@ function Dashboard() {
   const query = useDashboardSummary(month, { fixture: preview, refetchOnMount: "always" });
   const { data, isPending, isError, isPlaceholderData, isFetching, refetch } = query;
   const showError = isError && !isPlaceholderData;
-  const overview = data && !showError ? deriveMonthOverview(data) : null;
+  const unsent = useIssuedNotSentThisMonth(month, !preview);
+  // The fixtures have no invoice list: their receivables count stands in for this month's.
+  const issuedNotSentThisMonth = preview ? (data?.receivables?.issued_not_sent ?? null) : (unsent.data ?? null);
+  const overview = data && !showError ? deriveMonthOverview(data, { issuedNotSentThisMonth }) : null;
   const loading = isPending && !data;
 
   const changeMonth = (next: string) => {

@@ -132,8 +132,8 @@ function links(summary: DashboardSummary) {
     lateBlocks: corrections,
     issue: closingHref(summary.month, "ausstellen"),
     billing: `/rechnungen?monat=${m}`,
-    // Michael, 17 Dec 2026: "noch nicht versendet" opens the issued invoices of this month only, although
-    // the count covers all months (the row says "alle Monate").
+    // Michael, 17 Dec 2026: "noch nicht versendet" is about this month only; the row counts what this
+    // link lists (see MonthOverviewOptions).
     billingUnsent: `/rechnungen?monat=${m}&status=ausgestellt`,
   }
 }
@@ -393,7 +393,16 @@ function issueStep(
 
 // ---------- overview ----------
 
-export function deriveMonthOverview(summary: DashboardSummary): MonthOverview {
+export interface MonthOverviewOptions {
+  /**
+   * Issued, unsent invoices of this month: `totals.count` of `GET /invoices` for the month with the
+   * "Ausgestellt" chip, the list the row opens. The summary's `receivables.issued_not_sent` covers
+   * all months, so it is not used here. `null`/missing while unknown: no row.
+   */
+  issuedNotSentThisMonth?: number | null
+}
+
+export function deriveMonthOverview(summary: DashboardSummary, options: MonthOverviewOptions = {}): MonthOverview {
   const href = links(summary)
   const s1 = importStep(summary, href)
   const importStarted = !!summary.import?.last_import_at
@@ -414,7 +423,7 @@ export function deriveMonthOverview(summary: DashboardSummary): MonthOverview {
     : null
   const allDone = steps.every((step) => step.state === "done")
 
-  return { steps, next, allDone, rows: buildRows(summary, steps, allDone) }
+  return { steps, next, allDone, rows: buildRows(summary, steps, allDone, options.issuedNotSentThisMonth ?? 0) }
 }
 
 function stepTone(step: MonthStep): RowTone {
@@ -440,7 +449,7 @@ function stepRow(step: MonthStep): TodoRow {
  * "Zu erledigen": open steps in billing order (the next step first), then
  * items across months, then the steps that are done (grey).
  */
-function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boolean): TodoRow[] {
+function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boolean, notSent: number): TodoRow[] {
   const rows: TodoRow[] = []
   const href = links(summary)
 
@@ -501,13 +510,15 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
     })
   }
 
-  const notSent = summary.receivables?.issued_not_sent ?? 0
   if (notSent > 0) {
     rows.push({
       key: "issued-not-sent",
       tone: "neutral",
       title: `${count(notSent, "Rechnung", "Rechnungen")} ausgestellt, noch nicht versendet`,
-      details: [{ text: "alle Monate" }, { text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" }],
+      details: [
+        { text: `für ${billingMonthLabel(summary.month)}` },
+        { text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" },
+      ],
       href: href.billingUnsent,
       linkLabel: "Öffnen",
     })

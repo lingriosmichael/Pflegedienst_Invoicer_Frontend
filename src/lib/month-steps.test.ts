@@ -71,10 +71,21 @@ test("C: Absetzungen make step 2 the next step, with the 7-day reminder", () => 
   assert.deepEqual(o.steps[1].details[0], { text: "davon 2 seit mehr als 7 Tagen", tone: "warning" })
   assert.equal(o.next!.href, "/monatsabschluss?monat=112026#rzh")
   assert.equal(o.steps[1].href, "/rzh-abgleich?monat=112026#pruefen")
-  // The count covers all months (receivables); the link opens this month's issued invoices (Michael, 17 Dec).
-  const notSent = o.rows.find((r) => r.key === "issued-not-sent")
+})
+
+test("noch nicht versendet: this month's count and list only (Michael, 17 Dec)", () => {
+  // The summary's receivables count covers all months: it never feeds the row.
+  const s = DASHBOARD_FIXTURES.C()
+  assert.equal(s.receivables!.issued_not_sent, 3)
+  assert.equal(deriveMonthOverview(s).rows.find((r) => r.key === "issued-not-sent"), undefined)
+  assert.equal(deriveMonthOverview(s, { issuedNotSentThisMonth: null }).rows.find((r) => r.key === "issued-not-sent"), undefined)
+  assert.equal(deriveMonthOverview(s, { issuedNotSentThisMonth: 0 }).rows.find((r) => r.key === "issued-not-sent"), undefined)
+
+  const notSent = deriveMonthOverview(s, { issuedNotSentThisMonth: 1 }).rows.find((r) => r.key === "issued-not-sent")
+  assert.equal(notSent?.title, "1 Rechnung ausgestellt, noch nicht versendet")
   assert.equal(notSent?.href, "/rechnungen?monat=112026&status=ausgestellt")
-  assert.ok(notSent?.details.some((part) => part.text === "alle Monate"))
+  assert.equal(notSent?.details[0].text, "für November 2026")
+  assert.ok(!notSent?.details.some((part) => part.text === "alle Monate"))
 })
 
 test("C2: unregistered RZH file", () => {

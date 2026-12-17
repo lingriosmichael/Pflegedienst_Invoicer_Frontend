@@ -1,25 +1,6 @@
-import Link from "next/link";
-import { MapPinOff } from "lucide-react";
+import { AppNotFound } from "@/components/layout/app-not-found";
 
-import { buttonVariants } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
-
-/** German 404 in the app frame (audit X1). */
-export default function AppNotFound() {
-  return (
-    <div className="flex flex-col gap-8">
-      <PageHeader title="Seite nicht gefunden" />
-      <EmptyState
-        icon={MapPinOff}
-        title="Diese Seite gibt es nicht."
-        description="Vielleicht ist der Link veraltet oder die Adresse wurde falsch eingegeben. Über das Menü links finden Sie alle Bereiche der App."
-        action={
-          <Link href="/dashboard" className={buttonVariants()}>
-            Zur Übersicht
-          </Link>
-        }
-      />
-    </div>
-  );
+/** German 404 in the app frame for `notFound()` inside an app page (audit X1). */
+export default function NotFound() {
+  return <AppNotFound />;
 }
