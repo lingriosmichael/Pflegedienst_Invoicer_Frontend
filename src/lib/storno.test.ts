@@ -6,6 +6,7 @@ import type { InvoiceListRow } from "./api"
 import {
   REASON_MAX,
   canCreateCorrection,
+  correctionIssueState,
   cleanReason,
   existingCorrection,
   isCorrectionDraft,
@@ -185,4 +186,14 @@ test("409 correction_exists points to the existing korrigierte Rechnung", () => 
   )
   assert.equal(existingCorrection(apiError(409, "…", { code: "not_cancelled" })), null)
   assert.equal(existingCorrection(apiError(500, "…", { code: "correction_exists", billing_detail_id: "bd_2" })), null)
+})
+
+test("korrigierte Rechnung: Ausstellen only for a loaded draft without a number", () => {
+  assert.deepEqual(correctionIssueState({}), { kind: "loading" })
+  assert.deepEqual(correctionIssueState({ isError: true }), { kind: "error" })
+  assert.deepEqual(correctionIssueState({ data: { invoice_number: null } }), { kind: "ready" })
+  // A stale draft row whose korrigierte Rechnung was issued meanwhile (another window).
+  assert.deepEqual(correctionIssueState({ data: { invoice_number: 4802 } }), { kind: "issued", invoiceNumber: 4802 })
+  // Data wins over a later failed refetch.
+  assert.deepEqual(correctionIssueState({ data: { invoice_number: 4802 }, isError: true }), { kind: "issued", invoiceNumber: 4802 })
 })

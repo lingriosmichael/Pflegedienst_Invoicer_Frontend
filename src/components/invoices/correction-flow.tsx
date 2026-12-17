@@ -9,7 +9,7 @@ import { createCorrectionAPI, getBillingDetailServicesAPI, regenerateBillingPdfA
 import { formatEuro } from "@/lib/format";
 import { EVENT_TYPE_BY_ART } from "@/lib/invoice-list";
 import { refreshSavedLines, servicesQueryKey } from "@/lib/services-edit";
-import { existingCorrection } from "@/lib/storno";
+import { correctionIssueState, existingCorrection } from "@/lib/storno";
 import { messageOf } from "@/lib/error-text";
 import { toast } from "@/lib/toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -182,6 +182,8 @@ function IssueCorrectionContent({ target, onClose, onDone }: { target: Correctio
     queryKey: servicesQueryKey(target.billingDetailId),
     queryFn: () => getBillingDetailServicesAPI(target.billingDetailId),
   });
+  // A stale draft row may already be issued: regenerate-pdf would render it again with a new date.
+  const state = correctionIssueState(lines);
   const mutation = useMutation({
     mutationFn: () => regenerateBillingPdfAPI(target.billingDetailId),
     onSuccess: (result) => {
@@ -197,8 +199,14 @@ function IssueCorrectionContent({ target, onClose, onDone }: { target: Correctio
   return (
     <AlertDialogContent initialFocus={cancelRef}>
       <AlertDialogHeader>
-        <AlertDialogTitle>Korrigierte Rechnung ausstellen?</AlertDialogTitle>
-        <AlertDialogDescription>Sie bekommt die nächste Rechnungsnummer und ein PDF.</AlertDialogDescription>
+        <AlertDialogTitle>
+          {state.kind === "issued" ? `Bereits ausgestellt als Nr. ${state.invoiceNumber}` : "Korrigierte Rechnung ausstellen?"}
+        </AlertDialogTitle>
+        <AlertDialogDescription>
+          {state.kind === "issued"
+            ? "Diese korrigierte Rechnung hat schon eine Nummer und ein PDF. Sie wird nicht noch einmal ausgestellt."
+            : "Sie bekommt die nächste Rechnungsnummer und ein PDF."}
+        </AlertDialogDescription>
       </AlertDialogHeader>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-border-subtle bg-surface-subtle px-4 py-3 text-table tabular-nums">
         <dt className="text-text-secondary">Patient</dt>
@@ -223,13 +231,17 @@ function IssueCorrectionContent({ target, onClose, onDone }: { target: Correctio
         </Alert>
       )}
       <AlertDialogFooter>
-        <AlertDialogCancel ref={cancelRef} disabled={mutation.isPending}>
-          Später
+        {/* Issued meanwhile: closing reloads the list, so the stale draft row goes away. */}
+        <AlertDialogCancel ref={cancelRef} disabled={mutation.isPending} onClick={state.kind === "issued" ? onDone : undefined}>
+          {state.kind === "issued" ? "Schließen" : "Später"}
         </AlertDialogCancel>
-        <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>
-          {mutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-          Ausstellen
-        </Button>
+        {state.kind !== "issued" && (
+          // Off until the amount is loaded: staff confirm the amount they see.
+          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || state.kind !== "ready"}>
+            {mutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+            Ausstellen
+          </Button>
+        )}
       </AlertDialogFooter>
     </AlertDialogContent>
   );

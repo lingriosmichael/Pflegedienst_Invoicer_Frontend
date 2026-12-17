@@ -159,3 +159,31 @@ export function existingCorrection(error: unknown): { billingDetailId: string; i
   const billingDetailId = stringOf(body.billing_detail_id)
   return billingDetailId ? { billingDetailId, invoiceNumber: numberOf(body.invoice_number) } : null
 }
+
+// ---------- issuing a korrigierte Rechnung ----------
+
+export type CorrectionIssueState =
+  /** The amount is still loading: "Ausstellen" stays off. */
+  | { kind: "loading" }
+  /** The lines could not be read: no amount to confirm, "Ausstellen" stays off. */
+  | { kind: "error" }
+  /** The draft already has a number (a stale row, another window): never issue it again. */
+  | { kind: "issued"; invoiceNumber: number }
+  /** A draft with its amount loaded: "Ausstellen" is offered. */
+  | { kind: "ready" }
+
+/**
+ * What the "Korrigierte Rechnung ausstellen?" dialog offers, from `GET /billing/detail/{id}/services`.
+ * `regenerate-pdf` on a row that already has a number would render it again with a new date, so a set
+ * `invoice_number` means "Bereits ausgestellt als Nr. X" and no button.
+ */
+export function correctionIssueState(lines: {
+  data?: { invoice_number: number | null } | undefined
+  isError?: boolean
+}): CorrectionIssueState {
+  if (lines.data) {
+    const number = numberOf(lines.data.invoice_number)
+    return number ? { kind: "issued", invoiceNumber: number } : { kind: "ready" }
+  }
+  return lines.isError ? { kind: "error" } : { kind: "loading" }
+}
