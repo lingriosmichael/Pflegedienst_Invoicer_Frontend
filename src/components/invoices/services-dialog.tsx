@@ -40,6 +40,8 @@ export interface ServicesDialogTarget {
   periodEnd?: string | null;
   /** Leistungspaket on this invoice, euros. */
   servicePacketAmount?: number;
+  /** Replaces "Leistungen bearbeiten" in the title, e.g. "Korrigierte Rechnung zu Nr. 4711". */
+  heading?: string;
 }
 
 /**
@@ -173,7 +175,7 @@ function ServicesEditor({
   return (
     <div className="flex flex-col gap-4">
       <DialogHeader>
-        <DialogTitle>Leistungen bearbeiten · {target.patientName}</DialogTitle>
+        <DialogTitle>{target.heading ?? "Leistungen bearbeiten"} · {target.patientName}</DialogTitle>
         <DialogDescription>
           {period ? `Leistungszeitraum ${period}. ` : ""}
           Ändern Sie die Menge oder entfernen Sie eine Leistung. Der Rechnungsbetrag wird beim Speichern neu berechnet.

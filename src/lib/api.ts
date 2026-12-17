@@ -702,8 +702,12 @@ export async function openBillingPdfAPI(
     target?.close();
     throw error;
   }
+  return showPdf(response, target, invoiceFileName(response.headers.get("Content-Disposition"), invoiceNumber));
+}
+
+async function showPdf(response: Response, target: Window | null, fileName: string): Promise<"opened" | "downloaded"> {
   if (!target || target.closed) {
-    saveBlob(await response.blob(), invoiceFileName(response.headers.get("Content-Disposition"), invoiceNumber));
+    saveBlob(await response.blob(), fileName);
     return "downloaded";
   }
   const blob = new Blob([await response.blob()], { type: "application/pdf" });
@@ -750,7 +754,21 @@ export type InvoiceStatusCode =
   | "covered_insurance"
   | "not_needed"
   | "awaiting_reconciliation"
+  | "cancelled"
+  | "storno"
   | "no_status";
+
+/**
+ * Why a row cannot be cancelled (`app/storno.py` `cancel_block`). `storno_document`: the row is a
+ * Stornorechnung itself.
+ */
+export type StornoBlock =
+  | "paid_not_supported"
+  | "pdf_not_current"
+  | "draft"
+  | "already_cancelled"
+  | "not_an_invoice"
+  | "storno_document";
 
 export interface InvoiceListRow {
   billing_detail_id: string;
@@ -775,6 +793,21 @@ export interface InvoiceListRow {
   pdf_state: PdfState;
   pdf_available: boolean;
   locked: boolean;
+  /** Storno (backend PR 14). `storno`: a Stornorechnung row, its `billing_detail_id` is the `storno_id`. */
+  document_type?: "invoice" | "storno";
+  /** "Stornieren" is offered when true; otherwise `storno_block` says why. */
+  storno_allowed?: boolean;
+  storno_block?: StornoBlock | null;
+  /** On a cancelled invoice: its Stornorechnung. */
+  storno?: { storno_id: string; invoice_number: number; storno_date: string | null } | null;
+  /** On a Stornorechnung: the invoice it cancels. */
+  storno_of?: { billing_detail_id: string; invoice_number: number | null; issued_at: string | null } | null;
+  /** On a korrigierte Rechnung: the `billing_detail_id` of the cancelled invoice it corrects. */
+  correction_of?: string | null;
+  /** On a cancelled invoice: its korrigierte Rechnung, once one exists. */
+  correction_billing_detail_id?: string | null;
+  /** Storno number (cancelled), cancelled invoice (Stornorechnung) or corrected invoice (korrigierte Rechnung). */
+  related_invoice_number?: number | null;
 }
 
 export interface InvoiceListTotals {
@@ -827,6 +860,8 @@ export type InvoiceSkipReason =
   | "pdf_missing"
   | "date_before_issue"
   | "not_found"
+  | "cancelled"
+  | "storno_document"
   | "changed";
 
 export interface MarkInvoicesSentResult {
@@ -845,6 +880,119 @@ export async function markInvoicesSentAPI(billingDetailIds: string[], date: stri
     body: JSON.stringify({ billing_detail_ids: billingDetailIds, status: "sent", date }),
   });
   return ok(response, "Die Rechnungen konnten nicht als versendet markiert werden.");
+}
+
+// ---------- Storno (backend PR 14, app/storno.py) ----------
+
+/** A Stornorechnung. Amounts in integer cents, negative. Dates ISO, staff time zone. */
+export interface StornoView {
+  storno_id: string;
+  invoice_number: number;
+  storno_date: string | null;
+  amount_cents: number;
+  service_packet_cents: number;
+  original_billing_detail_id: string;
+  original_invoice_number: number;
+  original_invoice_date: string | null;
+  invoicing_month: string | null;
+  list_month: string | null;
+  reason: string | null;
+  actor: string | null;
+  pdf_state: "current" | "missing";
+  pdf_available: boolean;
+}
+
+export interface CancelInvoiceResult {
+  status: string;
+  storno: StornoView;
+  /** Set when the Storno stands but its PDF failed: `POST /invoices/storno/{id}/pdf` creates it. */
+  pdf_error: string | null;
+  original: { billing_detail_id: string; invoice_number: number | null; billing_status: string };
+}
+
+/**
+ * "Stornieren": a Stornorechnung for an issued or sent invoice. `invoiceNumber` is the number the dialog
+ * showed; a row whose number changed since is refused (409 `invoice_changed`). Other 409 codes:
+ * `already_cancelled` (with `storno_invoice_number`), `not_cancellable`, `paid_not_supported`.
+ */
+export async function cancelInvoiceAPI(
+  billingDetailId: string,
+  reason: string,
+  invoiceNumber: number | null
+): Promise<CancelInvoiceResult> {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${encodeURIComponent(billingDetailId)}/storno`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason, invoice_number: invoiceNumber }),
+  });
+  return ok(response, "Fehler bei /billing/detail/storno");
+}
+
+/** Creates a Stornorechnung's PDF when the first attempt failed; an existing PDF is kept. */
+export async function createStornoPdfAPI(stornoId: string): Promise<{ status: string; storno: StornoView }> {
+  const response = await apiFetch(`${API_BASE_URL}/invoices/storno/${encodeURIComponent(stornoId)}/pdf`, { method: "POST" });
+  return ok(response, "Fehler bei /invoices/storno/pdf POST");
+}
+
+async function fetchStornoPdf(stornoId: string): Promise<Response> {
+  const response = await apiFetch(`${API_BASE_URL}/invoices/storno/${encodeURIComponent(stornoId)}/pdf`);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(typeof error.detail === "string" ? error.detail : "Das PDF konnte nicht geladen werden.");
+  }
+  return response;
+}
+
+function stornoFileName(header: string | null, invoiceNumber?: number | null): string {
+  return invoiceFileName(header, invoiceNumber, "Stornorechnung");
+}
+
+/** Downloads a Stornorechnung's PDF under the server's name (`Stornorechnung_<Nr>_….pdf`). */
+export async function downloadStornoPdfAPI(stornoId: string, invoiceNumber?: number | null): Promise<string> {
+  const response = await fetchStornoPdf(stornoId);
+  const fileName = stornoFileName(response.headers.get("Content-Disposition"), invoiceNumber);
+  saveBlob(await response.blob(), fileName);
+  return fileName;
+}
+
+/** Shows a Stornorechnung's PDF in `target` (opened on the click); without one it downloads it. */
+export async function openStornoPdfAPI(
+  stornoId: string,
+  target: Window | null,
+  invoiceNumber?: number | null
+): Promise<"opened" | "downloaded"> {
+  let response: Response;
+  try {
+    response = await fetchStornoPdf(stornoId);
+  } catch (error) {
+    target?.close();
+    throw error;
+  }
+  return showPdf(response, target, stornoFileName(response.headers.get("Content-Disposition"), invoiceNumber));
+}
+
+export interface CorrectionResult extends InvoiceView {
+  status: string;
+  /** The new draft. */
+  billing_detail_id: string;
+  correction_of: string;
+  invoice_number: number | null;
+  billing_status: string;
+  issue_error: string | null;
+}
+
+/**
+ * "Korrigierte Rechnung ausstellen" for a cancelled invoice: its lines as a new draft (no number). The
+ * draft is edited and issued like any other (`PUT …/services`, `POST …/regenerate-pdf`).
+ * 409 `correction_exists` carries the existing draft's `billing_detail_id` and `invoice_number`.
+ */
+export async function createCorrectionAPI(billingDetailId: string): Promise<CorrectionResult> {
+  const response = await apiFetch(`${API_BASE_URL}/billing/detail/${encodeURIComponent(billingDetailId)}/correction`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ issue: false }),
+  });
+  return ok(response, "Fehler bei /billing/detail/correction");
 }
 
 // ---------- ZIP and Sammeldruck (spec Feature 2, flow 5; PR step 7) ----------
@@ -1464,6 +1612,12 @@ export interface DashboardSummary {
     /** Issued, unsent invoices whose lines were edited after their PDF was created. */
     pdf_outdated?: number;
     entlastung_confirmed_ready: number;
+    /** Cancelled invoices of the month (not in `issued`). Backend PR 14; absent before. */
+    cancelled?: number;
+    cancelled_total_cents?: number;
+    /** Stornorechnungen listed under the month (negative total). Backend PR 14. */
+    storno_documents?: number;
+    storno_total_cents?: number;
   } | null;
   receivables: {
     issued_not_sent: number;

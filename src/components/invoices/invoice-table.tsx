@@ -7,9 +7,12 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   BadgeCheck,
+  Ban,
   ChevronDown,
   Download,
   Eye,
+  FilePlus,
+  FileText,
   Loader2,
   MoreHorizontal,
   PencilLine,
@@ -17,7 +20,15 @@ import {
   Send,
 } from "lucide-react";
 
-import { openBillingPdfAPI, regenerateBillingPdfAPI, viewBillingPdfAPI, type InvoiceListRow } from "@/lib/api";
+import {
+  createStornoPdfAPI,
+  downloadStornoPdfAPI,
+  openBillingPdfAPI,
+  openStornoPdfAPI,
+  regenerateBillingPdfAPI,
+  viewBillingPdfAPI,
+  type InvoiceListRow,
+} from "@/lib/api";
 import { closingHref } from "@/lib/billing-month";
 import { formatBillingMonth, formatDate } from "@/lib/format";
 import {
@@ -29,6 +40,14 @@ import {
   rowPdfAction,
   sendBlocker,
 } from "@/lib/invoice-list";
+import {
+  canCreateCorrection,
+  isCorrectionDraft,
+  isStornoDocument,
+  relationCaption,
+  stornoAction,
+  stornoBlockText,
+} from "@/lib/storno";
 import { refreshSavedLines } from "@/lib/services-edit";
 import { toast } from "@/lib/toast";
 import { messageOf } from "@/lib/error-text";
@@ -59,6 +78,8 @@ const STATUS: Record<InvoiceListRow["status"], StatusDefinition> = {
   covered_insurance: BILLING_STATUS.covered_insurance,
   not_needed: BILLING_STATUS.not_needed,
   awaiting_reconciliation: BILLING_STATUS.awaiting_reconciliation,
+  cancelled: BILLING_STATUS.storniert,
+  storno: { label: "Stornorechnung", tone: "neutral" },
   no_status: BILLING_STATUS[""],
 };
 
@@ -68,6 +89,7 @@ function artLabel(art: InvoiceListRow["art"]): string {
 }
 
 function rowLabel(row: InvoiceListRow): string {
+  if (isStornoDocument(row)) return `Stornorechnung ${row.invoice_number ?? ""}`.trim();
   return row.invoice_number ? `Rechnung ${row.invoice_number}` : `Entwurf für ${row.patient_name ?? "unbekannten Patienten"}`;
 }
 
@@ -93,6 +115,10 @@ export function InvoiceTable({
   onMarkSent,
   onMarkPaid,
   onEditLines,
+  onCancel,
+  onCorrect,
+  onIssueCorrection,
+  correctionPendingId,
   onSaved,
   onError,
 }: {
@@ -111,6 +137,14 @@ export function InvoiceTable({
   onMarkPaid: (row: InvoiceListRow) => void;
   /** "Leistungen bearbeiten": the shared dialog (spec step 3, reused here). */
   onEditLines: (row: InvoiceListRow) => void;
+  /** "Stornieren": the reason dialog. */
+  onCancel: (row: InvoiceListRow) => void;
+  /** "Korrigierte Rechnung ausstellen" on a cancelled invoice. */
+  onCorrect: (row: InvoiceListRow) => void;
+  /** Issue a korrigierte Rechnung that is still a draft (asks first). */
+  onIssueCorrection: (row: InvoiceListRow) => void;
+  /** The cancelled invoice whose korrigierte Rechnung is being created. */
+  correctionPendingId: string | null;
   onSaved: () => void;
   /** A row action failed: the page shows the text above the table (X4: errors inline, not as toasts). */
   onError: (text: string) => void;
@@ -169,6 +203,10 @@ export function InvoiceTable({
             onMarkSent={() => onMarkSent(row)}
             onMarkPaid={() => onMarkPaid(row)}
             onEditLines={() => onEditLines(row)}
+            onCancel={() => onCancel(row)}
+            onCorrect={() => onCorrect(row)}
+            onIssueCorrection={() => onIssueCorrection(row)}
+            correctionPending={correctionPendingId === row.billing_detail_id}
             onSaved={onSaved}
             onError={onError}
           />
@@ -190,6 +228,10 @@ function InvoiceRow({
   onMarkSent,
   onMarkPaid,
   onEditLines,
+  onCancel,
+  onCorrect,
+  onIssueCorrection,
+  correctionPending,
   onSaved,
   onError,
 }: {
@@ -204,6 +246,10 @@ function InvoiceRow({
   onMarkSent: () => void;
   onMarkPaid: () => void;
   onEditLines: () => void;
+  onCancel: () => void;
+  onCorrect: () => void;
+  onIssueCorrection: () => void;
+  correctionPending: boolean;
   onSaved: () => void;
   onError: (text: string) => void;
 }) {
@@ -220,6 +266,14 @@ function InvoiceRow({
   const issueHref = closingHref(row.list_month, "ausstellen");
   // Sent and paid invoices (V7) and the Leistungspaket have nothing to edit: show their lines instead.
   const editable = !row.locked && row.art !== "leistungspaket";
+  // Storno (backend PR 14). A Stornorechnung has no lines of its own and no "Versendet".
+  const stornoDocument = isStornoDocument(row);
+  const cancelled = row.status === "cancelled";
+  const storno = stornoAction(row);
+  const stornoHint = storno === "blocked" ? stornoBlockText(row.storno_block, row.storno?.invoice_number) : null;
+  const correctable = canCreateCorrection(row);
+  const correctionDraft = isCorrectionDraft(row);
+  const caption = relationCaption(row);
 
   useEffect(() => {
     if (!highlighted) return;
@@ -227,13 +281,19 @@ function InvoiceRow({
   }, [highlighted, reduceMotion]);
 
   const download = useMutation({
-    mutationFn: () => viewBillingPdfAPI(row.billing_detail_id, row.invoice_number),
+    mutationFn: () =>
+      stornoDocument
+        ? downloadStornoPdfAPI(row.billing_detail_id, row.invoice_number)
+        : viewBillingPdfAPI(row.billing_detail_id, row.invoice_number),
     onSuccess: () => toast.success(`${label} heruntergeladen.`),
     onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.")}`),
   });
 
   const view = useMutation({
-    mutationFn: (target: Window | null) => openBillingPdfAPI(row.billing_detail_id, target, row.invoice_number),
+    mutationFn: (target: Window | null) =>
+      stornoDocument
+        ? openStornoPdfAPI(row.billing_detail_id, target, row.invoice_number)
+        : openBillingPdfAPI(row.billing_detail_id, target, row.invoice_number),
     onSuccess: (how) => {
       if (how === "downloaded") toast.success(`${label} heruntergeladen.`);
     },
@@ -253,13 +313,26 @@ function InvoiceRow({
     },
     onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.")}`),
   });
+  // A Stornorechnung whose PDF failed: create it from its frozen snapshot (never replaces one).
+  const stornoPdf = useMutation({
+    mutationFn: () => createStornoPdfAPI(row.billing_detail_id),
+    onSuccess: () => {
+      toast.success(`PDF für ${label} erstellt.`);
+      onSaved();
+    },
+    onError: (e) => onError(`${label}: ${messageOf(e, "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.")}`),
+  });
+  const stornoPdfMissing = stornoDocument && !row.pdf_available;
+
   const regenerateLabel =
     pdfAction === "retry_issue" ? "Erneut ausstellen (Nummer bleibt)" : `PDF neu erstellen (Nummer ${row.invoice_number} bleibt)`;
   const regenerates = pdfAction === "regenerate" || pdfAction === "retry_issue";
 
   const pdfHint = row.pdf_available
     ? null
-    : row.pdf_state === "outdated"
+    : stornoDocument
+      ? "Für diese Stornorechnung gibt es noch kein PDF."
+      : row.pdf_state === "outdated"
       ? "Das PDF zeigt noch die alten Beträge."
       : row.invoice_number
         ? "Für diese Rechnung gibt es kein PDF."
@@ -279,6 +352,7 @@ function InvoiceRow({
           <Checkbox checked={checked} onCheckedChange={(value) => onToggle(value === true)} aria-label={`${label} auswählen`} />
         </TableCell>
         <TableCell className="w-8 pr-0 pl-1">
+          {!stornoDocument && (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -296,6 +370,7 @@ function InvoiceRow({
               aria-hidden="true"
             />
           </Button>
+          )}
         </TableCell>
         <TableCell className="px-2 font-medium text-text-primary tabular-nums">
           {row.invoice_number ?? <span className="text-text-muted">–</span>}
@@ -315,9 +390,14 @@ function InvoiceRow({
           )}
         </TableCell>
         <TableCell
-          className="px-2 text-right font-semibold text-text-primary tabular-nums"
+          className={cn(
+            "px-2 text-right font-semibold text-text-primary tabular-nums",
+            // Cancelled: still listed with its amount, which the Stornorechnung below nets out.
+            cancelled && "font-normal text-text-muted line-through"
+          )}
           title={row.service_packet_cents > 0 ? `inkl. ${formatCents(row.service_packet_cents)} Leistungspaket` : undefined}
         >
+          {cancelled && <span className="sr-only">storniert: </span>}
           {formatCents(row.amount_cents)}
           {row.service_packet_cents > 0 && (
             <span className="sr-only"> inkl. {formatCents(row.service_packet_cents)} Leistungspaket</span>
@@ -332,14 +412,35 @@ function InvoiceRow({
                 PDF veraltet
               </StatusBadge>
             )}
+            {stornoPdfMissing && (
+              <StatusBadge tone="warning" icon title="Für diese Stornorechnung gibt es noch kein PDF.">
+                PDF fehlt
+              </StatusBadge>
+            )}
           </div>
+          {caption && <p className="mt-0.5 max-w-32 text-caption whitespace-normal text-text-secondary tabular-nums">{caption}</p>}
         </TableCell>
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.issued_at)}</TableCell>
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.sent_at)}</TableCell>
         <TableCell className="px-2 text-right tabular-nums">{formatDate(row.paid_at)}</TableCell>
         <TableCell className="pr-3 pl-2">
           <div className="flex items-center justify-end gap-0.5">
-            {regenerates ? (
+            {stornoPdfMissing ? (
+              <IconButton
+                label="PDF erstellen"
+                variant="ghost"
+                size="icon-sm"
+                className="text-warning-foreground"
+                aria-disabled={stornoPdf.isPending}
+                onClick={() => !stornoPdf.isPending && stornoPdf.mutate()}
+              >
+                {stornoPdf.isPending ? (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <FileText strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </IconButton>
+            ) : regenerates ? (
               // The fix sits where the download would be: one click, the number stays.
               <IconButton
                 label={regenerateLabel}
@@ -383,7 +484,20 @@ function InvoiceRow({
                     {regenerateLabel}
                   </DropdownMenuItem>
                 )}
-                {pdfAction === "issue_in_closing" && (
+                {stornoPdfMissing && (
+                  <DropdownMenuItem disabled={stornoPdf.isPending} onClick={() => stornoPdf.mutate()}>
+                    <FileText strokeWidth={1.75} aria-hidden="true" />
+                    PDF erstellen
+                  </DropdownMenuItem>
+                )}
+                {correctionDraft && (
+                  // A korrigierte Rechnung is issued here, behind its own confirmation (next number, PDF).
+                  <DropdownMenuItem onClick={onIssueCorrection}>
+                    <ArrowRight strokeWidth={1.75} aria-hidden="true" />
+                    Korrigierte Rechnung ausstellen
+                  </DropdownMenuItem>
+                )}
+                {pdfAction === "issue_in_closing" && !correctionDraft && (
                   // Issuing gives a permanent number: only in step 4, behind its confirmation (spec A4, A10).
                   <DropdownMenuItem render={<Link href={issueHref} />}>
                     <ArrowRight strokeWidth={1.75} aria-hidden="true" />
@@ -401,6 +515,7 @@ function InvoiceRow({
                   <Eye strokeWidth={1.75} aria-hidden="true" />
                   PDF ansehen
                 </DropdownMenuItem>
+                {!stornoDocument && (
                 <DropdownMenuItem
                   onClick={() => {
                     if (editable) {
@@ -416,7 +531,8 @@ function InvoiceRow({
                   <PencilLine strokeWidth={1.75} aria-hidden="true" />
                   {editable ? "Leistungen bearbeiten" : "Leistungen ansehen"}
                 </DropdownMenuItem>
-                {canMarkPaid(row) ? (
+                )}
+                {stornoDocument || cancelled ? null : canMarkPaid(row) ? (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={onMarkPaid}>
@@ -429,6 +545,37 @@ function InvoiceRow({
                     <Send strokeWidth={1.75} aria-hidden="true" />
                     Als versendet markieren
                   </DropdownMenuItem>
+                )}
+                {correctable && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem disabled={correctionPending} onClick={onCorrect}>
+                      {correctionPending ? (
+                        <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                      ) : (
+                        <FilePlus strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                      Korrigierte Rechnung ausstellen
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {storno !== "hidden" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={storno !== "allowed"}
+                      onClick={onCancel}
+                      className="items-start"
+                    >
+                      <Ban strokeWidth={1.75} aria-hidden="true" className="mt-0.5" />
+                      <span className="flex flex-col">
+                        Stornieren
+                        {/* A disabled menu item shows no tooltip: the reason is written under it. */}
+                        {stornoHint && <span className="max-w-64 text-caption whitespace-normal text-text-secondary">{stornoHint}</span>}
+                      </span>
+                    </DropdownMenuItem>
+                  </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -469,7 +616,17 @@ function InvoiceRow({
                   }}
                   onSaved={onSaved}
                   onEdit={editable ? onEditLines : undefined}
-                  issueHref={row.status === "draft" ? issueHref : undefined}
+                  issueHref={row.status === "draft" && !correctionDraft ? issueHref : undefined}
+                  storno={{
+                    action: storno,
+                    hint: stornoHint,
+                    onCancel,
+                    cancelledBy: cancelled ? (row.storno?.invoice_number ?? row.related_invoice_number ?? null) : null,
+                    cancelledOn: cancelled ? (row.storno?.storno_date ?? null) : null,
+                    onCorrect: correctable ? onCorrect : undefined,
+                    correctionPending,
+                    onIssueCorrection: correctionDraft ? onIssueCorrection : undefined,
+                  }}
                 />
               </motion.div>
             </TableCell>

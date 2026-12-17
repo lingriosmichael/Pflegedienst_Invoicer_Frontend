@@ -51,6 +51,8 @@ import { InvoiceTable, InvoiceTableSkeleton } from "@/components/invoices/invoic
 import { MarkPaidDialog } from "@/components/invoices/mark-paid-dialog";
 import { MarkSentDialog } from "@/components/invoices/mark-sent-dialog";
 import { ServicesDialog, type ServicesDialogTarget } from "@/components/invoices/services-dialog";
+import { StornoDialog } from "@/components/invoices/storno-dialog";
+import { useCorrectionFlow } from "@/components/invoices/correction-flow";
 
 /** Most ids one bulk request takes (backend MAX_BULK_IDS). */
 const MAX_SELECTION = 500;
@@ -71,6 +73,7 @@ function InvoiceList() {
   const [dialogRows, setDialogRows] = useState<InvoiceListRow[] | null>(null);
   const [paidRow, setPaidRow] = useState<InvoiceListRow | null>(null);
   const [editing, setEditing] = useState<ServicesDialogTarget | null>(null);
+  const [cancelRow, setCancelRow] = useState<InvoiceListRow | null>(null);
   const [result, setResult] = useState<MarkInvoicesSentResult | null>(null);
   // X4: a page action's problem stays on the page (inline), not in a toast.
   const [notice, setNotice] = useState<{ tone: "warning" | "error"; text: string } | null>(null);
@@ -159,6 +162,8 @@ function InvoiceList() {
     void queryClient.invalidateQueries({ queryKey: ["invoices"] });
     void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
   };
+
+  const correction = useCorrectionFlow({ onChanged: refresh });
 
   const onMarked = (outcome: MarkInvoicesSentResult) => {
     const done = new Set(outcome.updated.map((u) => u.billing_detail_id));
@@ -278,6 +283,8 @@ function InvoiceList() {
           </Button>
         </Alert>
       )}
+
+      {correction.element}
 
       {(["zip", "pdf"] as const).map((kind) => {
         const outcome = files.outcomes[kind];
@@ -425,6 +432,10 @@ function InvoiceList() {
                     servicePacketAmount: row.service_packet_cents / 100,
                   })
                 }
+                onCancel={setCancelRow}
+                onCorrect={correction.start}
+                onIssueCorrection={correction.issue}
+                correctionPendingId={correction.pendingId}
                 onSaved={refresh}
                 onError={(text) => setNotice({ tone: "error", text })}
               />
@@ -467,6 +478,15 @@ function InvoiceList() {
         onOpenChange={(open) => !open && setEditing(null)}
         onSaved={refresh}
         outdatedHint="Erstellen Sie es in der Zeile mit „PDF neu erstellen“ neu; die Nummer bleibt."
+      />
+      <StornoDialog
+        row={cancelRow}
+        onOpenChange={(open) => !open && setCancelRow(null)}
+        onChanged={refresh}
+        onCorrect={(row) => {
+          setCancelRow(null);
+          correction.start(row);
+        }}
       />
       <MarkPaidDialog row={paidRow} onOpenChange={(open) => !open && setPaidRow(null)} onDone={refresh} />
       <InvoiceFilesDialog

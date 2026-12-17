@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { messageOf } from "@/lib/error-text";
-import { ArrowRight, CircleAlert, Download, FileText, Loader2, Lock, PencilLine, RefreshCw, TriangleAlert } from "lucide-react";
+import { ArrowRight, Ban, CircleAlert, Download, FilePlus, FileText, Loader2, Lock, PencilLine, RefreshCw, TriangleAlert } from "lucide-react";
 import {
   type BillingDetail,
   PdfState,
@@ -13,18 +13,36 @@ import {
   regenerateBillingPdfAPI,
   viewBillingPdfAPI,
 } from "@/lib/api";
-import { formatEuro } from "@/lib/format";
+import { formatDate, formatEuro } from "@/lib/format";
 import { panelPdfAction } from "@/lib/invoice-list";
 import { formatQuantity, refreshSavedLines, round2, servicesQueryKey } from "@/lib/services-edit";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** Sent or paid (V7): the backend refuses edits and a new PDF with the same reason. */
 function lockedNote(status: string): string {
+  if (status === "storniert") return "Diese Rechnung ist storniert. Sie bleibt mit ihrer Nummer und ihrem PDF unverändert.";
   return status === "paid"
     ? "Diese Rechnung ist bezahlt. Bezahlte Rechnungen können in der App nicht mehr geändert werden; das PDF wird nicht neu erstellt."
     : "Diese Rechnung ist versendet. Versendete Rechnungen können in der App nicht mehr geändert werden; das PDF wird nicht neu erstellt.";
+}
+
+/** Storno in the panel (backend PR 14); built by the list row from `lib/storno.ts`. */
+export interface ExpandedRowStorno {
+  action: "allowed" | "blocked" | "hidden";
+  /** Why "Stornieren" is inactive (tooltip). */
+  hint: string | null;
+  onCancel: () => void;
+  /** A cancelled invoice: the Stornorechnung's number and date. */
+  cancelledBy: number | null;
+  cancelledOn: string | null;
+  /** "Korrigierte Rechnung ausstellen" (a cancelled invoice without one yet). */
+  onCorrect?: () => void;
+  correctionPending?: boolean;
+  /** A korrigierte Rechnung that is still a draft: issue it (asks first). */
+  onIssueCorrection?: () => void;
 }
 
 /** What the lines panel needs of an invoice; a `BillingDetail` has all of it. */
@@ -51,6 +69,7 @@ export function ExpandedRow({
   onSaved,
   onEdit,
   issueHref,
+  storno,
 }: {
   billingDetail: ExpandedRowInvoice;
   onSaved: () => void;
@@ -58,6 +77,7 @@ export function ExpandedRow({
   onEdit?: () => void;
   /** A draft: step 4 of "Monat abschließen", where it is issued (the panel never issues it). */
   issueHref?: string;
+  storno?: ExpandedRowStorno;
 }) {
   const queryClient = useQueryClient();
   const id = billingDetail.billing_detail_id;
@@ -141,12 +161,32 @@ export function ExpandedRow({
 
   return (
     <div className="flex flex-col gap-4 border-t border-border bg-surface-subtle p-5">
-      {locked && (
+      {locked && billingDetail.billing_status === "storniert" && storno?.cancelledBy ? (
+        <Alert>
+          <Ban strokeWidth={1.75} aria-hidden="true" />
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <span>
+              Storniert durch Stornorechnung Nr. {storno.cancelledBy}
+              {storno.cancelledOn ? ` vom ${formatDate(storno.cancelledOn)}` : ""}.
+            </span>
+            {storno.onCorrect && (
+              <Button onClick={storno.onCorrect} disabled={storno.correctionPending}>
+                {storno.correctionPending ? (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <FilePlus strokeWidth={1.75} aria-hidden="true" />
+                )}
+                Korrigierte Rechnung ausstellen
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      ) : locked ? (
         <Alert>
           <Lock strokeWidth={1.75} aria-hidden="true" />
           <AlertDescription>{lockedNote(billingDetail.billing_status)}</AlertDescription>
         </Alert>
-      )}
+      ) : null}
 
       {pdfAction === "recreate" && pdfState === "outdated" && (
         <Alert variant="warning">
@@ -252,6 +292,12 @@ export function ExpandedRow({
             {pdfAction === "recreate" ? "PDF neu erstellen" : "PDF erstellen"}
           </Button>
         )}
+        {storno?.onIssueCorrection && (
+          <Button variant="outline" onClick={storno.onIssueCorrection}>
+            Korrigierte Rechnung ausstellen
+            <ArrowRight strokeWidth={1.75} aria-hidden="true" />
+          </Button>
+        )}
         {pdfAction === null && !invoiceNumber && issueHref && (
           <Link href={issueHref} className={buttonVariants({ variant: "outline" })}>
             Wird in „Monat abschließen“ ausgestellt
@@ -264,7 +310,49 @@ export function ExpandedRow({
             Leistungen bearbeiten
           </Button>
         )}
+        {storno && storno.action !== "hidden" && billingDetail.billing_status !== "storniert" && (
+          <StornoButton storno={storno} />
+        )}
       </div>
+    </div>
+  );
+}
+
+/** "Stornieren", set apart on the right. Inactive with the reason as its tooltip (kept focusable). */
+function StornoButton({ storno }: { storno: ExpandedRowStorno }) {
+  const content = (
+    <>
+      <Ban strokeWidth={1.75} aria-hidden="true" />
+      Stornieren
+    </>
+  );
+  if (storno.action === "allowed") {
+    return (
+      <div className="ml-auto">
+        <Button variant="outline" className="text-danger-foreground" onClick={storno.onCancel}>
+          {content}
+        </Button>
+      </div>
+    );
+  }
+  // Disabled buttons get no tooltip: keep it focusable and refuse the click instead.
+  return (
+    <div className="ml-auto">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="outline"
+              className="cursor-not-allowed text-danger-foreground opacity-50 hover:bg-transparent"
+              aria-disabled
+              aria-description={storno.hint ?? undefined}
+            />
+          }
+        >
+          {content}
+        </TooltipTrigger>
+        <TooltipContent className="max-w-72">{storno.hint}</TooltipContent>
+      </Tooltip>
     </div>
   );
 }

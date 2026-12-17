@@ -22,3 +22,12 @@ test("falls back to the invoice number when the header is missing or unsafe", ()
   assert.equal(invoiceFileName('attachment; filename="../etc/passwd.pdf"', 900033), "Rechnung_900033.pdf")
   assert.equal(invoiceFileName(null, null), "Rechnung.pdf")
 })
+
+test("a Stornorechnung keeps the server's name, else falls back to its own prefix", () => {
+  assert.equal(
+    invoiceFileName('attachment; filename="Stornorechnung_4791_Muster-Hans_2026-11.pdf"', 4791, "Stornorechnung"),
+    "Stornorechnung_4791_Muster-Hans_2026-11.pdf"
+  )
+  assert.equal(invoiceFileName(null, 4791, "Stornorechnung"), "Stornorechnung_4791.pdf")
+  assert.equal(invoiceFileName(null, null, "Stornorechnung"), "Stornorechnung.pdf")
+})

@@ -241,3 +241,15 @@ test("the issue button stays busy until the lists are refreshed", async () => {
   })
   assert.deepEqual(events, ["busy", "idle"])
 })
+
+test("done panel names cancelled invoices, which are no longer in 'issued' (backend PR 14)", () => {
+  const base = { issued_total_cents: 481240, last_issued_at: "2026-12-16T09:14:00+01:00", issue_failed: 0, entlastung_confirmed_ready: 0 }
+  assert.equal(
+    monthDoneLines({ month: "092026", invoices: { ...base, issued: 54, cancelled: 1, cancelled_total_cents: 31240 } }).detail,
+    "54 Rechnungen ausgestellt am 16.12.2026 · 4.812,40\u00a0€ · 1 storniert"
+  )
+  assert.equal(
+    monthDoneLines({ month: "092026", invoices: { ...base, issued: 0, issued_total_cents: 0, cancelled: 2 } }).detail,
+    "Keine gültige Rechnung · 2 storniert"
+  )
+})
