@@ -56,12 +56,15 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
   const overdueReceivables = s?.receivables?.overdue ?? 0;
   const openRzh = s?.rzh?.all.decision_needed ?? 0;
   const overdueRzh = s?.rzh?.all.overdue ?? 0;
-  // "davon" only for a subset: the overdue count can include Absetzungen still waiting for an import.
+  const unmatchedRzh = s?.rzh?.all.unmatched ?? 0;
+  // The overdue count covers every open Absetzung, "Nicht zugeordnet" included: name those, so the
+  // numbers add up ("1 · dazu 1 nicht zugeordnet · 2 offen seit mehr als 7 Tagen").
+  const unmatchedRzhText = unmatchedRzh > 0 ? `dazu ${countFormat.format(unmatchedRzh)} nicht zugeordnet` : null;
   const overdueRzhText =
     overdueRzh > 0
       ? overdueRzh <= openRzh
         ? `davon ${countFormat.format(overdueRzh)} seit mehr als 7 Tagen`
-        : `${countFormat.format(overdueRzh)} seit mehr als 7 Tagen offen`
+        : `${countFormat.format(overdueRzh)} offen seit mehr als 7 Tagen`
       : null;
 
   return [
@@ -106,10 +109,11 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
       label: "Absetzungen zu prüfen",
       value: s ? (s.rzh?.all.decision_needed ?? null) : 0,
       href: "/rzh-abgleich#pruefen",
-      hintText: `alle Monate · ${overdueRzhText ?? "keine älter als 7 Tage"}`,
+      hintText: ["alle Monate", unmatchedRzhText, overdueRzhText ?? "keine älter als 7 Tage"].filter(Boolean).join(" · "),
       hint: s?.rzh ? (
         <>
-          alle Monate · {overdueRzhText ? <Warn>{overdueRzhText}</Warn> : "keine älter als 7 Tage"}
+          alle Monate · {unmatchedRzhText && <>{unmatchedRzhText} · </>}
+          {overdueRzhText ? <Warn>{overdueRzhText}</Warn> : "keine älter als 7 Tage"}
         </>
       ) : null,
       isLoading,

@@ -34,7 +34,7 @@ export default function AnalyticsPage() {
       <div className="flex flex-col gap-6">
       <Tabs value={tab} onValueChange={setTab}>
         {/* W1: the tabs wrap onto a second line instead of cutting the last one off. */}
-        <TabsList variant="pill" className="w-full flex-wrap justify-start overflow-visible" aria-label="Auswertung wählen">
+        <TabsList variant="pill" className="w-full flex-wrap justify-start overflow-visible group-data-horizontal/tabs:h-auto" aria-label="Auswertung wählen">
           {TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
