@@ -562,7 +562,7 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
       key: "entlastung-released",
       tone: "neutral",
       title: `${count(released, "Entlastungsrechnung", "Entlastungsrechnungen")} freigegeben, noch nicht ausgestellt`,
-      details: [{ text: "Einzeln im RZH-Abgleich ausstellen" }],
+      details: [{ text: "Im RZH-Abgleich ausstellen" }],
       href: href.rzhReleased,
       linkLabel: "Öffnen",
     })

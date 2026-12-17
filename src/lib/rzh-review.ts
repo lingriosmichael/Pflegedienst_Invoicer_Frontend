@@ -65,14 +65,6 @@ export function dismissTexts(item: ReconciliationItem): { title: string; body: s
   }
 }
 
-/** "Rechnung ausstellen" for a confirmed Privatanteil (R7). */
-export function issueEntlastungTexts(name: string | null | undefined, euros: number): { title: string; body: string } {
-  return {
-    title: `Rechnung über ${euroFormat.format(euros)} für ${displayName(name) || "diesen Patienten"} ausstellen?`,
-    body: "Die Rechnung erhält eine feste Rechnungsnummer. Das lässt sich nicht rückgängig machen.",
-  }
-}
-
 // ---------- patient picker (R4) ----------
 
 function normalizeInsurance(value: string | null | undefined): string {

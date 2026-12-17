@@ -7,6 +7,7 @@ import { CircleAlert, CircleCheck, Loader2, RotateCcw } from "lucide-react";
 
 import {
   getReconciliationCasesAPI,
+  listEntlastungDraftsAPI,
   listReconciliationItemsAPI,
   parseReconciliationSourceAPI,
   type DashboardSummary,
@@ -21,15 +22,18 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RzhCaseCard, RzhCaseCardSkeleton } from "@/components/monatsabschluss/rzh-case-card";
+import { EntlastungIssueBlock, entlastungDraftsKey } from "@/components/rzh/entlastung-issue-block";
 
 /** Query keys the RZH-Abgleich page reads; refreshed after an answer here. */
-const RZH_PAGE_KEYS = [["rzh-reconciliation-items"], ["rzh-eligible-invoices"], ["rzh-reconciliation-batches"]];
+const RZH_PAGE_KEYS = [["rzh-reconciliation-items"], ["entlastung-drafts"], ["rzh-reconciliation-batches"]];
 
 /**
  * Step 2 "RZH prüfen" (spec rzh-automatic §3): a result line and the month's
  * open Absetzungen, one case at a time, each with a suggested answer. No
  * intro text (Michael, 17 Dec 2026). The app confirms nothing by itself:
  * every answer is a click. Never a blocker for the SGB XI invoices (D5).
+ * When no case is left, the month's released Privatanteile are issued here
+ * in one click (§3 item 4).
  */
 export function RzhStep({
   month,
@@ -38,8 +42,11 @@ export function RzhStep({
 }: {
   month: string;
   summary: DashboardSummary;
-  /** After an answer or "Erneut auswerten": refresh, and move on when the step became "Erledigt". */
-  onActionDone: () => Promise<void>;
+  /**
+   * After an answer or "Erneut auswerten": refresh, and move on when the step became "Erledigt".
+   * `advance: false` keeps the step open (invoices to issue are waiting in it).
+   */
+  onActionDone: (options?: { advance?: boolean }) => Promise<void>;
 }) {
   const queryClient = useQueryClient();
   const monthLabel = billingMonthLabel(month);
@@ -77,7 +84,15 @@ export function RzhStep({
     if (options?.stay === false) setCursor((value) => value + 1);
     for (const key of RZH_PAGE_KEYS) queryClient.invalidateQueries({ queryKey: key });
     await casesQuery.refetch();
-    await onActionDone();
+    // The last answer may have released Privatanteile: stay here so they can be issued.
+    let stay = false;
+    try {
+      const drafts = await queryClient.fetchQuery({ queryKey: entlastungDraftsKey(month), queryFn: () => listEntlastungDraftsAPI(month), staleTime: 0 });
+      stay = drafts.count > 0;
+    } catch {
+      stay = true; // The issue block shows its load error with "Erneut versuchen".
+    }
+    await onActionDone(stay ? { advance: false } : undefined);
   };
 
   // ---------- files that could not be evaluated ("Erneut auswerten", unchanged) ----------
@@ -187,6 +202,14 @@ export function RzhStep({
                 ? `Alle Absetzungen für ${monthLabel} sind entschieden.`
                 : `Für ${monthLabel} gibt es keine Absetzungen.`}
             </p>
+          )}
+          {!current && (
+            <section aria-labelledby="entlastung-issue-heading" className="flex flex-col gap-3">
+              <h3 id="entlastung-issue-heading" className="text-title font-semibold text-text-primary">
+                Rechnungen ausstellen
+              </h3>
+              <EntlastungIssueBlock month={month} onChanged={() => onActionDone({ advance: false })} />
+            </section>
           )}
           {itemsQuery.isError && needsItemsForAutoCases(data) && (
             <p className="text-label text-text-secondary">

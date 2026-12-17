@@ -1584,13 +1584,6 @@ export async function dismissReconciliationItemAPI(
   return ok(response, "Fehler beim Abschließen ohne Aktion");
 }
 
-export async function getEligibleReconciliationInvoicesAPI(): Promise<{
-  status: string;
-  invoices: EligibleReconciliationInvoice[];
-}> {
-  const response = await apiFetch(`${API_BASE_URL}/reconciliation/eligible-invoices`);
-  return ok(response, "Fehler beim Laden bestätigter Privatrechnungen");
-}
 export async function getInvoiceCandidatesAPI(): Promise<{ status: string; candidates: InvoiceCandidate[] }> {
   return ok(await apiFetch(`${API_BASE_URL}/reconciliation/invoice-candidates`), "Fehler beim Laden der Rechnungsauswahl");
 }
@@ -1598,15 +1591,84 @@ export async function approveInvoiceCandidatesAPI(billingDetailIds: string[]): P
   return ok(await apiFetch(`${API_BASE_URL}/reconciliation/invoice-candidates/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ billing_detail_ids: billingDetailIds }) }), "Fehler beim Freigeben der Rechnungsauswahl");
 }
 
-export async function issueEligibleReconciliationInvoiceAPI(billingDetailId: string): Promise<{
-  status: "generated" | "already_generated";
+
+// ---------- the month's Entlastung invoices in one click (backend PR 19, app/entlastung_issuance.py) ----------
+
+/** One released Privatanteil still to issue (a draft, or a failed issue that keeps its number). */
+export interface EntlastungDraft extends InvoiceView {
   billing_detail_id: string;
+  care_event_id: string;
+  patient_id: string;
+  patient_name: string;
+  /** MMYYYY of the service (Leistungsmonat). */
+  leistungsmonat: string | null;
+  period_start_date: string | null;
+  period_end_date: string | null;
+  /** Abrechnungsmonat of the RZH file that carried the Absetzung. */
+  file_month: string | null;
+  /** RZH reason of the Absetzung, e.g. `DIRECT_PAYMENT`. */
+  reason_code: string | null;
+  /** Set after a failed issue: issuing again keeps it. */
   invoice_number: number | null;
-}> {
-  const response = await apiFetch(`${API_BASE_URL}/reconciliation/eligible-invoices/${billingDetailId}/issue`, {
+  issue_failed: boolean;
+  /** A korrigierte Rechnung of a cancelled Entlastung invoice. */
+  correction_of: string | null;
+  amount_cents: number;
+}
+
+export interface EntlastungDrafts {
+  status: string;
+  invoicing_month: string;
+  candidates: EntlastungDraft[];
+  count: number;
+  total_cents: number;
+}
+
+export type EntlastungIssueReason = "not_ready" | "issued_meanwhile" | "not_eligible" | "render_failed";
+
+export interface EntlastungIssueRow {
+  billing_detail_id: string;
+  /** Null when numbering itself failed. */
+  invoice_number: number | null;
+  patient_name: string;
+  leistungsmonat: string | null;
+  amount_cents: number;
+  /** Month the invoice list shows it under (D6). */
+  list_month: string | null;
+  /** Failed and skipped rows only. */
+  reason_code?: EntlastungIssueReason;
+  reason?: string;
+}
+
+export interface EntlastungIssueAllResult {
+  status: string;
+  invoicing_month: string;
+  total_cases: number;
+  generated: number;
+  failed: number;
+  skipped: number;
+  issued: EntlastungIssueRow[];
+  issued_total_cents: number;
+  failed_rows: EntlastungIssueRow[];
+  skipped_rows: EntlastungIssueRow[];
+}
+
+/** Read-only: the month's released Entlastung Privatanteile still to issue, with count and total. */
+export async function listEntlastungDraftsAPI(month: string): Promise<EntlastungDrafts> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/reconciliation/entlastung-invoices/drafts?abrechnungsmonat=${encodeURIComponent(month)}`
+  );
+  return ok(response, "Fehler beim Laden der freigegebenen Privatanteile");
+}
+
+/** Issues exactly the rows the confirm dialog listed (others come back in `skipped_rows`). */
+export async function issueAllEntlastungInvoicesAPI(month: string, billingDetailIds: string[]): Promise<EntlastungIssueAllResult> {
+  const response = await apiFetch(`${API_BASE_URL}/reconciliation/entlastung-invoices/issue-all`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ abrechnungsmonat: month, billing_detail_ids: billingDetailIds }),
   });
-  return ok(response, "Fehler beim Erstellen der bestätigten Privatrechnung");
+  return ok(response, "Fehler beim Ausstellen der Entlastungsrechnungen");
 }
 
 export async function replayEntlastungDryRunAPI(

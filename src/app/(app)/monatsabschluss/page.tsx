@@ -185,9 +185,12 @@ function MonthClosing() {
   // visit, close it and open the next one. Step 3 never moves on by itself:
   // its table is the check, "Weiter" is the way on. Step 4 keeps its result
   // list open.
-  const onActionDone = async (key: "import" | "rzh", before: string | null) => {
+  // `advance: false` (step 2 with invoices to issue): stay, and keep the open steps as they
+  // are now, so the derived first open step does not jump to step 3 either.
+  const onActionDone = async (key: "import" | "rzh", before: string | null, options?: { advance?: boolean }) => {
+    if (options?.advance === false) setOpenState((previous) => (previous?.month === month ? previous : { month, open: openSteps }));
     const result = await refetch();
-    if (!result.data || before === "done") return;
+    if (!result.data || before === "done" || options?.advance === false) return;
     const after = deriveMonthOverview(result.data).steps.find((step) => step.key === key)?.state;
     if (after === "done") advance(key);
   };
@@ -301,7 +304,7 @@ function MonthClosing() {
                       onBusyChange={onImportBusy}
                     />
                   ) : key === "rzh" ? (
-                    <RzhStep month={month} summary={fresh} onActionDone={() => onActionDone("rzh", step.state)} />
+                    <RzhStep month={month} summary={fresh} onActionDone={(options) => onActionDone("rzh", step.state, options)} />
                   ) : key === "corrections" ? (
                     <CorrectionsStep month={month} summary={fresh} drafts={drafts} onChanged={refreshAll} />
                   ) : (
