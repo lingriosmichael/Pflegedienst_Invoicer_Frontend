@@ -248,6 +248,19 @@ test("H: a missing section is unavailable and skipped for the next action", () =
   assert.equal(o.next, null)
 })
 
+test("H: Zu erledigen keeps one 'nicht verfügbar' row for the missing section and the other to-dos", () => {
+  const o = deriveMonthOverview(DASHBOARD_FIXTURES.H())
+  const rzh = o.rows.find((row) => row.key === "step-rzh")
+  assert.ok(rzh, "the unavailable RZH step is listed")
+  assert.equal(rzh.title, "Stand des RZH-Abgleichs nicht verfügbar")
+  assert.equal(rzh.linkLabel, "Öffnen")
+  assert.equal(o.rows.filter((row) => row.title.includes("nicht verfügbar")).length, 1)
+
+  // Another open to-do (here: unsent invoices) still shows next to it.
+  const withOther = deriveMonthOverview(DASHBOARD_FIXTURES.H(), { issuedNotSentThisMonth: 2 })
+  assert.deepEqual(withOther.rows.map((row) => row.key), ["step-rzh", "issued-not-sent"])
+})
+
 test("a sent invoice is not a draft: drafts come only from the summary", () => {
   const o = deriveMonthOverview(baseSummary())
   assert.equal(o.steps[3].state, "done")

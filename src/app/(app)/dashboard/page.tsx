@@ -82,6 +82,7 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
         ) : (
           `für ${monthLabel}`
         ),
+      warning: late > 0 ? `${countFormat.format(late)} zurückgehalten` : null,
       isLoading,
     },
     {
@@ -99,6 +100,7 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
           )}
         </>
       ) : null,
+      warning: s?.receivables && overdueReceivables > 0 ? `${countFormat.format(overdueReceivables)} überfällig` : null,
       isLoading,
     },
     {
@@ -143,6 +145,15 @@ function keyFigures(summary: DashboardSummary | undefined, month: string, isLoad
           )}
         </>
       ) : null,
+      warning:
+        [
+          overdueRzhText,
+          rzhOpen && rzhOpen.otherMonthsOverdue > 0 && otherMonthsText
+            ? `${countFormat.format(rzhOpen.otherMonthsOverdue)} aus anderen Monaten älter als 7 Tage`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || null,
       isLoading,
     },
   ];

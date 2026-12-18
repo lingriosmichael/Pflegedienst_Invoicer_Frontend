@@ -366,14 +366,14 @@ export function compactPeriod(start: string, end: string): string {
 }
 
 /**
- * "Stand" (V1): the latest of Ausgestellt, Versendet and Bezahlt in one
- * column, e.g. { label: "versendet", date: "12.09.2026" }. Null for drafts.
+ * "Stand" (V1): the later of Ausgestellt and Versendet in one column, e.g.
+ * { label: "versendet", at: "2026-09-12" }. Null for drafts. Bezahlt keeps its
+ * own column (Michael, 17 Dec 2026: the Bezahlt bits stay as they are).
  */
-export function rowStand(row: { issued_at: string | null; sent_at: string | null; paid_at: string | null }): {
-  label: "bezahlt" | "versendet" | "ausgestellt"
+export function rowStand(row: { issued_at: string | null; sent_at: string | null; paid_at?: string | null }): {
+  label: "versendet" | "ausgestellt"
   at: string
 } | null {
-  if (row.paid_at) return { label: "bezahlt", at: row.paid_at }
   if (row.sent_at) return { label: "versendet", at: row.sent_at }
   if (row.issued_at) return { label: "ausgestellt", at: row.issued_at }
   return null

@@ -249,7 +249,8 @@ test("V1: Leistungszeitraum on one line", () => {
 
 test("V1: Stand shows the latest step", () => {
   assert.deepEqual(rowStand({ issued_at: "2026-09-10", sent_at: "2026-09-12", paid_at: null }), { label: "versendet", at: "2026-09-12" })
-  assert.deepEqual(rowStand({ issued_at: "2026-09-10", sent_at: "2026-09-12", paid_at: "2026-10-01" }), { label: "bezahlt", at: "2026-10-01" })
+  // Bezahlt has its own column: a paid invoice's Stand stays "versendet".
+  assert.deepEqual(rowStand({ issued_at: "2026-09-10", sent_at: "2026-09-12", paid_at: "2026-10-01" }), { label: "versendet", at: "2026-09-12" })
   assert.deepEqual(rowStand({ issued_at: "2026-09-10", sent_at: null, paid_at: null }), { label: "ausgestellt", at: "2026-09-10" })
   assert.equal(rowStand({ issued_at: null, sent_at: null, paid_at: null }), null)
 })
