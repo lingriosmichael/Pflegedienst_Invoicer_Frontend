@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { CircleX } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default function LoginPage() {
@@ -49,7 +50,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-1 items-center justify-center bg-app-radial p-4">
+    // L1: anchored at a fixed top offset, so an error grows the card downwards
+    // instead of moving the whole block up.
+    <main className="flex min-h-screen flex-1 items-start justify-center bg-app-radial p-4 pt-[12vh]">
       <div className="flex w-full max-w-sm flex-col items-center gap-8">
         <Image
           src="/brand/logo.png"
@@ -90,6 +93,7 @@ export default function LoginPage() {
               </div>
               {error && (
                 <Alert variant="destructive" role="alert">
+                  <CircleX aria-hidden="true" />
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}

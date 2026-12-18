@@ -28,7 +28,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
+import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   AlertDialog,
@@ -198,11 +198,21 @@ function PatientsPageContent() {
           </AlertDescription>
         </Alert>
       ) : isLoading ? (
-        <Card>
-          <CardContent className="flex flex-col gap-2" role="status" aria-label="Patienten werden geladen">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-10 w-full" />
-            ))}
+        <Card className="gap-0 py-0">
+          <CardContent>
+            <TableSkeleton
+              label="Patienten werden geladen"
+              flush
+              containerClassName="border-y-0"
+              columns={[
+                { label: "Name", bar: "w-36" },
+                { label: "Geburtsdatum", bar: "w-20" },
+                { label: "Pflegegrad", bar: "w-8" },
+                { label: "Leistungspaket", bar: "w-16" },
+                { label: "Adresse", bar: "w-56" },
+                {},
+              ]}
+            />
           </CardContent>
         </Card>
       ) : data && data.length === 0 ? (

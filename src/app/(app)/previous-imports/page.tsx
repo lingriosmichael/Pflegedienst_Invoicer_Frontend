@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { History, RefreshCw } from "lucide-react";
+import { History } from "lucide-react";
 import { listPreviousImportsAPI } from "@/lib/api";
 import { closingHref } from "@/lib/billing-month";
+import { storedFileDisplayName } from "@/lib/rzh-cases";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -28,34 +29,22 @@ function formatDate(modified: number) {
 }
 
 export default function PreviousImportsPage() {
-  const { data, isLoading, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ["previous-imports"],
     queryFn: () => listPreviousImportsAPI().then((d) => d.files || []),
   });
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Importierte Dateien"
-        // History only (Michael, 17 Dec 2026: one place to upload, step 1 of "Monat abschließen";
-        // the empty state links there).
-        actions={
-          <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
-            <RefreshCw
-              className={isFetching ? "animate-spin motion-reduce:animate-none" : undefined}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            Aktualisieren
-          </Button>
-        }
-      />
+      {/* History only (Michael, 17 Dec 2026: one place to upload, step 1 of "Monat
+          abschließen"; the empty state links there). I1: no manual refresh. */}
+      <PageHeader title="Importierte Dateien" />
 
-    <Card>
-      <CardContent>
+    <Card className="gap-0 py-0">
+      <CardContent className="has-[>[role=status]]:py-5 has-[>[data-slot=alert]]:py-5 has-[>[data-slot=empty-state]]:py-5">
         {error && (
           <Alert variant="destructive" className="mb-4">
-            <AlertDescription>Die importierten Dateien konnten nicht geladen werden. Bitte versuchen Sie es mit „Aktualisieren“ erneut.</AlertDescription>
+            <AlertDescription>Die importierten Dateien konnten nicht geladen werden. Bitte laden Sie die Seite neu.</AlertDescription>
           </Alert>
         )}
 
@@ -77,7 +66,7 @@ export default function PreviousImportsPage() {
             }
           />
         ) : (
-          <Table flush="end">
+          <Table flush containerClassName="border-y-0">
             <TableHeader>
               <TableRow>
                 <TableHead>Dateiname</TableHead>
@@ -88,8 +77,9 @@ export default function PreviousImportsPage() {
             <TableBody>
               {data?.map((file) => (
                 <TableRow key={file.filename}>
-                  <TableCell className="max-w-96 truncate font-medium text-text-primary" title={file.filename}>
-                    {file.filename}
+                  {/* I1: the name as uploaded, without the internal upload id (as on RZH-Abgleich). */}
+                  <TableCell className="max-w-96 truncate font-medium text-text-primary" title={storedFileDisplayName(file.filename)}>
+                    {storedFileDisplayName(file.filename)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatFileSize(file.size)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatDate(file.modified)}</TableCell>

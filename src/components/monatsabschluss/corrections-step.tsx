@@ -56,6 +56,9 @@ export function CorrectionsStep({
     Math.max(c?.late_blocks_held_back ?? 0, lateBlocks.length) + (c?.late_blocks_nachberechnung ?? 0) + (c?.late_blocks_closed ?? 0);
   // Step 4 done: a Nachberechnung can be issued at once instead of waiting there as a draft.
   const issueDone = deriveMonthOverview(summary).steps.find((step) => step.key === "issue")?.state === "done";
+  // M5: with nothing left to issue, the open decisions lead the step.
+  const lateFirst = !drafts.isError && !drafts.isPending && candidates.length === 0;
+  const late = <LateBlocks month={month} count={lateCount} offerIssue={issueDone} onResolved={onChanged} />;
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,19 +107,22 @@ export function CorrectionsStep({
       ) : drafts.isPending ? (
         <DraftsSkeleton preparing={drafts.preparing} />
       ) : candidates.length === 0 ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="flex items-center gap-2 text-body text-text-secondary">
+        // M5: what still needs a decision comes first; the "done" line follows
+        // with a text link (not a second button next to the decisions).
+        <>
+          {lateFirst && late}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-text-secondary">
             <CircleCheck className="size-4 text-green" strokeWidth={1.75} aria-hidden="true" />
             {issued > 0
               ? `${lateBlocks.length > 0 ? "Alle anderen" : "Alle"} SGB-XI-Leistungen für ${monthLabel} sind abgerechnet.`
               : `Für ${monthLabel} gibt es keine SGB-XI-Rechnungsentwürfe.`}
+            {issued > 0 && (
+              <Link href={`/rechnungen?monat=${month}`} className={cn(buttonVariants({ variant: "link" }), "h-auto px-0")}>
+                Rechnungen ansehen
+              </Link>
+            )}
           </p>
-          {issued > 0 && (
-            <Link href={`/rechnungen?monat=${month}`} className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
-              Rechnungen ansehen
-            </Link>
-          )}
-        </div>
+        </>
       ) : (
         <>
           <p className="text-body text-text-primary">
@@ -151,7 +157,7 @@ export function CorrectionsStep({
         </>
       )}
 
-      <LateBlocks month={month} count={lateCount} offerIssue={issueDone} onResolved={onChanged} />
+      {!lateFirst && late}
 
       <ServicesDialog
         target={editing}

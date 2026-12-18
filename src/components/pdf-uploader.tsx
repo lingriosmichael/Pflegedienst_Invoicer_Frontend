@@ -5,6 +5,7 @@ import { useDropzone } from "react-dropzone";
 import { Loader2, UploadCloud } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 
 type Props = {
   /** "Abrechnungsdatei für November 2026 hochladen" */
@@ -62,6 +63,12 @@ export function PdfDropZone({ title, busyText, disabled = false, onFile, errorId
         <UploadCloud className="size-5 text-primary" strokeWidth={1.75} aria-hidden="true" />
       )}
       <p className="text-title font-semibold text-text-primary">{title}</p>
+      {/* M7: a visible button; the whole zone is the control, so this is only its face. */}
+      {!busy && (
+        <span aria-hidden="true" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "my-1", disabled && "text-text-disabled")}>
+          Datei auswählen
+        </span>
+      )}
       <p className="text-label text-text-secondary" role={busy ? "status" : undefined}>
         {busyText ?? "PDF, höchstens 50 MB"}
       </p>

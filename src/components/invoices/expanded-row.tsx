@@ -270,33 +270,30 @@ export function ExpandedRow({
         </TableBody>
       </Table>
 
-      <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-table tabular-nums">
-        <div className="flex gap-1.5">
-          <dt className="text-text-secondary">Leistungssumme:</dt>
-          <dd className="font-medium text-text-primary">{formatEuro(serviceTotal)}</dd>
-        </div>
+      {/* V5: the same right-aligned, stacked totals as in "Leistungen bearbeiten", under the Summe column. */}
+      <dl className="ml-auto grid w-full max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 pr-4 text-table tabular-nums">
+        <dt className="text-text-secondary">Leistungssumme</dt>
+        <dd className="text-right text-text-primary">{formatEuro(serviceTotal)}</dd>
         {billingDetail.event_type !== "ServicePacket" && (
-          <div className="flex gap-1.5">
-            <dt className="text-text-secondary">Von der Kasse bezahlt:</dt>
-            <dd className="text-text-primary">{formatEuro(data?.sum_covered ?? 0)}</dd>
-          </div>
+          <>
+            <dt className="text-text-secondary">Von der Kasse bezahlt</dt>
+            <dd className="text-right text-text-primary">{formatEuro(data?.sum_covered ?? 0)}</dd>
+          </>
         )}
         {isSgbXI && (
-          <div className="flex gap-1.5">
-            <dt className="text-text-secondary">Investitionskosten (6 %):</dt>
-            <dd className="text-text-primary">{formatEuro(round2(serviceTotal * 0.06))}</dd>
-          </div>
+          <>
+            <dt className="text-text-secondary">Investitionskosten (6 %)</dt>
+            <dd className="text-right text-text-primary">{formatEuro(round2(serviceTotal * 0.06))}</dd>
+          </>
         )}
         {packet > 0 && (
-          <div className="flex gap-1.5">
-            <dt className="text-text-secondary">Leistungspaket:</dt>
-            <dd className="text-text-primary">{formatEuro(packet)}</dd>
-          </div>
+          <>
+            <dt className="text-text-secondary">Leistungspaket</dt>
+            <dd className="text-right text-text-primary">{formatEuro(packet)}</dd>
+          </>
         )}
-        <div className="flex gap-1.5">
-          <dt className="font-semibold text-text-primary">Rechnungsbetrag:</dt>
-          <dd className="font-semibold text-text-primary">{formatEuro(invoiceAmount)}</dd>
-        </div>
+        <dt className="mt-1 border-t border-border-default pt-2 font-semibold text-text-primary">Rechnungsbetrag</dt>
+        <dd className="mt-1 border-t border-border-default pt-2 text-right font-semibold text-text-primary">{formatEuro(invoiceAmount)}</dd>
       </dl>
 
       <div className="flex flex-wrap gap-2">
