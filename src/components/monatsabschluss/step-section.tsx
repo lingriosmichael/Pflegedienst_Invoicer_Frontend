@@ -97,7 +97,7 @@ export function StepSection({
           >
             {name}
           </h2>
-          <p className={cn("mt-0.5 text-label", blockedBy ? "text-text-disabled" : "text-text-secondary")}>
+          <p className="mt-0.5 text-label text-text-secondary">
             {blockedBy ?? result}
           </p>
         </div>

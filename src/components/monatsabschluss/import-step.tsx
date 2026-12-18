@@ -307,13 +307,32 @@ export function ImportStep({
   const fileErrorId = "import-datei-fehler";
   const busyText = phase === "uploading" ? "Datei wird hochgeladen …" : phase === "preparing" ? "Datei wird vorbereitet …" : null;
 
+  // M4: "Weitere Datei hochladen" sits in the (last) file row, not on a line of its own.
+  const addFile = !adding && (
+    <Button
+      variant="link"
+      size="sm"
+      className="ml-auto h-auto px-0"
+      disabled={busy}
+      onClick={() => {
+        setAdding(true);
+        setFileError(null);
+        setNotice(null);
+      }}
+    >
+      <Plus aria-hidden="true" />
+      Weitere Datei hochladen
+    </Button>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       {hasFiles && (
         <div className="rounded-lg border border-border-default bg-surface-subtle">
           <ul className="divide-y divide-border-subtle" aria-label={`Abrechnungsdateien für ${monthLabel}`}>
-            {files.map((file) => {
+            {files.map((file, index) => {
               const count = fileCountText(file);
+              const last = index === files.length - 1 && !preparedOnly;
               return (
                 <li key={file.importId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
                   <FileText className="size-4 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
@@ -321,6 +340,7 @@ export function ImportStep({
                     {file.displayName}
                   </span>
                   {count && <span className="text-table text-text-secondary tabular-nums">{count}</span>}
+                  {last && addFile}
                 </li>
               );
             })}
@@ -328,29 +348,12 @@ export function ImportStep({
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
                 <FileText className="size-4 shrink-0 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-table font-medium text-text-primary">{preparedOnly.displayName}</span>
+                {addFile}
               </li>
             )}
           </ul>
-          {(line || !adding) && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-subtle px-4 py-2">
-              {line && <span className="flex-1 text-label text-text-secondary tabular-nums">{line}</span>}
-              {!adding && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="ml-auto h-auto px-0"
-                  disabled={busy}
-                  onClick={() => {
-                    setAdding(true);
-                    setFileError(null);
-                    setNotice(null);
-                  }}
-                >
-                  <Plus aria-hidden="true" />
-                  Weitere Datei hochladen
-                </Button>
-              )}
-            </div>
+          {line && (
+            <div className="border-t border-border-subtle px-4 py-2 text-label text-text-secondary tabular-nums">{line}</div>
           )}
         </div>
       )}

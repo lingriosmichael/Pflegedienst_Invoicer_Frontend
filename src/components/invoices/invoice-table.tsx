@@ -67,7 +67,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { BILLING_STATUS, StatusBadge, type StatusDefinition } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ExpandedRow } from "./expanded-row";
@@ -100,11 +100,22 @@ function rowLabel(row: InvoiceListRow): string {
 
 export function InvoiceTableSkeleton() {
   return (
-    <div className="flex flex-col gap-2 p-4" role="status" aria-label="Rechnungen werden geladen">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <Skeleton key={i} className="h-10 w-full" />
-      ))}
-    </div>
+    <TableSkeleton
+      label="Rechnungen werden geladen"
+      rows={8}
+      columns={[
+        { className: "w-10 pr-0 pl-4" },
+        { className: "w-8 pr-0 pl-1" },
+        { label: "Nr.", bar: "w-14", className: "px-2" },
+        { label: "Patient", bar: "w-32", className: "px-2" },
+        { label: "Art", bar: "w-20", className: "px-2" },
+        { label: "Leistungszeitraum", bar: "w-24", className: "px-2" },
+        { label: "Betrag", bar: "w-16", align: "right", className: "px-2" },
+        { label: "Status", bar: "w-16", className: "px-2" },
+        { label: "Stand", bar: "w-28", className: "px-2" },
+        { className: "pr-3 pl-2" },
+      ]}
+    />
   );
 }
 

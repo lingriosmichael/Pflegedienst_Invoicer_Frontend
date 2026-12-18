@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { CircleAlert, CircleCheck, Download, FileText, Info, Loader2, RotateCcw } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, FileText, Info, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
 
 import {
   issueAllSgbxiInvoicesAPI,
@@ -365,12 +365,23 @@ export function IssueStep({
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent initialFocus={cancelRef}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{issueConfirmTitle(scope.count, alreadyIssued)}</AlertDialogTitle>
-            <AlertDialogDescription>Das lässt sich nicht rückgängig machen.</AlertDialogDescription>
+            {/* X1: the title leads, the irreversible note is a warning, the numbers sit in a panel. */}
+            <AlertDialogTitle className="text-section">{issueConfirmTitle(scope.count, alreadyIssued)}</AlertDialogTitle>
+            <AlertDialogDescription className="flex items-center gap-2 font-medium text-warning-foreground">
+              <TriangleAlert className="size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+              Das lässt sich nicht rückgängig machen.
+            </AlertDialogDescription>
           </AlertDialogHeader>
-          <p className="text-table font-medium tabular-nums text-text-primary">
-            {monthLabel} · {countAndTotal(scope.count, scope.cents)}
-          </p>
+          <dl className="grid grid-cols-2 rounded-lg border border-border-default bg-surface-subtle tabular-nums">
+            <div className="px-4 py-3">
+              <dt className="text-label text-text-secondary">{monthLabel}</dt>
+              <dd className="text-section font-semibold text-text-primary">{scope.count === 1 ? "1 Rechnung" : `${scope.count} Rechnungen`}</dd>
+            </div>
+            <div className="border-l border-border-default px-4 py-3 text-right">
+              <dt className="text-label text-text-secondary">Summe</dt>
+              <dd className="text-section font-semibold text-text-primary">{euroFromCents(scope.cents)}</dd>
+            </div>
+          </dl>
           {retryNote && <p className="text-label text-text-secondary">{retryNote}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel ref={cancelRef}>Abbrechen</AlertDialogCancel>

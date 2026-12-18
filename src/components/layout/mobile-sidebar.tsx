@@ -4,7 +4,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 
-import { NavList } from "./nav-list";
+import { HelpLink, NavList } from "./nav-list";
 import { SidebarLogo } from "./sidebar-logo";
 import { SidebarProfile } from "./sidebar-profile";
 
@@ -104,7 +104,10 @@ export function MobileSidebar({
               <NavList onNavigate={onClose} firstLinkRef={firstLinkRef} />
             </div>
             <div className="px-3.5 pb-5">
-              <SidebarProfile />
+              <HelpLink onNavigate={onClose} />
+              <div className="mt-2">
+                <SidebarProfile />
+              </div>
             </div>
           </motion.div>
         </div>

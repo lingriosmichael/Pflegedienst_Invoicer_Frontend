@@ -3,11 +3,32 @@
 import { useId } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CircleHelp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { CountBadge } from "@/components/ui/count-badge";
 import { NAV_GROUPS, isNavItemActive, type NavItem } from "./nav-items";
 import { useNavCounts } from "./use-nav-counts";
+
+const navLinkClass = (active: boolean) =>
+  cn(
+    "group flex h-10 items-center gap-2.5 rounded-lg px-3 text-table whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar motion-reduce:transition-none max-lg:h-11",
+    active ? "bg-primary-soft font-semibold text-primary-hover" : "text-text-nav hover:bg-surface-hover hover:text-text-primary"
+  );
+
+const navIconClass = (active: boolean) =>
+  cn("size-4 shrink-0", active ? "text-primary-hover" : "text-text-secondary group-hover:text-text-primary");
+
+/** G14: "Hilfe" in the sidebar footer, above the profile box. */
+export function HelpLink({ onNavigate }: { onNavigate?: () => void }) {
+  const active = isNavItemActive(usePathname(), "/hilfe");
+  return (
+    <Link href="/hilfe" onClick={onNavigate} aria-current={active ? "page" : undefined} className={navLinkClass(active)}>
+      <CircleHelp className={navIconClass(active)} strokeWidth={1.75} aria-hidden="true" />
+      <span className="truncate">Hilfe</span>
+    </Link>
+  );
+}
 
 function plural(n: number, one: string, other: string) {
   return `${n} ${n === 1 ? one : other}`;
@@ -46,7 +67,7 @@ export function NavList({
             {group.label && (
               <h2
                 id={headingId}
-                className="mb-2 px-2.5 text-eyebrow font-semibold tracking-[0.08em] text-text-secondary uppercase"
+                className="mb-2 px-2.5 text-caption font-semibold tracking-[0.06em] text-text-secondary uppercase"
               >
                 {group.label}
               </h2>
@@ -65,18 +86,10 @@ export function NavList({
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       aria-label={badge?.label}
-                      className={cn(
-                        "group flex h-10 items-center gap-2.5 rounded-lg px-3 text-table whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar motion-reduce:transition-none max-lg:h-11",
-                        active
-                          ? "bg-primary-soft font-semibold text-primary-hover"
-                          : "text-text-nav hover:bg-surface-hover hover:text-text-primary"
-                      )}
+                      className={navLinkClass(active)}
                     >
                       <Icon
-                        className={cn(
-                          "size-4 shrink-0",
-                          active ? "text-primary-hover" : "text-text-secondary group-hover:text-text-primary"
-                        )}
+                        className={navIconClass(active)}
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />

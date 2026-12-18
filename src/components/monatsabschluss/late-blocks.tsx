@@ -105,7 +105,7 @@ export function LateBlocks({
           </>
         ) : (
           <>
-            <CircleAlert className="size-4 shrink-0 text-warning-foreground" strokeWidth={2} aria-hidden="true" />
+            <TriangleAlert className="size-4 shrink-0 text-warning-foreground" strokeWidth={2} aria-hidden="true" />
             {query.isSuccess ? openHeading(open.length) : "Nachgereichte Leistungen"}
           </>
         )}
