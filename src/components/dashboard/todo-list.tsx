@@ -1,22 +1,21 @@
 import Link from "next/link";
 import { ChevronRight, CircleCheck } from "lucide-react";
 
-import type { RowTone, StepState, TodoRow } from "@/lib/month-steps";
+import type { RowTone, TodoRow } from "@/lib/month-steps";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import { STEP_STATE, StatusBadge, type StatusDefinition } from "@/components/ui/status-badge";
 
+/**
+ * D2: one signal per row, the dot (Michael's mockup). Amber = needs attention
+ * (the next step included), red = an error, grey = info. State badges belong
+ * on "Monat abschließen".
+ */
 const DOT: Record<Exclude<RowTone, "success">, string> = {
   next: "bg-amber",
   warning: "bg-amber",
   danger: "bg-red",
-  neutral: "bg-primary-border",
+  neutral: "bg-text-muted",
   done: "bg-text-disabled",
-};
-
-const STEP_STATUS: Record<StepState, StatusDefinition> = {
-  ...STEP_STATE,
-  unavailable: { label: "Nicht verfügbar", tone: "neutral" },
 };
 
 function Row({ row }: { row: TodoRow }) {
@@ -47,7 +46,6 @@ function Row({ row }: { row: TodoRow }) {
           </p>
         )}
       </div>
-      {row.step && <StatusBadge status={STEP_STATUS[row.step.state]} className="max-sm:hidden" />}
       {row.href && row.linkLabel && (
         <Link
           href={row.href}

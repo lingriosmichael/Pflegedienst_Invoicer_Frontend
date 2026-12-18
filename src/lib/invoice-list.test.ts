@@ -5,6 +5,8 @@ import assert from "node:assert/strict"
 import type { InvoiceListTotals, InvoiceStatusCode } from "./api"
 import {
   canMarkPaid,
+  compactPeriod,
+  rowStand,
   chipCount,
   hasActiveFilter,
   invoiceApiParams,
@@ -236,4 +238,19 @@ test("Storno: chips for Storniert and Stornorechnung, net total, no Versendet fo
   // Locked: no new PDF and no issuing from the row.
   assert.equal(rowPdfAction({ status: "cancelled", invoice_number: 4711, pdf_state: "current", locked: true }), null)
   assert.equal(rowPdfAction({ status: "storno", invoice_number: 4791, pdf_state: "missing", locked: true }), null)
+})
+
+test("V1: Leistungszeitraum on one line", () => {
+  assert.equal(compactPeriod("01.11.2026", "30.11.2026"), "01.–30.11.2026")
+  assert.equal(compactPeriod("15.10.2026", "14.11.2026"), "15.10.–14.11.2026")
+  assert.equal(compactPeriod("15.12.2025", "14.01.2026"), "15.12.2025–14.01.2026")
+  assert.equal(compactPeriod("03.11.2026", "03.11.2026"), "03.11.2026")
+})
+
+test("V1: Stand shows the latest step", () => {
+  assert.deepEqual(rowStand({ issued_at: "2026-09-10", sent_at: "2026-09-12", paid_at: null }), { label: "versendet", at: "2026-09-12" })
+  // Bezahlt has its own column: a paid invoice's Stand stays "versendet".
+  assert.deepEqual(rowStand({ issued_at: "2026-09-10", sent_at: "2026-09-12", paid_at: "2026-10-01" }), { label: "versendet", at: "2026-09-12" })
+  assert.deepEqual(rowStand({ issued_at: "2026-09-10", sent_at: null, paid_at: null }), { label: "ausgestellt", at: "2026-09-10" })
+  assert.equal(rowStand({ issued_at: null, sent_at: null, paid_at: null }), null)
 })

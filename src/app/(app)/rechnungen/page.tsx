@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, FileSpreadsheet, Loader2, ReceiptText, SearchX, Send, TriangleAlert, X } from "lucide-react";
+import { CircleAlert, FileSpreadsheet, Loader2, MoreHorizontal, ReceiptText, SearchX, Send, TriangleAlert, X } from "lucide-react";
 
 import {
   exportInvoicesCsvAPI,
@@ -34,9 +34,11 @@ import {
 import type { InvoiceFileKind } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { messageOf } from "@/lib/error-text";
+import { NARROW_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -205,6 +207,7 @@ function InvoiceList() {
   // Rows but none on this page: the effect above moves to the last page.
   const loading = (isPending && !data) || (rows.length === 0 && (totals?.count ?? 0) > 0);
   const listScope = data?.number_search ? "Rechnungsnummer, alle Monate" : scope;
+  const narrow = useMediaQuery(NARROW_QUERY);
 
   // ZIP and Sammeldruck take the selected rows only (spec flow 5); "Alle n gefilterten auswählen" takes every row.
   const openFiles = (kind: InvoiceFileKind) =>
@@ -220,19 +223,40 @@ function InvoiceList() {
       <PageHeader
         title="Rechnungen"
         actions={
-          <Button
-            variant="outline"
-            onClick={() => exportCsv.mutate()}
-            disabled={exportCsv.isPending || !data || filteredCount === 0}
-          >
-            {exportCsv.isPending ? (
-              <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            ) : (
-              <FileSpreadsheet strokeWidth={1.75} aria-hidden="true" />
-            )}
-            Liste exportieren (CSV)
-          </Button>
+          narrow ? (
+            // V7: below sm the export sits in "⋯", so the list starts on the first screen.
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Weitere Aktionen" title="Weitere Aktionen" />}>
+                {exportCsv.isPending ? (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <MoreHorizontal strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-56">
+                <DropdownMenuItem disabled={exportCsv.isPending || !data || filteredCount === 0} onClick={() => exportCsv.mutate()}>
+                  <FileSpreadsheet strokeWidth={1.75} aria-hidden="true" />
+                  Liste exportieren (CSV)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={() => exportCsv.mutate()}
+              disabled={exportCsv.isPending || !data || filteredCount === 0}
+            >
+              {exportCsv.isPending ? (
+                <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
+                <FileSpreadsheet strokeWidth={1.75} aria-hidden="true" />
+              )}
+              Liste exportieren (CSV)
+            </Button>
+          )
         }
+        // The title and "⋯" share one row on a phone.
+        className="max-sm:[&>div]:flex-row max-sm:[&>div]:items-center max-sm:[&>div]:justify-between"
       />
 
       {filters.month !== ALL_MONTHS && <UnavailableMonthNote requested={searchParams.get("monat")} shown={filters.month} />}
@@ -318,29 +342,12 @@ function InvoiceList() {
           tabIndex={-1}
           aria-label="Rechnungsliste"
           aria-busy={isFetching}
-          className="panel overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          // overflow-clip (not hidden): rounded corners without a scroll box, so the table header can stick (V2).
+          className="panel overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
-          <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border-default px-4 py-3">
-            {loading || !totals ? (
-              <Skeleton className="h-5 w-80 max-w-full" />
-            ) : (
-              <p className="text-body font-medium text-text-primary tabular-nums" aria-live="polite">
-                {data?.number_search
-                  ? // A number search ignores the status chip (N4), so the breakdown shows.
-                    summaryLine({ scope: listScope, totals, statusFiltered: false })
-                  : summaryLine({ scope, totals, statusFiltered: !!filters.status })}
-              </p>
-            )}
-            {isFetching && !loading && (
-              <span className="flex items-center gap-1.5 text-label text-text-secondary">
-                <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                Wird aktualisiert …
-              </span>
-            )}
-          </div>
-
-          {selectedRows.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-primary-border bg-primary-soft px-4 py-2.5">
+          {/* V6: the bulk bar takes the summary line's place (same height), so the table does not jump. */}
+          {selectedRows.length > 0 ? (
+            <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b border-primary-border bg-primary-soft px-4 py-2">
               <p className="text-label font-medium text-primary tabular-nums" aria-live="polite">
                 {plural(selectedRows.length, "Rechnung", "Rechnungen")} ausgewählt · {formatCents(selectedSum)}
               </p>
@@ -374,6 +381,25 @@ function InvoiceList() {
                   Als versendet markieren
                 </Button>
               </div>
+            </div>
+          ) : (
+            <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border-default px-4 py-3">
+              {loading || !totals ? (
+                <Skeleton className="h-5 w-80 max-w-full" />
+              ) : (
+                <p className="text-body font-medium text-text-primary tabular-nums" aria-live="polite">
+                  {data?.number_search
+                    ? // A number search ignores the status chip (N4), so the breakdown shows.
+                      summaryLine({ scope: listScope, totals, statusFiltered: false })
+                    : summaryLine({ scope, totals, statusFiltered: !!filters.status })}
+                </p>
+              )}
+              {isFetching && !loading && (
+                <span className="flex items-center gap-1.5 text-label text-text-secondary">
+                  <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  Wird aktualisiert …
+                </span>
+              )}
             </div>
           )}
 

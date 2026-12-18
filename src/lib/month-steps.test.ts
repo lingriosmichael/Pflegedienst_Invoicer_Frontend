@@ -206,10 +206,23 @@ test("G: nothing to do, next month link only when imported", () => {
   assert.equal(o.next, null)
   assert.equal(o.rows[0].key, "all-done")
   assert.equal(o.rows[0].href, "/dashboard?monat=122026")
-  assert.ok(o.rows.slice(1).every((r) => r.tone === "done"))
+  // D1: done steps leave the list.
+  assert.ok(o.rows.every((r) => !r.key.startsWith("step-")))
 
   const plain = deriveMonthOverview(baseSummary())
   assert.equal(plain.rows[0].href, undefined)
+})
+
+test("D1: a new month lists only step 1, not the steps that wait for the import", () => {
+  const o = deriveMonthOverview(DASHBOARD_FIXTURES.A())
+  const steps = o.rows.filter((r) => r.key.startsWith("step-")).map((r) => r.key)
+  assert.deepEqual(steps, ["step-import"])
+})
+
+test("D1: open steps in order 1 → 4, done steps are not listed", () => {
+  const o = deriveMonthOverview(DASHBOARD_FIXTURES.F())
+  const steps = o.rows.filter((r) => r.key.startsWith("step-")).map((r) => r.key)
+  assert.deepEqual(steps, ["step-rzh", "step-issue"])
 })
 
 test("G: months_with_import null does not throw", () => {
@@ -233,6 +246,19 @@ test("H: a missing section is unavailable and skipped for the next action", () =
   assert.equal(o.steps[1].state, "unavailable")
   assert.equal(o.allDone, false)
   assert.equal(o.next, null)
+})
+
+test("H: Zu erledigen keeps one 'nicht verfügbar' row for the missing section and the other to-dos", () => {
+  const o = deriveMonthOverview(DASHBOARD_FIXTURES.H())
+  const rzh = o.rows.find((row) => row.key === "step-rzh")
+  assert.ok(rzh, "the unavailable RZH step is listed")
+  assert.equal(rzh.title, "Stand des RZH-Abgleichs nicht verfügbar")
+  assert.equal(rzh.linkLabel, "Öffnen")
+  assert.equal(o.rows.filter((row) => row.title.includes("nicht verfügbar")).length, 1)
+
+  // Another open to-do (here: unsent invoices) still shows next to it.
+  const withOther = deriveMonthOverview(DASHBOARD_FIXTURES.H(), { issuedNotSentThisMonth: 2 })
+  assert.deepEqual(withOther.rows.map((row) => row.key), ["step-rzh", "issued-not-sent"])
 })
 
 test("a sent invoice is not a draft: drafts come only from the summary", () => {

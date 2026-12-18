@@ -1,5 +1,7 @@
 "use client";
 
+import { createContext, useContext } from "react";
+import { createPortal } from "react-dom";
 import { YearFilter } from "@/components/ui/year-filter";
 
 interface YearChipsProps {
@@ -23,6 +25,15 @@ export function filterDataByYear<T extends { month: string }>(data: T[], year: s
   return data.filter((item) => item.month?.split("/")[1] === year);
 }
 
+/**
+ * The page's filter row. Each panel knows its own years, but the year select
+ * sits in the page row next to "Leistungsart" (review A1), so panels render it
+ * into this element.
+ */
+export const AnalyticsToolbarSlot = createContext<HTMLElement | null>(null);
+
 export function YearChips({ years, selected, onSelect }: YearChipsProps) {
-  return <YearFilter years={years} selected={selected} onSelect={onSelect} />;
+  const slot = useContext(AnalyticsToolbarSlot);
+  const select = <YearFilter years={years} selected={selected} onSelect={onSelect} />;
+  return slot ? createPortal(select, slot) : select;
 }

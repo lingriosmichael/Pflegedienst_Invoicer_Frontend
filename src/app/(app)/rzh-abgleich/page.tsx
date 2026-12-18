@@ -82,6 +82,14 @@ function BatchHints({ batch }: { batch: ReconciliationBatch }) {
   );
 }
 
+/** R1: "6 Dateien, alle ausgewertet" for the collapsed file history. */
+function batchesSummary(batches: ReconciliationBatch[]): string {
+  const files = plural(batches.length, "Datei", "Dateien");
+  const toCheck = batches.filter((batch) => batch.parse_status !== "parsed" || (batch.manual_review_count ?? 0) > 0).length;
+  if (toCheck === 0) return batches.length === 1 ? `${files}, ausgewertet` : `${files}, alle ausgewertet`;
+  return `${files}, ${toCheck} im PDF prüfen`;
+}
+
 function euroFromCents(cents: number): string {
   return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(Math.abs(cents) / 100);
 }
@@ -160,7 +168,7 @@ function ReconciliationItemDetailRow({
         ) : detailQuery.data ? (
           <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
             <div className="rounded-lg border border-border-default bg-surface p-4 whitespace-normal">
-              <p className="mb-2 text-label font-semibold text-text-secondary">
+              <p className="mb-2 text-title font-semibold text-text-primary">
                 Korrektur laut RZH-Abrechnung
                 {detailQuery.data.correction.source_file_name ? ` · ${storedFileDisplayName(detailQuery.data.correction.source_file_name)}` : ""}
               </p>
@@ -188,7 +196,7 @@ function ReconciliationItemDetailRow({
               )}
             </div>
             <div className="rounded-lg border border-border-default bg-surface p-4 whitespace-normal">
-              <p className="mb-2 text-label font-semibold text-text-secondary">Zugeordnete Leistung</p>
+              <p className="mb-2 text-title font-semibold text-text-primary">Zugeordnete Leistung</p>
               {detailQuery.data.claim ? (
                 <dl>
                   <DetailField label="Patient" value={detailQuery.data.claim.patient_name} />
@@ -254,6 +262,8 @@ function RzhAbgleich() {
   const [uploadToggled, setUploadOpen] = useState<boolean | null>(null);
   const uploadOpen = uploadToggled ?? linkedToUpload;
   const [expandedItemIds, setExpandedItemIds] = useState<Set<string>>(new Set());
+  // R1: the file history is one line until opened; it opens by itself when a file needs a look.
+  const [filesToggled, setFilesOpen] = useState<boolean | null>(null);
   const [dismissTarget, setDismissTarget] = useState<ReconciliationItem | null>(null);
   const [dismissReason, setDismissReason] = useState("");
   const confirmCancelRef = useRef<HTMLButtonElement>(null);
@@ -354,6 +364,7 @@ function RzhAbgleich() {
     () => reviewableItems.filter((item) => item.apply_status !== "reviewed" && item.apply_status !== "applied" && item.apply_status !== "dismissed").length,
     [reviewableItems]
   );
+  const filesOpen = filesToggled ?? (batchesQuery.data ?? []).some((batch) => batch.parse_status !== "parsed" || (batch.manual_review_count ?? 0) > 0);
   const agedReviewCount = useMemo(
     () =>
       reviewableItems.filter(
@@ -373,31 +384,58 @@ function RzhAbgleich() {
     });
   }, [reviewableItems]);
 
+  /** R2/G2: one outline button per row, "Ohne Rechnung abschließen" in "⋯"; the same in the table and the narrow list. */
+  const rowActions = (item: ReconciliationItem, isOpen: boolean) => (
+    <div className="flex items-center justify-end gap-1">
+      {isOpen && item.match_status !== "matched" && (
+        <Button size="sm" variant="outline" onClick={() => setSelectedItem(item)}>
+          Zuordnen
+          <span className="sr-only">: {itemPatientName(item)}</span>
+        </Button>
+      )}
+      {item.match_status === "matched" && isOpen && (
+        item.already_invoiced ? (
+          <StatusBadge tone="warning" title="Für diese Leistung ist bereits eine Rechnung ausgestellt. Bestätigen ist deshalb nicht möglich; schließen Sie die Absetzung ohne Rechnung ab und informieren Sie Frau Jung.">
+            Bereits fakturiert
+          </StatusBadge>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => setConfirmationTarget(item)}>
+            Bestätigen
+            <span className="sr-only">: {itemPatientName(item)}</span>
+          </Button>
+        )
+      )}
+      {isOpen && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon-sm" aria-label={`Weitere Aktionen: ${itemPatientName(item)}`} title="Weitere Aktionen" />}
+          >
+            <MoreHorizontal strokeWidth={1.75} aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-56">
+            <DropdownMenuItem onClick={() => { setDismissTarget(item); setDismissReason(""); }}>
+              Ohne Rechnung abschließen
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-8">
-      <Link
-        href={closingHref(month, "rzh")}
-        className="-mb-4 flex w-fit items-center gap-1.5 text-label font-medium text-primary underline-offset-4 hover:underline"
-      >
-        <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        Zurück zu Monat abschließen
-      </Link>
-      {/* No intro text (Michael, 17 Dec 2026; R1). */}
-      <PageHeader
-        title="RZH-Abgleich"
-        actions={
-          <>
-            <Button variant="outline" onClick={() => retryMatchingMutation.mutate()} disabled={retryMatchingMutation.isPending}>
-              {retryMatchingMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-              Erneut prüfen
-            </Button>
-            <Button variant="outline" onClick={refetchAll} disabled={itemsQuery.isFetching}>
-              {itemsQuery.isFetching && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-              Aktualisieren
-            </Button>
-          </>
-        }
-      />
+      {/* R7: the way back only when the page was opened from "Monat abschließen" (?monat=). */}
+      {month && (
+        <Link
+          href={closingHref(month, "rzh")}
+          className="-mb-4 flex w-fit items-center gap-1.5 text-label font-medium text-primary underline-offset-4 hover:underline"
+        >
+          <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          Zurück zu Monat abschließen
+        </Link>
+      )}
+      {/* No intro text (Michael, 17 Dec 2026; R1). R3: no manual refresh; "Erneut prüfen" sits with the files. */}
+      <PageHeader title="RZH-Abgleich" />
 
       <UnavailableMonthNote requested={monatParam} shown={issueMonth} />
 
@@ -413,6 +451,165 @@ function RzhAbgleich() {
             </Button>
           </AlertDescription>
         </Alert>
+      )}
+
+      {!itemsFailed && (
+      <Card id="pruefen" className="scroll-mt-20 lg:scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Absetzungen zur Prüfung{itemsQuery.data ? ` (${reviewCount})` : ""}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {/* R5: the 7-day warning belongs to this list. */}
+          {agedReviewCount > 0 && (
+            <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>{agedReviewCount === 1 ? "1 Absetzung ist seit mehr als 7 Tagen offen." : `${agedReviewCount} Absetzungen sind seit mehr als 7 Tagen offen.`}</AlertTitle></Alert>
+          )}
+          {!itemsQuery.data ? (
+            <ListSkeleton label="Absetzungen werden geladen …" />
+          ) : sortedReviewItems.length === 0 ? (
+            <EmptyState variant="inline" icon={CircleCheck} title="Keine Absetzungen zu prüfen." />
+          ) : (
+            <>
+            {/* G8: below sm the rows are stacked list items (name + amount, period · reason, actions). */}
+            <ul className="-mx-5 -mb-5 divide-y divide-border-subtle border-t border-border-default sm:hidden" aria-label="Absetzungen zur Prüfung">
+              {sortedReviewItems.map((item) => {
+                const isOpen = item.apply_status !== "reviewed" && item.apply_status !== "applied" && item.apply_status !== "dismissed";
+                return (
+                  <li key={item.reconciliation_item_id} className="flex flex-col gap-2 px-5 py-3">
+                    <p className="flex items-baseline justify-between gap-3 text-table">
+                      <span className="min-w-0 font-medium text-text-primary">{itemPatientName(item)}</span>
+                      <span className="shrink-0 font-medium tabular-nums text-text-primary">{euroFromCents(item.amount_cents)}</span>
+                    </p>
+                    <p className="text-label text-text-secondary tabular-nums">
+                      {formatPeriod(item.service_period_start, item.service_period_end, "—")} · {reasonLabels[item.reason_code] || item.reason_code}
+                    </p>
+                    <div className="[&>div]:justify-start">{rowActions(item, isOpen)}</div>
+                  </li>
+                );
+              })}
+            </ul>
+            <Table flush="end" containerClassName="max-sm:hidden">
+              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="text-right" title="Restguthaben Entlastung 2026 laut App">Restguthaben 2026<span className="sr-only"> laut App</span></TableHead><TableHead className="text-right"><span className="sr-only">Aktion</span></TableHead></TableRow></TableHeader>
+              <TableBody>
+                {sortedReviewItems.map((item) => {
+                  const expanded = expandedItemIds.has(item.reconciliation_item_id);
+                  const isOpen = item.apply_status !== "reviewed" && item.apply_status !== "applied" && item.apply_status !== "dismissed";
+                  return (
+                    <Fragment key={item.reconciliation_item_id}>
+                      <TableRow>
+                        <TableCell>
+                          <button
+                            type="button"
+                            aria-label={expanded ? "Details ausblenden" : "Details anzeigen"}
+                            aria-expanded={expanded}
+                            className="flex size-8 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                            onClick={() =>
+                              setExpandedItemIds((ids) => {
+                                const next = new Set(ids);
+                                if (next.has(item.reconciliation_item_id)) next.delete(item.reconciliation_item_id);
+                                else next.add(item.reconciliation_item_id);
+                                return next;
+                              })
+                            }
+                          >
+                            <ChevronRight
+                              className={`size-4 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </TableCell>
+                        <TableCell className="font-medium text-text-primary">{itemPatientName(item)}</TableCell>
+                        <TableCell className="tabular-nums">{formatPeriod(item.service_period_start, item.service_period_end, "—")}</TableCell>
+                        <TableCell className="max-w-52 whitespace-normal">{reasonLabels[item.reason_code] || item.reason_code}</TableCell>
+                        <TableCell className="text-right font-medium tabular-nums">{euroFromCents(item.amount_cents)}</TableCell>
+                        <TableCell className="text-right whitespace-nowrap tabular-nums">
+                          {balance2026(item) == null ? <span className="text-text-secondary">—</span> : euroFromAmount(balance2026(item))}
+                        </TableCell>
+                        <TableCell>
+                          {rowActions(item, isOpen)}
+                        </TableCell>
+                      </TableRow>
+                      {expanded && (
+                        <ReconciliationItemDetailRow reconciliationItemId={item.reconciliation_item_id} colSpan={7} balance2026={balance2026(item)} />
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            </>
+          )}
+        </CardContent>
+      </Card>
+      )}
+
+      {/* The month's released Privatanteile, issued in one click (spec rzh-automatic §3 item 4). */}
+      <Card id="freigegeben" className="scroll-mt-20 lg:scroll-mt-8">
+        <CardHeader><CardTitle>Rechnungen ausstellen · {billingMonthLabel(issueMonth)}</CardTitle></CardHeader>
+        <CardContent>
+          <EntlastungIssueBlock month={issueMonth} onChanged={refresh} />
+        </CardContent>
+      </Card>
+
+      {/* R1: the file history comes after the work, collapsed to one line. R3: "Erneut prüfen" lives here. */}
+      {!batchesFailed && (
+        <Card id="dateien">
+          <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              aria-expanded={filesOpen}
+              aria-controls="rzh-dateien"
+              onClick={() => setFilesOpen(!filesOpen)}
+              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              <ChevronDown
+                className={cn("size-4 shrink-0 text-text-secondary transition-transform duration-150 motion-reduce:transition-none", !filesOpen && "-rotate-90")}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <CardTitle>RZH-Dateien</CardTitle>
+              {batchesQuery.data && batchesQuery.data.length > 0 && (
+                <span className="text-table text-text-secondary">{batchesSummary(batchesQuery.data)}</span>
+              )}
+            </button>
+            <Button variant="outline" size="sm" onClick={() => retryMatchingMutation.mutate()} disabled={retryMatchingMutation.isPending}>
+              {retryMatchingMutation.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              Erneut prüfen
+            </Button>
+          </CardHeader>
+          <CardContent id="rzh-dateien" hidden={!filesOpen}>
+            {!batchesQuery.data ? (
+              <ListSkeleton label="RZH-Dateien werden geladen …" />
+            ) : batchesQuery.data.length === 0 ? (
+              <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." />
+            ) : (
+              <Table flush="end">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Datei</TableHead>
+                    <TableHead>Abrechnungsmonat</TableHead>
+                    <TableHead>Stand</TableHead>
+                    <TableHead className="text-right">Absetzungen</TableHead>
+                    <TableHead className="text-right">Leistung gefunden</TableHead>
+                    <TableHead>Hinweise</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {batchesQuery.data.map((batch) => (
+                    <TableRow key={batch.batch_id}>
+                      <TableCell className="max-w-72 truncate font-medium text-text-primary" title={batchFileName(batch)}>{batchFileName(batch)}</TableCell>
+                      <TableCell className="tabular-nums">{formatBillingMonth(batch.abrechnungsmonat, "long", "—")}</TableCell>
+                      <TableCell><StatusBadge status={statusFor(RZH_STATUS.parse_status, batch.parse_status === "parsed" || batch.parse_status === "incomplete" ? batch.parse_status : "registered")} /></TableCell>
+                      <TableCell className="text-right tabular-nums">{batch.item_count}</TableCell>
+                      <TableCell className="text-right tabular-nums">{batch.matched_count}</TableCell>
+                      <TableCell className="max-w-80 whitespace-normal text-label text-text-secondary"><BatchHints batch={batch} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <Card id="erfassen" className="scroll-mt-20 lg:scroll-mt-8">
@@ -453,156 +650,6 @@ function RzhAbgleich() {
             {statementMutation.isPending ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileUp strokeWidth={1.75} aria-hidden="true" />}
             Hochladen und auswerten
           </Button>
-        </CardContent>
-      </Card>
-
-      {!batchesFailed && (
-        <Card>
-          <CardHeader><CardTitle>RZH-Dateien{batchesQuery.data ? ` (${batchesQuery.data.length})` : ""}</CardTitle></CardHeader>
-          <CardContent>
-            {!batchesQuery.data ? (
-              <ListSkeleton label="RZH-Dateien werden geladen …" />
-            ) : batchesQuery.data.length === 0 ? (
-              <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." />
-            ) : (
-              <Table flush="end">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Datei</TableHead>
-                    <TableHead>Abrechnungsmonat</TableHead>
-                    <TableHead>Stand</TableHead>
-                    <TableHead className="text-right">Absetzungen</TableHead>
-                    <TableHead className="text-right">Leistung gefunden</TableHead>
-                    <TableHead>Hinweise</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {batchesQuery.data.map((batch) => (
-                    <TableRow key={batch.batch_id}>
-                      <TableCell className="max-w-72 truncate font-medium text-text-primary" title={batchFileName(batch)}>{batchFileName(batch)}</TableCell>
-                      <TableCell className="tabular-nums">{formatBillingMonth(batch.abrechnungsmonat, "long", "—")}</TableCell>
-                      <TableCell><StatusBadge status={statusFor(RZH_STATUS.parse_status, batch.parse_status === "parsed" || batch.parse_status === "incomplete" ? batch.parse_status : "registered")} /></TableCell>
-                      <TableCell className="text-right tabular-nums">{batch.item_count}</TableCell>
-                      <TableCell className="text-right tabular-nums">{batch.matched_count}</TableCell>
-                      <TableCell className="max-w-80 whitespace-normal text-label text-text-secondary"><BatchHints batch={batch} /></TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {agedReviewCount > 0 && (
-        <Alert variant="warning"><TriangleAlert strokeWidth={1.75} aria-hidden="true" /><AlertTitle>{agedReviewCount === 1 ? "1 Absetzung ist seit mehr als 7 Tagen offen." : `${agedReviewCount} Absetzungen sind seit mehr als 7 Tagen offen.`}</AlertTitle></Alert>
-      )}
-
-      {!itemsFailed && (
-      <Card id="pruefen" className="scroll-mt-20 lg:scroll-mt-8">
-        <CardHeader>
-          <CardTitle>Absetzungen zur Prüfung{itemsQuery.data ? ` (${reviewCount})` : ""}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {!itemsQuery.data ? (
-            <ListSkeleton label="Absetzungen werden geladen …" />
-          ) : sortedReviewItems.length === 0 ? (
-            <EmptyState variant="inline" icon={CircleCheck} title="Keine Absetzungen zu prüfen." />
-          ) : (
-            <Table flush="end">
-              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="w-28 text-right whitespace-normal">Restguthaben 2026 laut App</TableHead><TableHead className="text-right"><span className="sr-only">Aktion</span></TableHead></TableRow></TableHeader>
-              <TableBody>
-                {sortedReviewItems.map((item) => {
-                  const expanded = expandedItemIds.has(item.reconciliation_item_id);
-                  const isOpen = item.apply_status !== "reviewed" && item.apply_status !== "applied" && item.apply_status !== "dismissed";
-                  return (
-                    <Fragment key={item.reconciliation_item_id}>
-                      <TableRow>
-                        <TableCell>
-                          <button
-                            type="button"
-                            aria-label={expanded ? "Details ausblenden" : "Details anzeigen"}
-                            aria-expanded={expanded}
-                            className="flex size-8 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                            onClick={() =>
-                              setExpandedItemIds((ids) => {
-                                const next = new Set(ids);
-                                if (next.has(item.reconciliation_item_id)) next.delete(item.reconciliation_item_id);
-                                else next.add(item.reconciliation_item_id);
-                                return next;
-                              })
-                            }
-                          >
-                            <ChevronRight
-                              className={`size-4 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </TableCell>
-                        <TableCell className="font-medium text-text-primary">{itemPatientName(item)}</TableCell>
-                        <TableCell className="tabular-nums">{formatPeriod(item.service_period_start, item.service_period_end, "—")}</TableCell>
-                        <TableCell className="max-w-52 whitespace-normal">{reasonLabels[item.reason_code] || item.reason_code}</TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">{euroFromCents(item.amount_cents)}</TableCell>
-                        <TableCell className="text-right whitespace-nowrap tabular-nums">
-                          {balance2026(item) == null ? <span className="text-text-secondary">—</span> : euroFromAmount(balance2026(item))}
-                        </TableCell>
-                        <TableCell>
-                          {/* R2/G2: one outline button per row, "Ohne Rechnung abschließen" in "⋯"; no filled buttons in rows. */}
-                          <div className="flex items-center justify-end gap-1">
-                            {isOpen && item.match_status !== "matched" && (
-                              <Button size="sm" variant="outline" onClick={() => setSelectedItem(item)}>
-                                Zuordnen
-                                <span className="sr-only">: {itemPatientName(item)}</span>
-                              </Button>
-                            )}
-                            {item.match_status === "matched" && isOpen && (
-                              item.already_invoiced ? (
-                                <StatusBadge tone="warning" title="Für diese Leistung ist bereits eine Rechnung ausgestellt. Bestätigen ist deshalb nicht möglich; schließen Sie die Absetzung ohne Rechnung ab und informieren Sie Frau Jung.">
-                                  Bereits fakturiert
-                                </StatusBadge>
-                              ) : (
-                                <Button size="sm" variant="outline" onClick={() => setConfirmationTarget(item)}>
-                                  Bestätigen
-                                  <span className="sr-only">: {itemPatientName(item)}</span>
-                                </Button>
-                              )
-                            )}
-                            {isOpen && (
-                              <DropdownMenu>
-                                <DropdownMenuTrigger
-                                  render={<Button variant="ghost" size="icon-sm" aria-label={`Weitere Aktionen: ${itemPatientName(item)}`} title="Weitere Aktionen" />}
-                                >
-                                  <MoreHorizontal strokeWidth={1.75} aria-hidden="true" />
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-auto min-w-56">
-                                  <DropdownMenuItem onClick={() => { setDismissTarget(item); setDismissReason(""); }}>
-                                    Ohne Rechnung abschließen
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                      {expanded && (
-                        <ReconciliationItemDetailRow reconciliationItemId={item.reconciliation_item_id} colSpan={7} balance2026={balance2026(item)} />
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-      )}
-
-      {/* The month's released Privatanteile, issued in one click (spec rzh-automatic §3 item 4). */}
-      <Card id="freigegeben" className="scroll-mt-20 lg:scroll-mt-8">
-        <CardHeader><CardTitle>Rechnungen ausstellen · {billingMonthLabel(issueMonth)}</CardTitle></CardHeader>
-        <CardContent>
-          <EntlastungIssueBlock month={issueMonth} onChanged={refresh} />
         </CardContent>
       </Card>
 

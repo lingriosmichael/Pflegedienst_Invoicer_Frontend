@@ -547,8 +547,12 @@ function stepRow(step: MonthStep): TodoRow {
 }
 
 /**
- * "Zu erledigen": open steps in billing order (the next step first), then
- * items across months, then the steps that are done (grey).
+ * "Zu erledigen" (review D1): only rows that need an action, in this order:
+ * this month's open steps 1 → 4, then this month's unsent invoices, then
+ * other months, then items across months (Entlastung, outdated PDFs). Steps
+ * that are done leave the list (they show on "Monat abschließen"), and steps
+ * that cannot start yet ("Nach dem Import") are not to-dos. A step whose
+ * section is unavailable keeps its "nicht verfügbar" row.
  */
 function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boolean, notSent: number): TodoRow[] {
   const rows: TodoRow[] = []
@@ -568,7 +572,26 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
     })
   }
 
-  rows.push(...steps.filter((step) => step.state !== "done").map(stepRow))
+  rows.push(
+    ...steps
+      // A section the summary could not load stays as its "… nicht verfügbar · Öffnen" row.
+      .filter((step) => step.state === "unavailable" || (step.state !== "done" && blockedBy(step.key, summary) === null))
+      .map(stepRow)
+  )
+
+  if (notSent > 0) {
+    rows.push({
+      key: "issued-not-sent",
+      tone: "neutral",
+      title: `${count(notSent, "Rechnung", "Rechnungen")} ausgestellt, noch nicht versendet`,
+      details: [
+        { text: `für ${billingMonthLabel(summary.month)}` },
+        { text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" },
+      ],
+      href: href.billingUnsent,
+      linkLabel: "Öffnen",
+    })
+  }
 
   const unfinished = (summary.unfinished_months ?? []).filter((m) => compareBillingMonths(m, summary.month) < 0)
   if (unfinished.length > 0) {
@@ -611,21 +634,6 @@ function buildRows(summary: DashboardSummary, steps: MonthStep[], allDone: boole
     })
   }
 
-  if (notSent > 0) {
-    rows.push({
-      key: "issued-not-sent",
-      tone: "neutral",
-      title: `${count(notSent, "Rechnung", "Rechnungen")} ausgestellt, noch nicht versendet`,
-      details: [
-        { text: `für ${billingMonthLabel(summary.month)}` },
-        { text: "Nach dem Versand unter „Rechnungen“ als versendet markieren" },
-      ],
-      href: href.billingUnsent,
-      linkLabel: "Öffnen",
-    })
-  }
-
-  rows.push(...steps.filter((step) => step.state === "done").map(stepRow))
   return rows
 }
 

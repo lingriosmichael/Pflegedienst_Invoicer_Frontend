@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, Loader2, RotateCcw } from "lucide-react";
 
@@ -17,9 +16,8 @@ import { plural } from "@/lib/month-issue";
 import { openAbsetzungen, rzhFileProblems, rzhFileText } from "@/lib/month-steps";
 import { currentIndex, needsItemsForAutoCases, resultLine, stepCases } from "@/lib/rzh-cases";
 import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RzhCaseCard, RzhCaseCardSkeleton } from "@/components/monatsabschluss/rzh-case-card";
 import { EntlastungIssueBlock, entlastungDraftsKey } from "@/components/rzh/entlastung-issue-block";
@@ -148,8 +146,6 @@ export function RzhStep({
     setEvaluating(false);
   };
 
-  const reviewHref = `/rzh-abgleich?monat=${month}#pruefen`;
-
   return (
     <div className="flex flex-col gap-4">
       {problems.length > 0 && (
@@ -236,9 +232,6 @@ export function RzhStep({
             </p>
           )}
 
-          <Link href={reviewHref} className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
-            RZH-Abgleich öffnen
-          </Link>
         </>
       )}
     </div>

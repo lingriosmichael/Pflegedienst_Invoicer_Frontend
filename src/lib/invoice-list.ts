@@ -349,3 +349,32 @@ export function isoDay(date: Date = new Date()): string {
   const d = String(date.getDate()).padStart(2, "0")
   return `${y}-${m}-${d}`
 }
+
+// ---------- one line per row (review V1) ----------
+
+const GERMAN_DATE = /^(\d{2})\.(\d{2})\.(\d{4})$/
+
+/** "01.–30.11.2026", "15.10.–14.11.2026" or "15.12.2025–14.01.2026" from TT.MM.JJJJ dates. */
+export function compactPeriod(start: string, end: string): string {
+  const a = GERMAN_DATE.exec(start)
+  const b = GERMAN_DATE.exec(end)
+  if (!a || !b) return `${start}–${end}`
+  if (start === end) return start
+  if (a[3] !== b[3]) return `${start}–${end}`
+  if (a[2] !== b[2]) return `${a[1]}.${a[2]}.–${end}`
+  return `${a[1]}.–${end}`
+}
+
+/**
+ * "Stand" (V1): the later of Ausgestellt and Versendet in one column, e.g.
+ * { label: "versendet", at: "2026-09-12" }. Null for drafts. Bezahlt keeps its
+ * own column (Michael, 17 Dec 2026: the Bezahlt bits stay as they are).
+ */
+export function rowStand(row: { issued_at: string | null; sent_at: string | null; paid_at?: string | null }): {
+  label: "versendet" | "ausgestellt"
+  at: string
+} | null {
+  if (row.sent_at) return { label: "versendet", at: row.sent_at }
+  if (row.issued_at) return { label: "ausgestellt", at: row.issued_at }
+  return null
+}

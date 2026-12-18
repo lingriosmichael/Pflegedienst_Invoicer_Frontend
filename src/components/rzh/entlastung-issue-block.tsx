@@ -337,7 +337,7 @@ function DraftTable({ drafts, cents }: { drafts: EntlastungDraft[]; cents: numbe
       <TableHeader>
         <TableRow>
           <TableHead>Patient</TableHead>
-          <TableHead>Leistungsmonat</TableHead>
+          <TableHead className="max-sm:hidden">Leistungsmonat</TableHead>
           <TableHead className="text-right">Rechnungsbetrag</TableHead>
         </TableRow>
       </TableHeader>
@@ -348,6 +348,9 @@ function DraftTable({ drafts, cents }: { drafts: EntlastungDraft[]; cents: numbe
             <TableRow key={draft.billing_detail_id}>
               <TableCell className="whitespace-normal">
                 <span className="block font-medium text-text-primary">{displayName(draft.patient_name)}</span>
+                <span className="block text-label text-text-secondary tabular-nums sm:hidden">
+                  {formatBillingMonth(draft.leistungsmonat, "long", "–")}
+                </span>
                 {badges.length > 0 && (
                   <span className="mt-1 flex flex-wrap gap-1.5">
                     {badges.map((badge) => (
@@ -358,7 +361,7 @@ function DraftTable({ drafts, cents }: { drafts: EntlastungDraft[]; cents: numbe
                   </span>
                 )}
               </TableCell>
-              <TableCell className="tabular-nums">{formatBillingMonth(draft.leistungsmonat, "long", "–")}</TableCell>
+              <TableCell className="tabular-nums max-sm:hidden">{formatBillingMonth(draft.leistungsmonat, "long", "–")}</TableCell>
               <TableCell className="text-right tabular-nums">{euroFromCents(draft.amount_cents)}</TableCell>
             </TableRow>
           );
@@ -396,7 +399,7 @@ function ResultTable({
         <TableRow>
           <TableHead className="w-24">Nr.</TableHead>
           <TableHead>Patient</TableHead>
-          <TableHead>Leistungsmonat</TableHead>
+          <TableHead className="max-sm:hidden">Leistungsmonat</TableHead>
           <TableHead className="text-right">Rechnungsbetrag</TableHead>
           <TableHead className="text-right">PDF</TableHead>
         </TableRow>
@@ -411,6 +414,9 @@ function ResultTable({
               <TableCell className="tabular-nums text-text-primary">{row.invoice_number ?? "–"}</TableCell>
               <TableCell className="whitespace-normal">
                 <span className="block font-medium text-text-primary">{displayName(row.patient_name)}</span>
+                <span className="block text-label text-text-secondary tabular-nums sm:hidden">
+                  {formatBillingMonth(row.leistungsmonat, "long", "–")}
+                </span>
                 {failed && (
                   <span className="block text-label text-danger-foreground">
                     {failedLabel(row.invoice_number)}
@@ -419,7 +425,7 @@ function ResultTable({
                   </span>
                 )}
               </TableCell>
-              <TableCell className="tabular-nums">{formatBillingMonth(row.leistungsmonat, "long", "–")}</TableCell>
+              <TableCell className="tabular-nums max-sm:hidden">{formatBillingMonth(row.leistungsmonat, "long", "–")}</TableCell>
               <TableCell className="text-right tabular-nums">{euroFromCents(row.amount_cents)}</TableCell>
               <TableCell className="text-right">
                 {failed ? (

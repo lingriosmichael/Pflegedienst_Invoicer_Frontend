@@ -10,7 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PatientCombobox } from "@/components/patient-combobox";
 import { YearChips } from "./year-chips";
 import { AnalyticsTooltip } from "./analytics-tooltip";
-import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE, CHART_TEXT } from "./chart-theme";
+import { ChartLegend } from "./chart-legend";
+import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
 import { euroTick } from "@/lib/analytics-table";
 
 interface SgbxiPatientPanelProps {
@@ -42,7 +43,7 @@ function PatientHistogramCard({ patient }: { patient: AnalyticsPatient }) {
               <XAxis dataKey="month" tick={CHART_AXIS_TICK} axisLine={{ stroke: CHART_GRID_STROKE }} tickLine={false} />
               <YAxis domain={[0, "auto"]} tick={CHART_AXIS_TICK} axisLine={false} tickLine={false} width={80} tickFormatter={euroTick} />
               <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
-              <Legend wrapperStyle={{ color: CHART_TEXT, fontSize: 12 }} />
+              <Legend content={ChartLegend} verticalAlign="top" align="left" itemSorter={null} />
               <Bar dataKey="SGBXI" name="SGB XI" fill={CHART_COLORS.sgbxi} barSize={40} radius={[6, 6, 0, 0]} />
               <Bar dataKey="Entleistung" name="Entlastungsleistung" fill={CHART_COLORS.entlastung} barSize={40} radius={[6, 6, 0, 0]} />
             </BarChart>

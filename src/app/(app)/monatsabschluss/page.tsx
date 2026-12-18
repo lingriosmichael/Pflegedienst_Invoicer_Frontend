@@ -206,6 +206,7 @@ function MonthClosing() {
       <PageHeader
         title="Monat abschließen"
         description={`Abrechnungsmonat ${monthLabel}`}
+        actionsClassName="max-sm:items-stretch max-sm:[&>*]:w-full"
         actions={
           <MonthSwitcher
             month={month}
@@ -267,6 +268,7 @@ function MonthClosing() {
                   number={step.number}
                   name={STEP_NAMES[key]}
                   state={running ? "in_progress" : step.state}
+                  isNext={step.isNext}
                   result={result}
                   open={openSteps.includes(key)}
                   blockedBy={blocked}
@@ -274,6 +276,14 @@ function MonthClosing() {
                   headingRef={(el) => {
                     headingRefs.current[key] = el;
                   }}
+                  footerStart={
+                    key === "rzh" ? (
+                      // M3: secondary action left in the footer row (was its own row in the body).
+                      <Link href={`/rzh-abgleich?monat=${month}#pruefen`} className={buttonVariants({ variant: "outline" })}>
+                        RZH-Abgleich öffnen
+                      </Link>
+                    ) : null
+                  }
                   footer={
                     next && !nextBlocked && canLeaveStep(key, fresh) ? (
                       <Button variant="outline" onClick={() => advance(key)} disabled={running}>

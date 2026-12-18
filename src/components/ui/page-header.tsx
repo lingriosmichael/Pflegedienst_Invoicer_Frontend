@@ -16,12 +16,14 @@ function PageHeader({
   actions,
   back,
   className,
+  actionsClassName,
 }: {
   title: React.ReactNode
   description?: React.ReactNode
   actions?: React.ReactNode
   back?: { href: string; label: string }
   className?: string
+  actionsClassName?: string
 }) {
   return (
     <header data-slot="page-header" className={cn("flex flex-col gap-2", className)}>
@@ -44,7 +46,7 @@ function PageHeader({
         </div>
         {actions && (
           // Below sm the row is reversed so the primary action (last) comes first.
-          <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-2 sm:ml-auto sm:flex-row">
+          <div className={cn("flex flex-row-reverse flex-wrap items-center justify-end gap-2 sm:ml-auto sm:flex-row", actionsClassName)}>
             {actions}
           </div>
         )}

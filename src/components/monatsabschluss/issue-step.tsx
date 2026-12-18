@@ -302,33 +302,37 @@ export function IssueStep({
           <Skeleton className="h-9 w-60" />
         </div>
       ) : fresh.length > 0 ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-body text-text-primary">
-            <span className="font-semibold tabular-nums">{countAndTotal(scope.count, scope.cents)}</span>
-            {alreadyIssued > 0 && (
-              <span className="text-text-secondary"> · {plural(alreadyIssued, "Rechnung", "Rechnungen")} schon ausgestellt</span>
-            )}
-          </p>
-          {lateBlocks > 0 && (
-            <p className="text-label text-text-secondary">
-              {lateBlocksNote(lateBlocks)}{" "}
-              <a href="#korrigieren" className="font-medium text-primary underline-offset-4 hover:underline">
-                In Schritt 3 entscheiden
-              </a>
+        // M3: what will be issued on the left, the step's primary on the right.
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <p className="text-body text-text-primary">
+              <span className="font-semibold tabular-nums">{countAndTotal(scope.count, scope.cents)}</span>
+              {alreadyIssued > 0 && (
+                <span className="text-text-secondary"> · {plural(alreadyIssued, "Rechnung", "Rechnungen")} schon ausgestellt</span>
+              )}
             </p>
-          )}
+            {lateBlocks > 0 && (
+              <p className="text-label text-text-secondary">
+                {lateBlocksNote(lateBlocks)}{" "}
+                <a href="#korrigieren" className="font-medium text-primary underline-offset-4 hover:underline">
+                  In Schritt 3 entscheiden
+                </a>
+              </p>
+            )}
+            {drafts.packetBlock && !issuing && (
+              <p className="text-label text-text-secondary">Erst wenn die Angaben zum Leistungspaket vollständig sind, können Sie ausstellen.</p>
+            )}
+          </div>
           {/* G2: while step 3 still has blocks to decide, that card is the next step; this stays outline. */}
           <Button
             variant={lateBlocks > 0 ? "outline" : "default"}
+            className="sm:ml-auto"
             onClick={() => setConfirmOpen(true)}
             disabled={issuing || anyRetrying || !!drafts.packetBlock}
           >
             {issuing ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileText strokeWidth={1.75} aria-hidden="true" />}
             {issuing ? "Rechnungen werden ausgestellt …" : issueButtonLabel(scope.count, alreadyIssued)}
           </Button>
-          {drafts.packetBlock && !issuing && (
-            <p className="text-label text-text-secondary">Erst wenn die Angaben zum Leistungspaket vollständig sind, können Sie ausstellen.</p>
-          )}
         </div>
       ) : done && !monthDone ? (
         <div className="flex flex-col items-start gap-3">

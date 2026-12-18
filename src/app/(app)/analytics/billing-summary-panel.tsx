@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { YearChips, getYearsFromData, filterDataByYear } from "./year-chips";
 import { AnalyticsTooltip } from "./analytics-tooltip";
-import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE, CHART_TEXT } from "./chart-theme";
+import { ChartLegend } from "./chart-legend";
+import { CHART_AXIS_TICK, CHART_COLORS, CHART_CURSOR_FILL, CHART_GRID_STROKE } from "./chart-theme";
 import { MonthDataTable } from "./month-data-table";
 import { euroTick, type MonthColumn } from "@/lib/analytics-table";
 
@@ -90,7 +91,7 @@ export function BillingSummaryPanel() {
               tickFormatter={euroTick}
             />
             <Tooltip content={AnalyticsTooltip} cursor={{ fill: CHART_CURSOR_FILL }} />
-            <Legend wrapperStyle={{ paddingBottom: 16, color: CHART_TEXT, fontSize: 12 }} verticalAlign="top" height={36} />
+            <Legend content={ChartLegend} verticalAlign="top" align="left" itemSorter={null} />
             <Bar dataKey="SGBXI" stackId="a" fill={CHART_COLORS.sgbxi} name="SGB XI" />
             <Bar dataKey="SGB V" stackId="a" fill={CHART_COLORS.sgbv} name="SGB V" />
             <Bar dataKey="Verhinderungspflege" stackId="a" fill={CHART_COLORS.verhinderungspflege} name="Verhinderungspflege" />

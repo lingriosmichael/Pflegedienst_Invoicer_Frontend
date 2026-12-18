@@ -11,6 +11,7 @@ import {
 
 import type { Patient } from "@/lib/api";
 import { formatBillingMonth } from "@/lib/format";
+import { NARROW_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { formatBirthdate, packetDisplay } from "@/lib/service-packet";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -110,6 +111,7 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
     [onEdit, onView, onDelete]
   );
 
+  const narrow = useMediaQuery(NARROW_QUERY);
   const table = useReactTable({
     data: patients,
     columns,
@@ -117,6 +119,40 @@ export function PatientsTable({ patients, onEdit, onView, onDelete }: PatientsTa
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize: 10 } },
   });
+
+  if (narrow) {
+    // G8: below sm one stacked item per patient: name and "⋯", then the facts on one line.
+    const pageRows = table.getRowModel().rows;
+    return (
+      <div className="flex flex-col">
+        <ul aria-label="Patienten" className="-mx-5 divide-y divide-border-subtle">
+          {pageRows.map(({ original: patient }) => (
+            <li key={patient.id} className="flex flex-col gap-1 px-5 py-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onView(patient)}
+                  className="min-w-0 flex-1 truncate rounded-sm text-left text-table font-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {patient.name}
+                </button>
+                {patient.needs_review && <StatusBadge tone="warning">Angaben prüfen</StatusBadge>}
+                <PatientActions patient={patient} onEdit={onEdit} onDelete={onDelete} />
+              </div>
+              <p className="truncate text-label text-text-secondary tabular-nums">
+                {[`Pflegegrad ${patient.care_level || "–"}`, formatBirthdate(patient.birthdate), formatAddress(patient)].join(" · ")}
+              </p>
+            </li>
+          ))}
+        </ul>
+        {table.getPageCount() > 1 && (
+          <div className="-mx-5 border-t border-border-subtle py-3">
+            <PatientsPagination table={table} />
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col">

@@ -15,6 +15,11 @@ interface NumberPanelItem {
   href?: string
   /** `warning` adds a decorative amber dot; the hint carries the meaning. */
   tone?: "default" | "warning"
+  /**
+   * The warning part of the hint ("3 überfällig"). Below sm the hint is hidden
+   * to fit the 2 × 2 grid (D4); this short line stays, so a phone still warns.
+   */
+  warning?: string | null
   isLoading?: boolean
 }
 
@@ -41,13 +46,24 @@ function Cell({ item }: { item: NumberPanelItem }) {
           {formatValue(item.value)}
         </span>
       )}
-      <div className="mt-1.5 min-h-[1.125rem] text-label text-text-secondary">
+      {/* D4: below sm only value + label (and any warning), so four figures fit in a 2 × 2 grid. */}
+      <div className="mt-1.5 min-h-[1.125rem] text-label text-text-secondary max-sm:hidden">
         {item.isLoading ? <Skeleton className="h-4 w-32" /> : hint}
       </div>
+      {!item.isLoading && (unavailable || item.warning) && (
+        <div
+          className={cn(
+            "mt-1 text-label sm:hidden",
+            unavailable ? "text-text-secondary" : "font-medium text-warning-foreground"
+          )}
+        >
+          {unavailable ? "Nicht verfügbar" : item.warning}
+        </div>
+      )}
     </>
   )
 
-  const cellClass = "relative flex flex-col px-6 py-6"
+  const cellClass = "relative flex flex-col px-4 py-4 sm:px-6 sm:py-6"
 
   if (item.href) {
     const hintLabel = unavailable ? "Nicht verfügbar" : (item.hintText ?? (typeof item.hint === "string" ? item.hint : ""))
@@ -61,7 +77,7 @@ function Cell({ item }: { item: NumberPanelItem }) {
         )}
       >
         {body}
-        <ChevronRight className="absolute top-5 right-5 size-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+        <ChevronRight className="absolute top-4 right-4 size-4 text-text-secondary sm:top-5 sm:right-5" strokeWidth={1.75} aria-hidden="true" />
       </Link>
     )
   }
@@ -71,19 +87,19 @@ function Cell({ item }: { item: NumberPanelItem }) {
 
 /**
  * 2–4 key figures in one panel, split by 1 px dividers (components.md §3).
- * Below lg two columns, below sm one column.
+ * Below lg two columns (value + label only below sm).
  */
 function NumberPanel({ items, className }: { items: NumberPanelItem[]; className?: string }) {
   return (
     <div
       data-slot="number-panel"
       className={cn(
-        "panel grid grid-cols-1 overflow-hidden sm:grid-cols-2",
+        // D4: two columns from the smallest width (a 2 × 2 grid on a phone), all in one row from lg.
+        "panel grid grid-cols-2 overflow-hidden",
         items.length === 3 && "lg:grid-cols-3",
         items.length >= 4 && "lg:grid-cols-4",
-        // Dividers: horizontal between stacked cells, vertical between columns.
-        "[&>*]:border-border-subtle [&>*:not(:first-child)]:border-t",
-        "sm:[&>*:nth-child(2n)]:border-l sm:[&>*:nth-child(2)]:border-t-0",
+        // Dividers: vertical between columns, horizontal between rows.
+        "[&>*]:border-border-subtle [&>*:nth-child(2n)]:border-l [&>*:nth-child(n+3)]:border-t",
         items.length >= 3 && "lg:[&>*]:border-t-0 lg:[&>*:not(:first-child)]:border-l",
         className
       )}
