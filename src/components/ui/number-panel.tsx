@@ -15,6 +15,11 @@ interface NumberPanelItem {
   href?: string
   /** `warning` adds a decorative amber dot; the hint carries the meaning. */
   tone?: "default" | "warning"
+  /**
+   * The warning part of the hint ("3 überfällig"). Below sm the hint is hidden
+   * to fit the 2 × 2 grid (D4); this short line stays, so a phone still warns.
+   */
+  warning?: string | null
   isLoading?: boolean
 }
 
@@ -41,10 +46,20 @@ function Cell({ item }: { item: NumberPanelItem }) {
           {formatValue(item.value)}
         </span>
       )}
-      {/* D4: below sm only value + label, so four figures fit in a 2 × 2 grid. */}
+      {/* D4: below sm only value + label (and any warning), so four figures fit in a 2 × 2 grid. */}
       <div className="mt-1.5 min-h-[1.125rem] text-label text-text-secondary max-sm:hidden">
         {item.isLoading ? <Skeleton className="h-4 w-32" /> : hint}
       </div>
+      {!item.isLoading && (unavailable || item.warning) && (
+        <div
+          className={cn(
+            "mt-1 text-label sm:hidden",
+            unavailable ? "text-text-secondary" : "font-medium text-warning-foreground"
+          )}
+        >
+          {unavailable ? "Nicht verfügbar" : item.warning}
+        </div>
+      )}
     </>
   )
 

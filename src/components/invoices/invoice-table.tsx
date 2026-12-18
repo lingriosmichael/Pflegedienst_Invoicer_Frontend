@@ -167,7 +167,7 @@ export function InvoiceTable({
 }) {
   const selectedOnPage = rows.filter((row) => selected.has(row.billing_detail_id)).length;
   const allOnPage = rows.length > 0 && selectedOnPage === rows.length;
-  const columns = showMonth ? 11 : 10;
+  const columns = showMonth ? 12 : 11;
   const corrected = correctionNumbers(rows);
   const narrow = useMediaQuery(NARROW_QUERY);
 
@@ -232,7 +232,8 @@ export function InvoiceTable({
             Betrag
           </TableHead>
           <TableHead className="px-2">Status</TableHead>
-          <TableHead className="px-2" title="Letzter Schritt: ausgestellt, versendet oder bezahlt">Stand</TableHead>
+          <TableHead className="px-2" title="Letzter Schritt: ausgestellt oder versendet">Stand</TableHead>
+          <TableHead className="px-2 text-right">Bezahlt</TableHead>
           <TableHead className="pr-3 pl-2 text-right">
             <span className="sr-only">Aktionen</span>
           </TableHead>
@@ -693,7 +694,6 @@ function InvoiceRow({
               title={[
                 row.issued_at && `ausgestellt ${formatDate(row.issued_at)}`,
                 row.sent_at && `versendet ${formatDate(row.sent_at)}`,
-                row.paid_at && `bezahlt ${formatDate(row.paid_at)}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -704,6 +704,7 @@ function InvoiceRow({
             <span className="text-text-muted">–</span>
           )}
         </TableCell>
+        <TableCell className="px-2 text-right tabular-nums">{formatDate(row.paid_at)}</TableCell>
         <TableCell className="pr-3 pl-2">
           {actions}
         </TableCell>

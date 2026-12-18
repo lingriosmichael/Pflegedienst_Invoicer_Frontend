@@ -187,8 +187,11 @@ function StatusChips({
     { slug: null, label: "Alle" },
     ...STATUS_CHIPS.map((chip) => ({ slug: chip.slug, label: chip.label, danger: chip.slug === "fehlgeschlagen" })),
   ];
-  // V3: chips with 0 are hidden, except "Alle" and the active one (a count still loading stays).
-  const chips = all.filter((chip) => chip.slug === null || chip.slug === selected || chipCount(totals, chip.slug) !== 0);
+  // V3: chips with 0 are hidden, except "Alle", the active one and "Bezahlt" (the Bezahlt
+  // bits stay as they are, Michael 17 Dec 2026); a count still loading stays.
+  const chips = all.filter(
+    (chip) => chip.slug === null || chip.slug === "bezahlt" || chip.slug === selected || chipCount(totals, chip.slug) !== 0
+  );
   return (
     // V3: one row that scrolls sideways on a phone, wrapping from sm.
     <div
