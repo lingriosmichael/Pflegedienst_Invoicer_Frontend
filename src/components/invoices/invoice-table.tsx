@@ -113,6 +113,7 @@ export function InvoiceTableSkeleton() {
         { label: "Betrag", bar: "w-16", align: "right", className: "px-2" },
         { label: "Status", bar: "w-16", className: "px-2" },
         { label: "Stand", bar: "w-28", className: "px-2" },
+        { label: "Bezahlt", bar: "w-20", align: "right", className: "px-2" },
         { className: "pr-3 pl-2" },
       ]}
     />

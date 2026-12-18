@@ -44,7 +44,8 @@ const noSubscribe = () => () => {};
  * query as the dashboard (dashboard.md §6.5). B1: the pill links to the
  * all-months list, so it counts the open Absetzungen of every month
  * (`allOpenAbsetzungen`), red when any is open for more than 7 days.
- * While loading it keeps the last known count (G11); no pill on error.
+ * While loading it keeps the last known count (G11); no pill on error or
+ * when the summary has no RZH data.
  */
 export function useNavCounts(): NavCounts {
   const { data, isError } = useDashboardSummary(defaultBillingMonth());
@@ -63,6 +64,9 @@ export function useNavCounts(): NavCounts {
     }
   }, [freshCount, freshOverdue]);
 
+  // The stored count only bridges the wait: once the summary has arrived without
+  // its RZH part (or failed), there is no pill rather than an old number.
   if (isError) return { rzhOpen: null };
-  return { rzhOpen: fresh ?? stored };
+  if (data) return { rzhOpen: fresh };
+  return { rzhOpen: stored };
 }
