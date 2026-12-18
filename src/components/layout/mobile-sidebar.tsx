@@ -69,7 +69,7 @@ export function MobileSidebar({
             type="button"
             tabIndex={-1}
             aria-label="Navigation schließen"
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-overlay"
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

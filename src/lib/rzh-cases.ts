@@ -278,14 +278,15 @@ function entryChoices(actions: ReconciliationCaseAction[]): ReconciliationCaseEn
   return entries
 }
 
-function toAction(action: ReconciliationCaseAction, c: StepCase, name: string, amount: string, month: string | null): CardAction {
+function toAction(action: ReconciliationCaseAction, c: StepCase, name: string): CardAction {
   switch (action.action) {
     case "confirm_private_amount": {
       const enabled = action.enabled !== false
-      const yes = c.case_type === "name_differs" ? `Ja, das ist ${name}: zahlt` : `Ja, ${name} zahlt`
+      // Short label (review G9): the card title already asks the full question
+      // ("Zahlt {name} {amount} für {month} selbst?").
       return {
         kind: "confirm",
-        label: `${yes} ${amount}${forMonth(month)} selbst`,
+        label: c.case_type === "name_differs" ? `Ja, das ist ${name}: zahlt selbst` : "Ja, zahlt selbst",
         enabled,
         disabledReason: enabled ? undefined : disabledReasonText(action.disabled_reason),
         careEventId: action.care_event_id,
@@ -390,7 +391,7 @@ export function caseCard(c: StepCase): CardModel {
   const amount = euroCents(c.amount_cents)
   const month = monthLabel(c.leistungsmonat)
 
-  const suggestion = toAction(c.suggestion, c, name, amount, month)
+  const suggestion = toAction(c.suggestion, c, name)
   const candidates = patientChoices([c.suggestion, ...c.alternatives])
   const entries = entryChoices(c.alternatives)
   // Hand the pick lists to the action that opens them.
@@ -403,7 +404,7 @@ export function caseCard(c: StepCase): CardModel {
   const secondary: CardAction[] = []
   const has = (kind: CardActionKind) => primary.kind === kind || secondary.some((a) => a.kind === kind)
   for (const alternative of c.alternatives) {
-    const action = toAction(alternative, c, name, amount, month)
+    const action = toAction(alternative, c, name)
     if (action.kind === "choose_patient" || action.kind === "set_insurance_number") {
       if (primary.kind === "choose_patient" || has("choose_patient")) continue
       const others = candidates.filter((p) => p.patientId !== (primary.patientId ?? c.patient_id))

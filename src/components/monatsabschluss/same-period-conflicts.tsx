@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { DecisionCard } from "@/components/ui/decision-card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type Choice = { conflict: SamePeriodConflict; keep: SamePeriodEntry };
@@ -117,15 +118,12 @@ function ConflictItem({
 }) {
   const period = conflictPeriod(conflict);
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-border-default px-4 py-3">
-      <p className="text-table">
-        <span className="font-medium text-text-primary">{conflict.patient_name}</span>
-        <span className="text-text-secondary">
-          {" · "}
-          {conflictAccountLabel(conflict.event_type)}
-          {period && ` · ${period}`}
-        </span>
-      </p>
+    // G1: the same decision card as the other decisions of the month.
+    <DecisionCard
+      as="li"
+      title={conflict.patient_name}
+      facts={[conflictAccountLabel(conflict.event_type), period].filter(Boolean).join(" · ")}
+    >
       <div className="grid gap-3 md:grid-cols-2">
         {conflict.entries.map((entry) => {
           const others = conflict.entries.filter((other) => other.care_event_id !== entry.care_event_id);
@@ -164,8 +162,7 @@ function ConflictItem({
               )}
               <Button
                 variant="outline"
-                size="sm"
-                className="mt-1 w-fit"
+                className="mt-1 w-fit max-sm:w-full"
                 disabled={disabled || blocked !== null}
                 onClick={() => onKeep(entry)}
               >
@@ -177,7 +174,7 @@ function ConflictItem({
           );
         })}
       </div>
-    </li>
+    </DecisionCard>
   );
 }
 

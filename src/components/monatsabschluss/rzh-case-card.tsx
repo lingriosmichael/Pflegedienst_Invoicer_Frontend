@@ -41,6 +41,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DecisionActions, DecisionCard, DecisionCardSkeleton } from "@/components/ui/decision-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PatientCombobox } from "@/components/patient-combobox";
 import { PatientFormDialog, type PatientPrefill } from "@/components/patients/patient-form-dialog";
@@ -208,23 +209,15 @@ export function RzhCaseCard({
   const disabledId = `rzh-fall-${id}-gesperrt`;
 
   return (
-    <article aria-labelledby={titleId} className="flex flex-col gap-4 rounded-lg border border-border-default bg-surface p-5 shadow-xs">
-      <div className="flex flex-col gap-1">
-        <p className="text-caption font-medium text-text-secondary tabular-nums">
-          Absetzung {position} von {total}
-        </p>
-        <h3
-          id={titleId}
-          ref={titleRef}
-          tabIndex={-1}
-          onKeyDown={onTitleKey}
-          className="text-title font-semibold text-text-primary outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-        >
-          {card.title}
-        </h3>
-        <p className="text-label text-text-secondary tabular-nums">{card.meta.join(" · ")}</p>
-      </div>
-
+    <DecisionCard
+      titleId={titleId}
+      titleRef={titleRef}
+      titleTabIndex={-1}
+      onTitleKeyDown={onTitleKey}
+      eyebrow={`Absetzung ${position} von ${total}`}
+      title={card.title}
+      facts={card.meta.join(" · ")}
+    >
       {card.facts.length > 0 && (
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
           {card.facts.map((fact) => (
@@ -301,56 +294,51 @@ export function RzhCaseCard({
       )}
 
       {panel !== "choose_patient" && panel !== "choose_entry" && (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {panel === "dismiss" && card.primary.kind !== "dismiss" ? (
-              <>
-                <Button onClick={dismiss} disabled={!reason.trim() || isBusy}>
-                  {busy === "dismiss" && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                  Ohne Rechnung abschließen
-                  <span className="sr-only">: {card.name}, {card.amount}</span>
-                </Button>
-                <Button variant="link" className="px-0" onClick={() => setPanel(null)} disabled={isBusy}>
-                  Abbrechen
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  ref={primaryRef}
-                  className="h-auto min-h-10 whitespace-normal text-left"
-                  onClick={() => start(card.primary)}
-                  disabled={!card.primary.enabled || isBusy || (card.primary.kind === "dismiss" && !reason.trim())}
-                  aria-describedby={!card.primary.enabled ? disabledId : undefined}
-                >
-                  {busy !== null && busy !== "patient" && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                  {card.primary.label}
-                </Button>
-                {card.secondary.map((action) => (
-                  <Button
-                    key={action.kind}
-                    variant="link"
-                    className="h-auto min-h-10 px-0 whitespace-normal"
-                    onClick={() => start(action)}
-                    disabled={!action.enabled || isBusy}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-              </>
-            )}
-            {total > 1 && (
-              <Button variant="ghost" className="ml-auto text-text-secondary" onClick={onSkip} disabled={isBusy}>
-                Überspringen
+        // G1: one left-aligned row: primary, outline alternatives, ghost "Überspringen".
+        <DecisionActions
+          note={
+            !card.primary.enabled ? (
+              <p id={disabledId} className="text-label text-text-secondary">
+                {card.primary.disabledReason}
+              </p>
+            ) : undefined
+          }
+        >
+          {panel === "dismiss" && card.primary.kind !== "dismiss" ? (
+            <>
+              <Button onClick={dismiss} disabled={!reason.trim() || isBusy}>
+                {busy === "dismiss" && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                Ohne Rechnung abschließen
+                <span className="sr-only">: {card.name}, {card.amount}</span>
               </Button>
-            )}
-          </div>
-          {!card.primary.enabled && (
-            <p id={disabledId} className="text-label text-text-secondary">
-              {card.primary.disabledReason}
-            </p>
+              <Button variant="ghost" onClick={() => setPanel(null)} disabled={isBusy}>
+                Abbrechen
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                ref={primaryRef}
+                onClick={() => start(card.primary)}
+                disabled={!card.primary.enabled || isBusy || (card.primary.kind === "dismiss" && !reason.trim())}
+                aria-describedby={!card.primary.enabled ? disabledId : undefined}
+              >
+                {busy !== null && busy !== "patient" && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                {card.primary.label}
+              </Button>
+              {card.secondary.map((action) => (
+                <Button key={action.kind} variant="outline" onClick={() => start(action)} disabled={!action.enabled || isBusy}>
+                  {action.label}
+                </Button>
+              ))}
+            </>
           )}
-        </div>
+          {total > 1 && (
+            <Button variant="ghost" className="text-text-secondary" onClick={onSkip} disabled={isBusy}>
+              Überspringen
+            </Button>
+          )}
+        </DecisionActions>
       )}
 
       <PatientFormDialog
@@ -369,7 +357,7 @@ export function RzhCaseCard({
           {patientsQuery.isError ? "Die Patienten konnten nicht geladen werden. Bitte versuchen Sie es erneut." : "Patient wird geladen …"}
         </p>
       )}
-    </article>
+    </DecisionCard>
   );
 }
 
@@ -614,7 +602,7 @@ function ChoiceRow({
         checked ? "border-primary bg-primary-soft" : "border-border-default hover:bg-surface-hover"
       )}
     >
-      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-1 size-4 accent-[var(--color-primary)]" />
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-1 size-4 accent-primary" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-table font-medium text-text-primary tabular-nums">{title}</span>
         {detail && <span className="text-label text-text-secondary tabular-nums">{detail}</span>}
@@ -625,25 +613,5 @@ function ChoiceRow({
 
 /** Loading: the card at its final size. */
 export function RzhCaseCardSkeleton() {
-  return (
-    <div className="flex flex-col gap-4 rounded-lg border border-border-default bg-surface p-5" aria-hidden="true">
-      <div className="flex flex-col gap-1.5">
-        <Skeleton className="h-3 w-28" />
-        <Skeleton className="h-5 w-96 max-w-full" />
-        <Skeleton className="h-3.5 w-72 max-w-full" />
-      </div>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
-        {[0, 1, 2].map((key) => (
-          <div key={key} className="flex flex-col gap-1">
-            <Skeleton className="h-3.5 w-24" />
-            <Skeleton className="h-5 w-20" />
-          </div>
-        ))}
-      </div>
-      <div className="flex gap-4">
-        <Skeleton className="h-10 w-64 max-w-full" />
-        <Skeleton className="h-10 w-40" />
-      </div>
-    </div>
-  );
+  return <DecisionCardSkeleton />;
 }

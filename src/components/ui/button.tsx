@@ -4,20 +4,22 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-table font-semibold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] duration-150 outline-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background active:not-aria-[haspopup]:translate-y-px motion-reduce:transition-none motion-reduce:active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-table font-semibold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] duration-150 outline-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background active:not-aria-[haspopup]:translate-y-px motion-reduce:transition-none motion-reduce:active:translate-y-0 disabled:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "border-primary bg-primary text-primary-foreground hover:bg-primary-hover",
+        // G13: a disabled primary is grey ("not yet"), not a paler teal.
+        default:
+          "border-primary bg-primary text-primary-foreground hover:bg-primary-hover disabled:border-border-default disabled:bg-border-default disabled:text-text-secondary",
         outline:
-          "border-border-default bg-surface text-text-primary hover:border-border-strong hover:bg-surface-hover hover:text-foreground aria-expanded:bg-surface-hover aria-expanded:text-foreground",
+          "border-border-default bg-surface text-text-primary hover:border-border-strong hover:bg-surface-hover hover:text-foreground aria-expanded:bg-surface-hover aria-expanded:text-foreground disabled:text-text-disabled",
         secondary:
-          "border-border-default bg-secondary text-secondary-foreground hover:border-border-strong hover:bg-surface-hover aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "border-border-default bg-secondary text-secondary-foreground hover:border-border-strong hover:bg-surface-hover aria-expanded:bg-secondary aria-expanded:text-secondary-foreground disabled:text-text-disabled",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground disabled:text-text-disabled",
         destructive:
-          "bg-red-soft text-danger-foreground hover:bg-red/15",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-red-soft text-danger-foreground hover:bg-red/15 disabled:opacity-50",
+        link: "text-primary underline-offset-4 hover:underline disabled:text-text-disabled",
       },
       size: {
         default:

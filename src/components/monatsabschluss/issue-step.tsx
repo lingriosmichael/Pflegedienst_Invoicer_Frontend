@@ -317,7 +317,12 @@ export function IssueStep({
               </a>
             </p>
           )}
-          <Button onClick={() => setConfirmOpen(true)} disabled={issuing || anyRetrying || !!drafts.packetBlock}>
+          {/* G2: while step 3 still has blocks to decide, that card is the next step; this stays outline. */}
+          <Button
+            variant={lateBlocks > 0 ? "outline" : "default"}
+            onClick={() => setConfirmOpen(true)}
+            disabled={issuing || anyRetrying || !!drafts.packetBlock}
+          >
             {issuing ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FileText strokeWidth={1.75} aria-hidden="true" />}
             {issuing ? "Rechnungen werden ausgestellt …" : issueButtonLabel(scope.count, alreadyIssued)}
           </Button>
@@ -394,7 +399,7 @@ function ResultTable({
 }) {
   const cents = rows.reduce((sum, row) => sum + row.amount_cents, 0);
   return (
-    <Table containerClassName="rounded-lg border border-border-default" aria-label="Ausgestellte Rechnungen">
+    <Table flush aria-label="Ausgestellte Rechnungen">
       <TableHeader>
         <TableRow>
           <TableHead className="w-24">Nr.</TableHead>

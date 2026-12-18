@@ -4,7 +4,7 @@ import { Fragment, Suspense, useEffect, useMemo, useRef, useState, useSyncExtern
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronRight, CircleCheck, FileUp, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleCheck, FileUp, Loader2, MoreHorizontal, ShieldCheck, TriangleAlert } from "lucide-react";
 import { toast } from "@/lib/toast";
 import {
   confirmReconciliationPrivateAmountAPI,
@@ -42,6 +42,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RECONCILIATION_STATUS, RZH_STATUS, StatusBadge, billingStatus, statusFor } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -464,7 +465,7 @@ function RzhAbgleich() {
             ) : batchesQuery.data.length === 0 ? (
               <EmptyState variant="inline" icon={ShieldCheck} title="Noch keine RZH-Datei erfasst." />
             ) : (
-              <Table>
+              <Table flush="end">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Datei</TableHead>
@@ -508,8 +509,8 @@ function RzhAbgleich() {
           ) : sortedReviewItems.length === 0 ? (
             <EmptyState variant="inline" icon={CircleCheck} title="Keine Absetzungen zu prüfen." />
           ) : (
-            <Table>
-              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="w-28 text-right whitespace-normal">Restguthaben 2026 laut App</TableHead><TableHead>Aktion</TableHead></TableRow></TableHeader>
+            <Table flush="end">
+              <TableHeader><TableRow><TableHead className="w-8" /><TableHead>Patient</TableHead><TableHead>Zeitraum</TableHead><TableHead>Grund</TableHead><TableHead className="text-right">Betrag</TableHead><TableHead className="w-28 text-right whitespace-normal">Restguthaben 2026 laut App</TableHead><TableHead className="text-right"><span className="sr-only">Aktion</span></TableHead></TableRow></TableHeader>
               <TableBody>
                 {sortedReviewItems.map((item) => {
                   const expanded = expandedItemIds.has(item.reconciliation_item_id);
@@ -547,8 +548,8 @@ function RzhAbgleich() {
                           {balance2026(item) == null ? <span className="text-text-secondary">—</span> : euroFromAmount(balance2026(item))}
                         </TableCell>
                         <TableCell>
-                          {/* m2: actions stacked, so the table fits at 1440 px without cutting them off. */}
-                          <div className="flex flex-col items-start gap-1.5">
+                          {/* R2/G2: one outline button per row, "Ohne Rechnung abschließen" in "⋯"; no filled buttons in rows. */}
+                          <div className="flex items-center justify-end gap-1">
                             {isOpen && item.match_status !== "matched" && (
                               <Button size="sm" variant="outline" onClick={() => setSelectedItem(item)}>
                                 Zuordnen
@@ -561,17 +562,25 @@ function RzhAbgleich() {
                                   Bereits fakturiert
                                 </StatusBadge>
                               ) : (
-                                <Button size="sm" onClick={() => setConfirmationTarget(item)}>
+                                <Button size="sm" variant="outline" onClick={() => setConfirmationTarget(item)}>
                                   Bestätigen
                                   <span className="sr-only">: {itemPatientName(item)}</span>
                                 </Button>
                               )
                             )}
                             {isOpen && (
-                              <Button size="sm" variant="ghost" onClick={() => { setDismissTarget(item); setDismissReason(""); }}>
-                                Ohne Rechnung abschließen
-                                <span className="sr-only">: {itemPatientName(item)}</span>
-                              </Button>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger
+                                  render={<Button variant="ghost" size="icon-sm" aria-label={`Weitere Aktionen: ${itemPatientName(item)}`} title="Weitere Aktionen" />}
+                                >
+                                  <MoreHorizontal strokeWidth={1.75} aria-hidden="true" />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-auto min-w-56">
+                                  <DropdownMenuItem onClick={() => { setDismissTarget(item); setDismissReason(""); }}>
+                                    Ohne Rechnung abschließen
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             )}
                           </div>
                         </TableCell>

@@ -38,7 +38,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/ui/money-input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DecisionActions, DecisionCard, DecisionCardSkeleton } from "@/components/ui/decision-card";
 import { Textarea } from "@/components/ui/textarea";
 
 type Action = { kind: "nachberechnung" | "close"; block: LateBlockConflict };
@@ -114,7 +114,7 @@ export function LateBlocks({
       {query.isPending ? (
         <div className="flex flex-col gap-2" role="status" aria-label="Nachgereichte Leistungen werden geladen">
           {Array.from({ length: Math.min(count, 2) }).map((_, i) => (
-            <Skeleton key={i} className="h-36 w-full rounded-lg" />
+            <DecisionCardSkeleton key={i} />
           ))}
         </div>
       ) : query.isError ? (
@@ -172,15 +172,27 @@ export function LateBlocks({
 function OpenItem({ block, onAction }: { block: LateBlockConflict; onAction: (action: Action) => void }) {
   const figures = figuresOf(block);
   const name = block.patient_name;
+  // G1: the same decision card as in steps 1 and 2. While a block is open,
+  // step 3 is the month's next step, so its main action is the filled one (G2).
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-border-default px-4 py-3">
-      <p className="text-table">
-        <span className="font-medium text-text-primary">{name}</span>
-        <span className="text-text-secondary tabular-nums">
-          {" · "}Leistungsmonat {serviceMonthText(block)} · {periodText(block)}
-        </span>
-      </p>
-      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label tabular-nums">
+    <DecisionCard
+      as="li"
+      title={name}
+      facts={`Leistungsmonat ${serviceMonthText(block)} · ${periodText(block)}`}
+      actions={
+        <DecisionActions>
+          <Button onClick={() => onAction({ kind: "nachberechnung", block })}>
+            Als Nachberechnung abrechnen
+            <span className="sr-only">: {name}, {serviceMonthText(block)}</span>
+          </Button>
+          <Button variant="outline" onClick={() => onAction({ kind: "close", block })}>
+            Ohne Rechnung abschließen
+            <span className="sr-only">: {name}, {serviceMonthText(block)}</span>
+          </Button>
+        </DecisionActions>
+      }
+    >
+      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-table tabular-nums">
         <div className="flex gap-1.5">
           <dt className="text-text-secondary">Summe</dt>
           <dd className="font-medium text-text-primary">{euro(figures.totalCents)}</dd>
@@ -194,17 +206,7 @@ function OpenItem({ block, onAction }: { block: LateBlockConflict; onAction: (ac
           <dd className="text-text-secondary">{existingInvoiceText(block)}</dd>
         </div>
       </dl>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => onAction({ kind: "nachberechnung", block })}>
-          Als Nachberechnung abrechnen
-          <span className="sr-only">: {name}, {serviceMonthText(block)}</span>
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => onAction({ kind: "close", block })}>
-          Ohne Rechnung abschließen
-          <span className="sr-only">: {name}, {serviceMonthText(block)}</span>
-        </Button>
-      </div>
-    </li>
+    </DecisionCard>
   );
 }
 

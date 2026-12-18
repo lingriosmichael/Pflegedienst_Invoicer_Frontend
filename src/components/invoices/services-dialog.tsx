@@ -24,7 +24,7 @@ import {
 import { toast } from "@/lib/toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -211,11 +211,11 @@ function ServicesEditor({
             </Alert>
           )}
 
-          <Table containerClassName="rounded-lg border border-border-default">
+          <Table flush rows="tall" containerClassName="[--flush-x:--spacing(5)]">
             <TableHeader>
               <TableRow>
                 <TableHead>Leistung</TableHead>
-                <TableHead className="w-28">Menge</TableHead>
+                <TableHead className="w-28 text-right">Menge</TableHead>
                 <TableHead className="text-right">Einzelpreis</TableHead>
                 <TableHead className="text-right">Summe</TableHead>
                 {!readOnly && <TableHead className="w-12"><span className="sr-only">Entfernen</span></TableHead>}
@@ -240,7 +240,7 @@ function ServicesEditor({
                           <span className="block text-caption text-text-secondary tabular-nums">{line.service_code}</span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="text-right">
                         <Label htmlFor={inputId} className="sr-only">
                           Menge: {line.service_description}
                         </Label>
@@ -254,7 +254,7 @@ function ServicesEditor({
                           aria-invalid={invalid || undefined}
                           value={quantityText[index] ?? formatQuantity(line.quantity_value)}
                           onChange={(event) => updateQuantity(index, event.target.value)}
-                          className="h-8 w-24 tabular-nums"
+                          className="ml-auto h-8 w-24 text-right tabular-nums"
                         />
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{formatEuro(line.unit_price)}</TableCell>
@@ -282,7 +282,7 @@ function ServicesEditor({
             <p className="text-label text-danger-foreground">Bitte geben Sie bei jeder Leistung eine Menge wie 1 oder 1,5 ein (0 ist erlaubt).</p>
           )}
 
-          <dl className="grid gap-y-2 text-table sm:grid-cols-[1fr_auto] [&>dd]:sm:pl-6">
+          <dl className="mt-1 grid gap-y-2 text-table sm:grid-cols-[1fr_auto] [&>dd]:sm:pl-6">
             <dt className="text-text-secondary">Leistungssumme</dt>
             <dd className="text-right tabular-nums text-text-primary">{formatEuro(preview.serviceTotal)}</dd>
 
@@ -341,17 +341,27 @@ function ServicesEditor({
         </Alert>
       )}
 
-      <div className="flex flex-col-reverse gap-2 border-t border-border-subtle pt-4 sm:flex-row sm:justify-end">
+      <DialogFooter>
+        {!readOnly && !dirty && !save.isPending && (
+          // G13: a disabled button says why.
+          <p id={`speichern-hinweis-${id}`} className="text-label text-text-secondary sm:mr-auto">
+            Noch keine Änderungen.
+          </p>
+        )}
         <Button variant="outline" onClick={onClose} disabled={save.isPending}>
           {readOnly ? "Schließen" : "Abbrechen"}
         </Button>
         {!readOnly && (
-          <Button onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
+          <Button
+            onClick={() => save.mutate()}
+            disabled={!canSave || save.isPending}
+            aria-describedby={!dirty ? `speichern-hinweis-${id}` : undefined}
+          >
             {save.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             Speichern
           </Button>
         )}
-      </div>
+      </DialogFooter>
     </div>
   );
 }

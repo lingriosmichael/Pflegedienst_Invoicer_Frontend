@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 
 import type { InvoiceListTotals } from "@/lib/api";
-import { billingMonthLabel, closingMonthOptions } from "@/lib/billing-month";
+import { closingMonthOptions } from "@/lib/billing-month";
 import {
   ALL_MONTHS,
   ART_FILTERS,
@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const countFormat = new Intl.NumberFormat("de-DE");
@@ -26,34 +27,19 @@ const ALL_ARTS = "alle";
 /** Abrechnungsmonat: the last 24 months up to last month, plus "Alle Monate" (spec Feature 2, flow 2). */
 function MonthSelect({ month, onChange }: { month: string; onChange: (month: string) => void }) {
   const labelId = useId();
-  const options = closingMonthOptions(new Date(), 24);
-  // A deep link to another month stays selectable.
-  if (month !== ALL_MONTHS && !options.includes(month)) options.unshift(month);
-  const items: Record<string, string> = {
-    [ALL_MONTHS]: "Alle Monate",
-    ...Object.fromEntries(options.map((m) => [m, billingMonthLabel(m)])),
-  };
-
   return (
     <div className="flex flex-col gap-1.5">
       <span id={labelId} className="text-label font-medium text-text-primary">
         Abrechnungsmonat
       </span>
-      <Select items={items} value={month} onValueChange={(value) => value && onChange(value)}>
-        <SelectTrigger aria-labelledby={labelId} className="h-10 min-w-48 bg-surface font-semibold text-text-primary tabular-nums">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false} align="start" className="max-h-80 min-w-52">
-          <SelectItem value={ALL_MONTHS} className="py-1.5 pr-8 pl-2 text-table">
-            Alle Monate
-          </SelectItem>
-          {options.map((m) => (
-            <SelectItem key={m} value={m} className="py-1.5 pr-8 pl-2 text-table">
-              {items[m]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {/* G5: the same switcher as on the Übersicht and Monat abschließen. */}
+      <MonthSwitcher
+        month={month}
+        options={closingMonthOptions(new Date(), 24)}
+        allOption={{ value: ALL_MONTHS, label: "Alle Monate" }}
+        onChange={onChange}
+        className="min-w-56"
+      />
     </div>
   );
 }

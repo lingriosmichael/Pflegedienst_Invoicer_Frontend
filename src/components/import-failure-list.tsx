@@ -1,6 +1,7 @@
 import type { ImportFailure, ImportFailureReason } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { DecisionActions, DecisionCard } from "@/components/ui/decision-card";
 
 const REASON_LABELS: Record<ImportFailureReason, string> = {
   unsupported_care_account: "Pflegekonto wird nicht unterstützt",
@@ -48,29 +49,33 @@ export function ImportFailureList({
 }) {
   if (failures.length === 0) return null;
 
+  // G1/G7: white decision cards. Red stays on the count and the ✕ icon of the
+  // account row; the reason is ink text, the step badge says "Klärung nötig".
   return (
-    <ul className="mt-3 flex flex-col gap-2" aria-label="Nicht übernommene Einträge">
+    <ul className="flex flex-col gap-2" aria-label="Nicht übernommene Einträge">
       {failures.map((failure) => {
         const details = failureDetails(failure);
+        const name = failure.patient_name ?? "Patient unbekannt";
 
         return (
-          <li key={failure.chunk_id} className="rounded-lg border border-red/25 bg-red-soft p-3">
-            <p className="font-medium text-text-primary">{failure.patient_name ?? "Patient unbekannt"}</p>
-            {details.length > 0 && <p className="text-label text-text-secondary">{details.join(" · ")}</p>}
-            <p className="mt-1 text-danger-foreground">{describe(failure)}</p>
-            {onCloseFailure && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2 text-text-primary"
-                onClick={() => onCloseFailure(failure)}
-                disabled={disabled}
-              >
-                Ohne Übernahme abschließen
-                <span className="sr-only">: {failure.patient_name ?? `Abschnitt ${failure.section_number ?? ""}`}</span>
-              </Button>
-            )}
-          </li>
+          <DecisionCard
+            as="li"
+            key={failure.chunk_id}
+            title={name}
+            facts={details.length > 0 ? details.join(" · ") : undefined}
+            actions={
+              onCloseFailure ? (
+                <DecisionActions>
+                  <Button variant="outline" onClick={() => onCloseFailure(failure)} disabled={disabled}>
+                    Ohne Übernahme abschließen
+                    <span className="sr-only">: {failure.patient_name ?? `Abschnitt ${failure.section_number ?? ""}`}</span>
+                  </Button>
+                </DecisionActions>
+              ) : undefined
+            }
+          >
+            <p className="-mt-2 text-body text-text-primary">{describe(failure)}</p>
+          </DecisionCard>
         );
       })}
     </ul>
