@@ -44,6 +44,8 @@ import { ImportFailureList } from "@/components/import-failure-list";
 import { PdfDropZone } from "@/components/pdf-uploader";
 import { SamePeriodConflicts } from "@/components/monatsabschluss/same-period-conflicts";
 import { CloseFailureDialog } from "@/components/monatsabschluss/close-failure-dialog";
+import { VerordnungGaps } from "@/components/monatsabschluss/verordnung-gaps";
+import { verordnungGaps } from "@/lib/verordnungen";
 
 type Phase = "idle" | "uploading" | "preparing";
 type Notice = "same" | "added" | null;
@@ -118,6 +120,7 @@ export function ImportStep({
   const showDropZone = !hasFiles || adding;
   const line = filesLine(summary);
   const conflictCount = samePeriodConflictCount(summary);
+  const gaps = verordnungGaps(summary);
 
   const setRun = (mode: ImportMode, run: AccountRun | null) =>
     setRuns((previous) => {
@@ -453,6 +456,7 @@ export function ImportStep({
           {conflictCount > 0 && (
             <SamePeriodConflicts month={month} count={conflictCount} disabled={busy} onResolved={conflictResolved} />
           )}
+          {gaps && <VerordnungGaps gaps={gaps} />}
         </>
       )}
     </div>

@@ -1978,10 +1978,110 @@ export interface DashboardSummary {
     overdue: number;
     overdue_after_days: number;
   } | null;
+  /**
+   * SGB V part (Verordnungen spec §9.6, phase 2): days of SGB V care in the month
+   * without a valid Verordnung. A hint only, it never blocks a step. Absent on
+   * backends without the check; `null` when that section failed.
+   */
+  sgbv?: {
+    verordnung_gaps: VerordnungGapSummary;
+  } | null;
   errors?: string[];
 }
 
 export async function getDashboardSummaryAPI(month: string): Promise<DashboardSummary> {
   const response = await apiFetch(`${API_BASE_URL}/dashboard/summary?month=${encodeURIComponent(month)}`);
   return ok(response, "Der Stand konnte nicht geladen werden");
+}
+
+// ==============================
+// Verordnungen (spec verordnungen-whatsapp-agent.md §9.12, phase 2)
+// ==============================
+
+/** BR-3: computed by the backend from the dates (Europe/Berlin); never stored. */
+export type VerordnungStatus = "gueltig" | "laeuft_bald_ab" | "abgelaufen";
+
+/**
+ * One Verordnung line (BR-1): one Leistung of one form. Lines of the same
+ * photo share `form_id`. Read-only in the staff app; corrections happen in the chat.
+ */
+export interface VerordnungLine {
+  verordnung_id: string;
+  form_id: string;
+  /** Null while the line is not linked to a patient profile (§9.5). */
+  patient_id: string | number | null;
+  /** The profile's name, else the name as confirmed in the chat. */
+  patient_name: string;
+  /** BR-2 key (`kompression`, …). */
+  leistung_key: string;
+  /** Display name of the key ("Kompression"); for `sonstige` the text as written. */
+  leistung_label: string;
+  /** `YYYY-MM-DD`, inclusive. */
+  valid_from: string;
+  valid_to: string;
+  status: VerordnungStatus;
+  /** `valid_to − today` in days. */
+  rest_days: number;
+  /** A photo is stored and not deleted yet (§9.10). */
+  has_photo: boolean;
+}
+
+export interface VerordnungList {
+  /** Current lines per patient and Leistung (BR-4). */
+  items: VerordnungLine[];
+}
+
+/** GET /verordnungen: the current lines (BR-4). Unsorted; the page sorts and filters. */
+export async function listVerordnungenAPI(): Promise<VerordnungList> {
+  const response = await apiFetch(`${API_BASE_URL}/verordnungen`, { cache: "no-store" });
+  return ok(response, "Fehler bei /verordnungen");
+}
+
+/**
+ * GET /verordnungen/{id}/foto (JWT, `no-store`), shown in `target`, a tab the
+ * caller opened synchronously on the click (a later one would be blocked as a
+ * pop-up). The image is never cached or kept beyond that tab.
+ */
+export async function openVerordnungFotoAPI(verordnungId: string, target: Window | null): Promise<void> {
+  let response: Response;
+  try {
+    response = await apiFetch(`${API_BASE_URL}/verordnungen/${encodeURIComponent(verordnungId)}/foto`, { cache: "no-store" });
+    if (!response.ok) {
+      throw new ApiError(
+        response.status === 404 ? "Das Foto ist nicht mehr gespeichert." : "Das Foto konnte nicht geladen werden.",
+        response.status,
+        null,
+        null,
+        "Fehler bei /verordnungen/foto",
+      );
+    }
+  } catch (error) {
+    target?.close();
+    throw error;
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  if (!target || target.closed) {
+    window.open(url, "_blank", "noopener");
+  } else {
+    target.location.href = url;
+  }
+  // The tab keeps the loaded image; the URL is only needed for a reload.
+  window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
+}
+
+/** One patient with SGB V days in the month that no Verordnung covers (BR-8, §9.6). */
+export interface VerordnungGap {
+  patient_id: string | number | null;
+  patient_name: string;
+  /** `none`: no Verordnung recorded at all ("Keine Verordnung erfasst"). */
+  kind: "gaps" | "none";
+  /** Merged uncovered day ranges, `YYYY-MM-DD`, inclusive. Empty for `none`. */
+  ranges: { from: string; to: string }[];
+}
+
+export interface VerordnungGapSummary {
+  /** Patients with at least one uncovered day. */
+  count: number;
+  rows: VerordnungGap[];
 }
