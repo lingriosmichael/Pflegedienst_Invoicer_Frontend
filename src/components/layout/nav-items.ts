@@ -6,6 +6,7 @@ import {
   Users,
   History,
   ChartNoAxesColumnIncreasing,
+  ClipboardList,
   type LucideIcon,
 } from "lucide-react";
 
@@ -46,6 +47,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Daten",
     items: [
       { href: "/patients", label: "Patienten", icon: Users },
+      // Verordnungen spec §9.12: next to Patienten.
+      { href: "/verordnungen", label: "Verordnungen", icon: ClipboardList },
       { href: "/previous-imports", label: "Importierte Dateien", icon: History },
     ],
   },

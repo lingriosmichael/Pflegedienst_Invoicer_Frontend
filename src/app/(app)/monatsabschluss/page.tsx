@@ -18,12 +18,14 @@ import {
   type StepKey,
 } from "@/lib/month-steps";
 import { useDashboardSummary } from "@/lib/use-dashboard-summary";
+import { gapTitle, verordnungGapCount } from "@/lib/verordnungen";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { PageHeader } from "@/components/ui/page-header";
 import { CorrectionsStep } from "@/components/monatsabschluss/corrections-step";
+import { useVerordnungCheck } from "@/components/monatsabschluss/verordnung-gaps";
 import { ImportStep } from "@/components/monatsabschluss/import-step";
 import { invoiceListHref, IssueStep } from "@/components/monatsabschluss/issue-step";
 import { RzhStep } from "@/components/monatsabschluss/rzh-step";
@@ -196,6 +198,8 @@ function MonthClosing() {
 
   const busy = importBusy || issueBusy;
   const doneLines = fresh ? monthDoneLines(fresh) : null;
+  // The check's own answer wins over the summary count (hidden when it says disabled or 0).
+  const { count: gapCount } = useVerordnungCheck(month, verordnungGapCount(fresh));
 
   const loading = isPending && !data;
 
@@ -260,7 +264,9 @@ function MonthClosing() {
             const next = nextStepOf(key);
             const nextBlocked = next ? blockedBy(next, fresh) : null;
             const running = (key === "import" && importBusy) || (key === "issue" && issueBusy);
-            const result = key === "import" && step.state === "done" ? (importResultLine(fresh) ?? oneLine(step)) : oneLine(step);
+            const baseResult = key === "import" && step.state === "done" ? (importResultLine(fresh) ?? oneLine(step)) : oneLine(step);
+            // The SGB V hint also shows on the collapsed step 1 (a hint, the state stays as it is).
+            const result = key === "import" && gapCount > 0 ? `${baseResult} · ${gapTitle(gapCount)}` : baseResult;
             return (
               <li key={key}>
                 <StepSection
