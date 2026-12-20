@@ -5,6 +5,7 @@ import assert from "node:assert/strict"
 import type { VerordnungGap, VerordnungLine } from "./api.ts"
 import {
   countByStatus,
+  effectiveGapCount,
   gapLine,
   gapTitle,
   matchesName,
@@ -119,6 +120,18 @@ test("Gültig (von–bis) and the rest text (AC 5 boundaries: 7 and 0 days are L
   assert.equal(restText({ status: "abgelaufen", rest_days: -1 }), null)
 })
 
+test("a line that starts in the future is Gültig with \"ab {von}\" (BR-3, AC 7 Folgeverordnung)", () => {
+  const future = line("vo_f", { valid_from: "2026-12-23", valid_to: "2027-03-31", status: "gueltig", rest_days: 101, starts_in_future: true })
+  assert.equal(restText(future), "ab 23.12.2026")
+  // Already started: no text next to Gültig.
+  assert.equal(restText({ ...future, starts_in_future: false }), null)
+  // A short future line that already counts as Läuft bald ab still says when it starts.
+  assert.equal(
+    restText(line("vo_s", { valid_from: "2026-12-22", valid_to: "2026-12-24", rest_days: 4, starts_in_future: true })),
+    "ab 22.12.2026"
+  )
+})
+
 test("gap lines show the backend's hinweis (AC 8 and AC 9)", () => {
   assert.deepEqual(gapLine(gap()), { name: "Muster, Hans", text: "ohne gültige Verordnung: 21.12.–24.12.2026" })
   assert.deepEqual(
@@ -143,4 +156,14 @@ test("step 1 hint count: only when the check is on and someone is uncovered (AC 
   assert.equal(verordnungGapCount({ verordnung_check: { ...counts, enabled: false, check_from: null } }), 0)
   assert.equal(verordnungGapCount({ verordnung_check: { ...counts, patients_with_gaps: 0 } }), 0)
   assert.equal(verordnungGapCount({ verordnung_check: counts }), 2)
+})
+
+test("step 1 count: the check's own answer wins over the summary", () => {
+  assert.equal(effectiveGapCount(0, null), 0)
+  assert.equal(effectiveGapCount(0, { enabled: true, count: 3 }), 0)
+  // Not answered yet: the summary count.
+  assert.equal(effectiveGapCount(2, undefined), 2)
+  assert.equal(effectiveGapCount(2, { enabled: true, count: 3 }), 3)
+  assert.equal(effectiveGapCount(2, { enabled: true, count: 0 }), 0)
+  assert.equal(effectiveGapCount(2, { enabled: false, count: 2 }), 0)
 })

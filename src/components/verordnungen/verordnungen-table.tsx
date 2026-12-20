@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Image as ImageIcon, Loader2 } from "lucide-react";
 
-import { openVerordnungFotoAPI, type VerordnungLine } from "@/lib/api";
+import { FOTO_POPUP_BLOCKED, openFotoTab, openVerordnungFotoAPI, type VerordnungLine } from "@/lib/api";
 import { messageOf } from "@/lib/error-text";
 import { toast } from "@/lib/toast";
 import { NARROW_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -32,7 +32,7 @@ function StatusCell({ line }: { line: VerordnungLine }) {
  */
 export function PhotoButton({ line, iconOnly = false, className }: { line: VerordnungLine; iconOnly?: boolean; className?: string }) {
   const open = useMutation({
-    mutationFn: ({ id, target }: { id: string; target: Window | null }) => openVerordnungFotoAPI(id, target),
+    mutationFn: ({ id, target }: { id: string; target: Window }) => openVerordnungFotoAPI(id, target),
     onError: (error) => toast.error(messageOf(error, "Das Foto konnte nicht geladen werden.")),
   });
   if (!line.has_photo) {
@@ -43,7 +43,11 @@ export function PhotoButton({ line, iconOnly = false, className }: { line: Veror
       type="button"
       onClick={() => {
         // Opened on the click itself, so the browser does not block it as a pop-up.
-        const target = window.open("", "_blank");
+        const target = openFotoTab();
+        if (!target) {
+          toast.error(FOTO_POPUP_BLOCKED);
+          return;
+        }
         open.mutate({ id: line.verordnung_id, target });
       }}
       disabled={open.isPending}

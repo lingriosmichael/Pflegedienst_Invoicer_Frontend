@@ -2013,8 +2013,8 @@ export interface VerordnungLine {
   linked: boolean;
   /** Masked only (BR-11), e.g. `…4567`. */
   kvnr_masked: string;
-  /** BR-2 key (`kompression`, …). */
-  leistung_key: string;
+  /** BR-2 key (`kompression`, …); null on lines saved without one. */
+  leistung_key: string | null;
   /** Display label ("Kompression"); for `sonstige` the text as written. */
   leistung: string;
   leistung_text: string;
@@ -2069,15 +2069,29 @@ export async function getVerordnungVerlaufAPI(verordnungId: string): Promise<Ver
   return ok(response, "Fehler bei /verordnungen/verlauf");
 }
 
+/** The click could not open a tab (pop-up blocker): nothing was loaded. */
+export const FOTO_POPUP_BLOCKED = "Das Foto konnte nicht in einem neuen Tab geöffnet werden. Bitte Pop-ups für diese Seite erlauben.";
+
 /**
- * GET /verordnungen/{id}/foto (JWT, `no-store`), shown in `target`, a tab the
- * caller opened synchronously on the click (a later one would be blocked as a
- * pop-up). The image is never cached or kept beyond that tab.
+ * Opens an empty tab for the photo. Must run synchronously in the click
+ * handler, or the browser blocks it as a pop-up. The tab gets no `opener`
+ * (like `noopener`), but this page keeps its handle to load the image into it.
+ * Null when the browser blocked the tab.
  */
-export async function openVerordnungFotoAPI(verordnungId: string, target: Window | null): Promise<void> {
-  let response: Response;
+export function openFotoTab(): Window | null {
+  const target = window.open("", "_blank");
+  if (target) target.opener = null;
+  return target;
+}
+
+/**
+ * GET /verordnungen/{id}/foto (JWT, `no-store`), shown in `target`, the tab
+ * from `openFotoTab`. The image is never cached or kept beyond that tab.
+ */
+export async function openVerordnungFotoAPI(verordnungId: string, target: Window): Promise<void> {
+  let url: string;
   try {
-    response = await apiFetch(`${API_BASE_URL}/verordnungen/${encodeURIComponent(verordnungId)}/foto`, { cache: "no-store" });
+    const response = await apiFetch(`${API_BASE_URL}/verordnungen/${encodeURIComponent(verordnungId)}/foto`, { cache: "no-store" });
     if (!response.ok) {
       throw new ApiError(
         response.status === 404 ? "Zu dieser Verordnung ist kein Foto gespeichert." : "Das Foto konnte nicht geladen werden.",
@@ -2087,17 +2101,17 @@ export async function openVerordnungFotoAPI(verordnungId: string, target: Window
         "Fehler bei /verordnungen/foto",
       );
     }
+    url = URL.createObjectURL(await response.blob());
   } catch (error) {
-    target?.close();
+    target.close();
     throw error;
   }
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  if (!target || target.closed) {
-    window.open(url, "_blank", "noopener");
-  } else {
-    target.location.href = url;
+  // Closed meanwhile: the user no longer wants it.
+  if (target.closed) {
+    URL.revokeObjectURL(url);
+    return;
   }
+  target.location.href = url;
   // The tab keeps the loaded image; the URL is only needed for a reload.
   window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
 }

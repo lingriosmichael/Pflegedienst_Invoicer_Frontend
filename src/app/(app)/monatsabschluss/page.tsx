@@ -25,6 +25,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { PageHeader } from "@/components/ui/page-header";
 import { CorrectionsStep } from "@/components/monatsabschluss/corrections-step";
+import { useVerordnungCheck } from "@/components/monatsabschluss/verordnung-gaps";
 import { ImportStep } from "@/components/monatsabschluss/import-step";
 import { invoiceListHref, IssueStep } from "@/components/monatsabschluss/issue-step";
 import { RzhStep } from "@/components/monatsabschluss/rzh-step";
@@ -197,7 +198,8 @@ function MonthClosing() {
 
   const busy = importBusy || issueBusy;
   const doneLines = fresh ? monthDoneLines(fresh) : null;
-  const gapCount = verordnungGapCount(fresh);
+  // The check's own answer wins over the summary count (hidden when it says disabled or 0).
+  const { count: gapCount } = useVerordnungCheck(month, verordnungGapCount(fresh));
 
   const loading = isPending && !data;
 

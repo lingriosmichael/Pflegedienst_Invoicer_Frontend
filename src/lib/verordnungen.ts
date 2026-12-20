@@ -2,7 +2,7 @@
 // verordnungen-whatsapp-agent.md §9.12, BR-3, BR-8). Pure and without React so
 // `node --test` can load it (verordnungen.test.ts).
 
-import type { VerordnungCheckCounts, VerordnungGap, VerordnungLine, VerordnungStatus } from "./api"
+import type { VerordnungCheck, VerordnungCheckCounts, VerordnungGap, VerordnungLine, VerordnungStatus } from "./api"
 
 /** BR-3: the only three states (Michael, 18 Dec 2026). Tones from components.md §2. */
 export const VERORDNUNG_STATUS: Record<VerordnungStatus, { label: string; tone: "success" | "warning" | "danger" }> = {
@@ -88,8 +88,15 @@ export function zeitraumText(from: string, to: string): string {
   return `${isoToGerman(from)}–${isoToGerman(to)}`
 }
 
-/** Next to "Läuft bald ab": "endet heute", "noch 1 Tag", "noch 5 Tage". Nothing for the other states. */
-export function restText(line: Pick<VerordnungLine, "status" | "rest_days">): string | null {
+/**
+ * Next to the status badge: "ab 23.12.2026" for a line that starts in the
+ * future (BR-3: Gültig with "ab {von}"); for Läuft bald ab "endet heute",
+ * "noch 1 Tag", "noch 5 Tage". Nothing otherwise.
+ */
+export function restText(
+  line: Pick<VerordnungLine, "status" | "rest_days"> & Partial<Pick<VerordnungLine, "starts_in_future" | "valid_from">>
+): string | null {
+  if (line.starts_in_future && line.valid_from) return `ab ${isoToGerman(line.valid_from)}`
   if (line.status !== "laeuft_bald_ab") return null
   if (line.rest_days <= 0) return "endet heute"
   return line.rest_days === 1 ? "noch 1 Tag" : `noch ${line.rest_days} Tage`
@@ -114,4 +121,15 @@ export function verordnungGapCount(summary: { verordnung_check?: VerordnungCheck
   const check = summary?.verordnung_check
   if (!check || !check.enabled) return 0
   return Number.isFinite(check.patients_with_gaps) && check.patients_with_gaps > 0 ? check.patients_with_gaps : 0
+}
+
+/**
+ * The step 1 count once GET /verordnungen/check has answered: the check is
+ * newer than the summary, so "disabled" or 0 there hides the hint and the
+ * count text on the collapsed step. Before it answers: the summary count.
+ */
+export function effectiveGapCount(summaryCount: number, check: Pick<VerordnungCheck, "enabled" | "count"> | null | undefined): number {
+  if (summaryCount <= 0) return 0
+  if (!check) return summaryCount
+  return check.enabled && check.count > 0 ? check.count : 0
 }

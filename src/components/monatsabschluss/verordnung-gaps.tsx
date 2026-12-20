@@ -5,12 +5,27 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getVerordnungCheckAPI } from "@/lib/api";
 import { ACCOUNT_LABELS } from "@/lib/import-step";
-import { gapLine, gapTitle } from "@/lib/verordnungen";
+import { effectiveGapCount, gapLine, gapTitle } from "@/lib/verordnungen";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DecisionActions, DecisionCard } from "@/components/ui/decision-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
+
+/**
+ * GET /verordnungen/check for step 1, only when the summary counts someone.
+ * Shared by the card and the collapsed step line (one request), so both hide
+ * when the check answers "disabled" or 0.
+ */
+export function useVerordnungCheck(month: string, summaryCount: number) {
+  const query = useQuery({
+    // The summary count in the key: a new count (after an import) fetches the rows again.
+    queryKey: ["verordnungen", "check", month, summaryCount],
+    queryFn: () => getVerordnungCheckAPI(month),
+    enabled: summaryCount > 0,
+  });
+  return { count: effectiveGapCount(summaryCount, query.data), query };
+}
 
 /**
  * Step 1, SGB V (spec BR-8, §9.6, §9.12, AC 8/9). The count comes from
@@ -20,19 +35,18 @@ import { StatusBadge } from "@/components/ui/status-badge";
  */
 export function VerordnungGaps({ month, count }: { month: string; count: number }) {
   const titleId = "verordnung-luecken";
-  // The summary count in the key: a new count (after an import) fetches the rows again.
-  const { data, isPending, error, refetch, isFetching } = useQuery({
-    queryKey: ["verordnungen", "check", month, count],
-    queryFn: () => getVerordnungCheckAPI(month),
-  });
+  const {
+    count: shownCount,
+    query: { data, isPending, error, refetch, isFetching },
+  } = useVerordnungCheck(month, count);
   const rows = data?.rows ?? [];
   // The summary was older than the check (or the check was switched off meanwhile): nothing to show.
-  if (data && (!data.enabled || data.count === 0)) return null;
+  if (shownCount === 0) return null;
 
   return (
     <DecisionCard
       titleId={titleId}
-      title={gapTitle(data ? data.count : count)}
+      title={gapTitle(shownCount)}
       facts={ACCOUNT_LABELS.sgbv}
       badge={
         <StatusBadge tone="warning" icon>
