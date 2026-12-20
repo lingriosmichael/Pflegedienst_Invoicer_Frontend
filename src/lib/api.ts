@@ -1979,13 +1979,11 @@ export interface DashboardSummary {
     overdue_after_days: number;
   } | null;
   /**
-   * SGB V part (Verordnungen spec §9.6, phase 2): days of SGB V care in the month
-   * without a valid Verordnung. A hint only, it never blocks a step. Absent on
-   * backends without the check; `null` when that section failed.
+   * Step 1, SGB V row (Verordnungen spec §9.6/§9.12): counts only, the summary
+   * never carries names (rows: `getVerordnungCheckAPI`). Absent on backends
+   * without the check; `null` when that section failed.
    */
-  sgbv?: {
-    verordnung_gaps: VerordnungGapSummary;
-  } | null;
+  verordnung_check?: VerordnungCheckCounts | null;
   errors?: string[];
 }
 
@@ -2007,34 +2005,68 @@ export type VerordnungStatus = "gueltig" | "laeuft_bald_ab" | "abgelaufen";
  */
 export interface VerordnungLine {
   verordnung_id: string;
-  form_id: string;
+  form_id: string | null;
   /** Null while the line is not linked to a patient profile (§9.5). */
   patient_id: string | number | null;
   /** The profile's name, else the name as confirmed in the chat. */
   patient_name: string;
+  linked: boolean;
+  /** Masked only (BR-11), e.g. `…4567`. */
+  kvnr_masked: string;
   /** BR-2 key (`kompression`, …). */
   leistung_key: string;
-  /** Display name of the key ("Kompression"); for `sonstige` the text as written. */
-  leistung_label: string;
+  /** Display label ("Kompression"); for `sonstige` the text as written. */
+  leistung: string;
+  leistung_text: string;
+  /** `2× täglich`, `wöchentlich`, the text as written, or empty. */
+  haeufigkeit: string;
   /** `YYYY-MM-DD`, inclusive. */
   valid_from: string;
   valid_to: string;
   status: VerordnungStatus;
+  status_label: string;
   /** `valid_to − today` in days. */
   rest_days: number;
+  starts_in_future: boolean;
+  /** Empty when not read from the form. */
+  arzt: string;
+  krankenkasse: string;
   /** A photo is stored and not deleted yet (§9.10). */
   has_photo: boolean;
+  no_follow_up: boolean;
+  confirmed_at: string | null;
+  /** False for a line a Folgeverordnung replaced (only in the Verlauf). */
+  current: boolean;
 }
 
 export interface VerordnungList {
-  /** Current lines per patient and Leistung (BR-4). */
+  today: string;
+  counts: { alle: number } & Record<VerordnungStatus, number>;
+  /** Current lines per patient and Leistung (BR-4), sorted by `valid_to`. */
   items: VerordnungLine[];
 }
 
-/** GET /verordnungen: the current lines (BR-4). Unsorted; the page sorts and filters. */
+/** GET /verordnungen: the current lines (BR-4). Status filter and name search happen here, not in the URL. */
 export async function listVerordnungenAPI(): Promise<VerordnungList> {
   const response = await apiFetch(`${API_BASE_URL}/verordnungen`, { cache: "no-store" });
   return ok(response, "Fehler bei /verordnungen");
+}
+
+/** The patient's lines, replaced ones included (`current: false`), newest start first. */
+export interface VerordnungVerlauf {
+  today: string;
+  patient_id: string | number | null;
+  patient_name: string;
+  kvnr_masked: string;
+  items: VerordnungLine[];
+}
+
+/** GET /verordnungen/{id}/verlauf: every line of that line's patient; 404 "Verordnung nicht gefunden." */
+export async function getVerordnungVerlaufAPI(verordnungId: string): Promise<VerordnungVerlauf> {
+  const response = await apiFetch(`${API_BASE_URL}/verordnungen/${encodeURIComponent(verordnungId)}/verlauf`, {
+    cache: "no-store",
+  });
+  return ok(response, "Fehler bei /verordnungen/verlauf");
 }
 
 /**
@@ -2048,7 +2080,7 @@ export async function openVerordnungFotoAPI(verordnungId: string, target: Window
     response = await apiFetch(`${API_BASE_URL}/verordnungen/${encodeURIComponent(verordnungId)}/foto`, { cache: "no-store" });
     if (!response.ok) {
       throw new ApiError(
-        response.status === 404 ? "Das Foto ist nicht mehr gespeichert." : "Das Foto konnte nicht geladen werden.",
+        response.status === 404 ? "Zu dieser Verordnung ist kein Foto gespeichert." : "Das Foto konnte nicht geladen werden.",
         response.status,
         null,
         null,
@@ -2070,18 +2102,43 @@ export async function openVerordnungFotoAPI(verordnungId: string, target: Window
   window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
 }
 
+/** `verordnung_check` in GET /dashboard/summary: counts only. */
+export interface VerordnungCheckCounts {
+  /** False while `VERORDNUNG_CHECK_FROM` is unset (check off). */
+  enabled: boolean;
+  check_from: string | null;
+  patients_checked: number;
+  patients_with_gaps: number;
+}
+
 /** One patient with SGB V days in the month that no Verordnung covers (BR-8, §9.6). */
 export interface VerordnungGap {
   patient_id: string | number | null;
   patient_name: string;
-  /** `none`: no Verordnung recorded at all ("Keine Verordnung erfasst"). */
-  kind: "gaps" | "none";
-  /** Merged uncovered day ranges, `YYYY-MM-DD`, inclusive. Empty for `none`. */
-  ranges: { from: string; to: string }[];
+  /** `keine_verordnung`: no line recorded at all. */
+  kind: "luecken" | "keine_verordnung";
+  uncovered_days: number;
+  /** Merged uncovered day ranges, `YYYY-MM-DD`, inclusive. */
+  gaps: { from: string; to: string }[];
+  /** Ready German text of AC 8/9: `ohne gültige Verordnung: 21.12.–24.12.2026` / `Keine Verordnung erfasst`. */
+  hinweis: string;
 }
 
-export interface VerordnungGapSummary {
+export interface VerordnungCheck {
+  invoicing_month: string;
+  enabled: boolean;
+  check_from: string | null;
+  patients_checked: number;
   /** Patients with at least one uncovered day. */
   count: number;
+  /** Sorted by name. */
   rows: VerordnungGap[];
+}
+
+/** GET /verordnungen/check?monat=MMJJJJ: the rows (with names) for step 1. */
+export async function getVerordnungCheckAPI(month: string): Promise<VerordnungCheck> {
+  const response = await apiFetch(`${API_BASE_URL}/verordnungen/check?monat=${encodeURIComponent(month)}`, {
+    cache: "no-store",
+  });
+  return ok(response, "Fehler bei /verordnungen/check");
 }

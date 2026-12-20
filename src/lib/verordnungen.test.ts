@@ -2,101 +2,102 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import type { VerordnungLine } from "./api.ts"
+import type { VerordnungGap, VerordnungLine } from "./api.ts"
 import {
   countByStatus,
   gapLine,
-  gapRangeText,
   gapTitle,
-  groupRows,
+  matchesName,
   restText,
   slugFromStatus,
-  sortRows,
+  sortLines,
   statusFromSlug,
-  verordnungGaps,
+  verordnungGapCount,
   zeitraumText,
 } from "./verordnungen.ts"
 
+/** One item as GET /verordnungen sends it (backend PR #26, spec §9.12). */
 function line(id: string, overrides: Partial<VerordnungLine> = {}): VerordnungLine {
   return {
     verordnung_id: id,
     form_id: `vof_${id}`,
     patient_id: "pat_erika",
     patient_name: "Beispiel, Erika",
+    linked: true,
+    kvnr_masked: "…4567",
     leistung_key: "kompression",
-    leistung_label: "Kompression",
+    leistung: "Kompression",
+    leistung_text: "",
+    haeufigkeit: "2× täglich",
     valid_from: "2026-10-01",
     valid_to: "2026-12-24",
     status: "laeuft_bald_ab",
+    status_label: "Läuft bald ab",
     rest_days: 3,
+    starts_in_future: false,
+    arzt: "Dr. Beispielarzt",
+    krankenkasse: "Musterkasse",
     has_photo: true,
+    no_follow_up: false,
+    confirmed_at: "2026-10-01T09:00:00+02:00",
+    current: true,
     ...overrides,
   }
 }
 
-test("lines of one form with the same dates become one row with every Leistung", () => {
-  const rows = groupRows([
-    line("vo_1", { form_id: "vof_a", has_photo: false }),
-    line("vo_2", { form_id: "vof_a", leistung_key: "wundversorgung", leistung_label: "Wundversorgung" }),
-  ])
-  assert.equal(rows.length, 1)
-  assert.deepEqual(rows[0].leistungen, ["Kompression", "Wundversorgung"])
-  // The photo of the form opens from whichever line still has it.
-  assert.equal(rows[0].photoId, "vo_2")
-})
+function gap(overrides: Partial<VerordnungGap> = {}): VerordnungGap {
+  return {
+    patient_id: 17,
+    patient_name: "Muster, Hans",
+    kind: "luecken",
+    uncovered_days: 4,
+    gaps: [{ from: "2026-12-21", to: "2026-12-24" }],
+    hinweis: "ohne gültige Verordnung: 21.12.–24.12.2026",
+    ...overrides,
+  }
+}
 
-test("lines of one form with their own dates stay separate rows", () => {
-  const rows = groupRows([
-    line("vo_1", { form_id: "vof_a" }),
-    line("vo_2", { form_id: "vof_a", valid_to: "2027-03-31", status: "gueltig", rest_days: 100 }),
-  ])
-  assert.equal(rows.length, 2)
-})
-
-test("the same form id for two patients never merges", () => {
-  const rows = groupRows([
-    line("vo_1", { form_id: "vof_a" }),
-    line("vo_2", { form_id: "vof_a", patient_id: 17, patient_name: "Muster, Hans" }),
-  ])
-  assert.equal(rows.length, 2)
-})
-
-test("unlinked lines (patient_id null) group by the confirmed name", () => {
-  const rows = groupRows([
-    line("vo_1", { form_id: "vof_a", patient_id: null, patient_name: "Probe, Gisela" }),
-    line("vo_2", { form_id: "vof_a", patient_id: null, patient_name: "Probe, Gisela", leistung_label: "Verband" }),
-  ])
-  assert.equal(rows.length, 1)
-  assert.equal(rows[0].photoId, "vo_1")
-})
-
-test("no photo stored: no photo id", () => {
-  assert.equal(groupRows([line("vo_1", { has_photo: false })])[0].photoId, null)
-})
-
-test("sort: Läuft bald ab, then Abgelaufen (latest end first), then Gültig, ties by name", () => {
-  const rows = groupRows([
+test("sort: Läuft bald ab, then Abgelaufen (latest end first), then Gültig, ties by name and Leistung", () => {
+  const lines = [
     line("g1", { patient_name: "Zeta, Anna", valid_to: "2027-02-01", status: "gueltig", rest_days: 40 }),
     line("a1", { patient_name: "Alt, Otto", valid_to: "2026-11-01", status: "abgelaufen", rest_days: -50 }),
     line("b1", { patient_name: "Muster, Hans", valid_to: "2026-12-27", status: "laeuft_bald_ab", rest_days: 6 }),
     line("a2", { patient_name: "Neu, Nina", valid_to: "2026-12-20", status: "abgelaufen", rest_days: -1 }),
-    line("b2", { patient_name: "Beispiel, Erika", valid_to: "2026-12-24", status: "laeuft_bald_ab", rest_days: 3 }),
-    line("b3", { patient_name: "Arm, Ute", valid_to: "2026-12-24", status: "laeuft_bald_ab", rest_days: 3 }),
+    line("b2", { patient_name: "Beispiel, Erika", valid_to: "2026-12-24", leistung: "Wundversorgung" }),
+    line("b3", { patient_name: "Beispiel, Erika", valid_to: "2026-12-24", leistung: "Kompression" }),
+    line("b4", { patient_name: "Arm, Ute", valid_to: "2026-12-24", status: "laeuft_bald_ab", rest_days: 3 }),
     line("g2", { patient_name: "Bach, Eva", valid_to: "2027-01-15", status: "gueltig", rest_days: 25 }),
-  ])
+  ]
   assert.deepEqual(
-    sortRows(rows).map((row) => row.patientName),
-    ["Arm, Ute", "Beispiel, Erika", "Muster, Hans", "Neu, Nina", "Alt, Otto", "Bach, Eva", "Zeta, Anna"]
+    sortLines(lines).map((item) => item.verordnung_id),
+    ["b4", "b3", "b2", "b1", "a2", "a1", "g2", "g1"]
   )
+  // The input stays as it was (the query cache owns it).
+  assert.equal(lines[0].verordnung_id, "g1")
+})
+
+test("one row per line: two Leistungen of one form stay two lines", () => {
+  const lines = sortLines([
+    line("vo_1", { form_id: "vof_a" }),
+    line("vo_2", { form_id: "vof_a", leistung_key: "wundversorgung", leistung: "Wundversorgung", haeufigkeit: "wöchentlich" }),
+  ])
+  assert.equal(lines.length, 2)
 })
 
 test("counts per status", () => {
-  const rows = groupRows([
-    line("a", { status: "gueltig" }),
-    line("b", { status: "abgelaufen", form_id: "x" }),
-    line("c", { status: "abgelaufen", form_id: "y" }),
-  ])
-  assert.deepEqual(countByStatus(rows), { gueltig: 1, laeuft_bald_ab: 0, abgelaufen: 2 })
+  const lines = [line("a", { status: "gueltig" }), line("b", { status: "abgelaufen" }), line("c", { status: "abgelaufen" })]
+  assert.deepEqual(countByStatus(lines), { gueltig: 1, laeuft_bald_ab: 0, abgelaufen: 2 })
+})
+
+test("name search: any word order, case, accents and the comma do not matter", () => {
+  assert.equal(matchesName("Muster, Hans", ""), true)
+  assert.equal(matchesName("Muster, Hans", "  "), true)
+  assert.equal(matchesName("Muster, Hans", "hans muster"), true)
+  assert.equal(matchesName("Muster, Hans", "Muster, H"), true)
+  assert.equal(matchesName("Müller-Lüdenscheidt, Jörg", "muller jorg"), true)
+  assert.equal(matchesName("Weiß, Grete", "weiss"), true)
+  assert.equal(matchesName("Muster, Hans", "probe"), false)
+  assert.equal(matchesName("Muster, Hans", "hans probe"), false)
 })
 
 test("status filter slugs round-trip; unknown slugs are Alle", () => {
@@ -107,42 +108,26 @@ test("status filter slugs round-trip; unknown slugs are Alle", () => {
   assert.equal(slugFromStatus(null), null)
 })
 
-test("Zeitraum and the rest text (AC 5 boundaries: 7 and 0 days are Läuft bald ab)", () => {
-  assert.equal(zeitraumText("2026-10-01", "2026-12-24"), "01.10.2026 – 24.12.2026")
-  assert.equal(restText({ status: "laeuft_bald_ab", restDays: 7 }), "noch 7 Tage")
-  assert.equal(restText({ status: "laeuft_bald_ab", restDays: 1 }), "noch 1 Tag")
-  assert.equal(restText({ status: "laeuft_bald_ab", restDays: 0 }), "endet heute")
-  assert.equal(restText({ status: "gueltig", restDays: 8 }), null)
-  assert.equal(restText({ status: "abgelaufen", restDays: -1 }), null)
+test("Gültig (von–bis) and the rest text (AC 5 boundaries: 7 and 0 days are Läuft bald ab)", () => {
+  assert.equal(zeitraumText("2026-10-01", "2026-12-24"), "01.10.–24.12.2026")
+  assert.equal(zeitraumText("2026-12-25", "2027-03-31"), "25.12.2026–31.03.2027")
+  assert.equal(zeitraumText("2026-12-24", "2026-12-24"), "24.12.2026")
+  assert.equal(restText({ status: "laeuft_bald_ab", rest_days: 7 }), "noch 7 Tage")
+  assert.equal(restText({ status: "laeuft_bald_ab", rest_days: 1 }), "noch 1 Tag")
+  assert.equal(restText({ status: "laeuft_bald_ab", rest_days: 0 }), "endet heute")
+  assert.equal(restText({ status: "gueltig", rest_days: 8 }), null)
+  assert.equal(restText({ status: "abgelaufen", rest_days: -1 }), null)
 })
 
-test("gap ranges: AC 8 wording, one day, year end", () => {
-  assert.equal(gapRangeText("2026-12-21", "2026-12-24"), "21.12.–24.12.2026")
-  assert.equal(gapRangeText("2026-12-21", "2026-12-21"), "21.12.2026")
-  assert.equal(gapRangeText("2026-12-28", "2027-01-03"), "28.12.2026–03.01.2027")
-})
-
-test("gap lines: AC 8 and AC 9", () => {
+test("gap lines show the backend's hinweis (AC 8 and AC 9)", () => {
+  assert.deepEqual(gapLine(gap()), { name: "Muster, Hans", text: "ohne gültige Verordnung: 21.12.–24.12.2026" })
   assert.deepEqual(
-    gapLine({ patient_id: 17, patient_name: "Muster, Hans", kind: "gaps", ranges: [{ from: "2026-12-21", to: "2026-12-24" }] }),
-    { name: "Muster, Hans", text: "ohne gültige Verordnung: 21.12.–24.12.2026" }
+    gapLine(gap({ patient_name: "Probe, Gisela", kind: "keine_verordnung", gaps: [], hinweis: "Keine Verordnung erfasst" })),
+    { name: "Probe, Gisela", text: "Keine Verordnung erfasst" }
   )
-  assert.deepEqual(
-    gapLine({
-      patient_id: "pat_a",
-      patient_name: "Beispiel, Erika",
-      kind: "gaps",
-      ranges: [
-        { from: "2026-12-01", to: "2026-12-02" },
-        { from: "2026-12-30", to: "2026-12-30" },
-      ],
-    }).text,
-    "ohne gültige Verordnung: 01.12.–02.12.2026, 30.12.2026"
-  )
-  assert.deepEqual(gapLine({ patient_id: "pat_g", patient_name: "Probe, Gisela", kind: "none", ranges: [] }), {
-    name: "Probe, Gisela",
-    text: "Keine Verordnung erfasst",
-  })
+  // Without a hinweis (never expected): still a sensible line.
+  assert.equal(gapLine(gap({ kind: "keine_verordnung", hinweis: "" })).text, "Keine Verordnung erfasst")
+  assert.equal(gapLine(gap({ hinweis: "" })).text, "ohne gültige Verordnung")
 })
 
 test("gap title is singular for one patient", () => {
@@ -150,11 +135,12 @@ test("gap title is singular for one patient", () => {
   assert.equal(gapTitle(3), "3 Patienten ohne gültige Verordnung")
 })
 
-test("step 1 hint only when the summary has uncovered patients", () => {
-  assert.equal(verordnungGaps(undefined), null)
-  assert.equal(verordnungGaps({}), null)
-  assert.equal(verordnungGaps({ sgbv: null }), null)
-  assert.equal(verordnungGaps({ sgbv: { verordnung_gaps: { count: 0, rows: [] } } }), null)
-  const gaps = { count: 1, rows: [{ patient_id: 1, patient_name: "Muster, Hans", kind: "none" as const, ranges: [] }] }
-  assert.equal(verordnungGaps({ sgbv: { verordnung_gaps: gaps } }), gaps)
+test("step 1 hint count: only when the check is on and someone is uncovered (AC 10)", () => {
+  const counts = { enabled: true, check_from: "2026-12-01", patients_checked: 4, patients_with_gaps: 2 }
+  assert.equal(verordnungGapCount(undefined), 0)
+  assert.equal(verordnungGapCount({}), 0)
+  assert.equal(verordnungGapCount({ verordnung_check: null }), 0)
+  assert.equal(verordnungGapCount({ verordnung_check: { ...counts, enabled: false, check_from: null } }), 0)
+  assert.equal(verordnungGapCount({ verordnung_check: { ...counts, patients_with_gaps: 0 } }), 0)
+  assert.equal(verordnungGapCount({ verordnung_check: counts }), 2)
 })

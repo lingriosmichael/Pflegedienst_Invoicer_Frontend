@@ -18,7 +18,7 @@ import {
   type StepKey,
 } from "@/lib/month-steps";
 import { useDashboardSummary } from "@/lib/use-dashboard-summary";
-import { gapTitle, verordnungGaps } from "@/lib/verordnungen";
+import { gapTitle, verordnungGapCount } from "@/lib/verordnungen";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -197,7 +197,7 @@ function MonthClosing() {
 
   const busy = importBusy || issueBusy;
   const doneLines = fresh ? monthDoneLines(fresh) : null;
-  const gaps = verordnungGaps(fresh);
+  const gapCount = verordnungGapCount(fresh);
 
   const loading = isPending && !data;
 
@@ -264,7 +264,7 @@ function MonthClosing() {
             const running = (key === "import" && importBusy) || (key === "issue" && issueBusy);
             const baseResult = key === "import" && step.state === "done" ? (importResultLine(fresh) ?? oneLine(step)) : oneLine(step);
             // The SGB V hint also shows on the collapsed step 1 (a hint, the state stays as it is).
-            const result = key === "import" && gaps ? `${baseResult} · ${gapTitle(gaps.count)}` : baseResult;
+            const result = key === "import" && gapCount > 0 ? `${baseResult} · ${gapTitle(gapCount)}` : baseResult;
             return (
               <li key={key}>
                 <StepSection

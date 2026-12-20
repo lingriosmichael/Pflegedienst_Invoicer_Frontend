@@ -1,18 +1,18 @@
 "use client";
 
-import { Suspense, useMemo } from "react";
+import { Suspense, useDeferredValue, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, Filter, TriangleAlert } from "lucide-react";
+import { ClipboardList, Filter, Search, SearchX, TriangleAlert, X } from "lucide-react";
 
-import { listVerordnungenAPI, type VerordnungStatus } from "@/lib/api";
+import { listVerordnungenAPI, type VerordnungLine, type VerordnungStatus } from "@/lib/api";
 import {
   STATUS_FILTERS,
   VERORDNUNG_STATUS,
   countByStatus,
-  groupRows,
+  matchesName,
   slugFromStatus,
-  sortRows,
+  sortLines,
   statusFromSlug,
 } from "@/lib/verordnungen";
 import { cn } from "@/lib/utils";
@@ -20,8 +20,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { PageHeader } from "@/components/ui/page-header";
 import { TableSkeleton } from "@/components/ui/table-skeleton";
+import { VerlaufDialog } from "@/components/verordnungen/verlauf-dialog";
 import { VerordnungenTable } from "@/components/verordnungen/verordnungen-table";
 
 const countFormat = new Intl.NumberFormat("de-DE");
@@ -76,11 +78,46 @@ function StatusChips({
   );
 }
 
+/** Name search (§9.12). Client-side only: a name never goes into the URL (it would reach logs). */
+function NameSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <InputGroup className="bg-surface sm:max-w-sm">
+      <InputGroupAddon>
+        <Search className="size-4 text-text-muted" strokeWidth={1.75} aria-hidden="true" />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        inputMode="search"
+        autoComplete="off"
+        maxLength={100}
+        placeholder="Name suchen"
+        aria-label="Verordnungen nach Name durchsuchen"
+        className="[&::-webkit-search-cancel-button]:appearance-none"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && value) {
+            event.preventDefault();
+            onChange("");
+          }
+        }}
+      />
+      {value && (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton size="icon-xs" aria-label="Suche leeren" onClick={() => onChange("")}>
+            <X strokeWidth={1.75} aria-hidden="true" />
+          </InputGroupButton>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
+  );
+}
+
 /**
  * Verordnungen (spec verordnungen-whatsapp-agent.md §9.12): the current
  * Verordnung of each patient and Leistung, read-only. Läuft bald ab and
- * Abgelaufen come first. Corrections happen in the WhatsApp chat. No intro
- * text (Michael, 18 Dec 2026).
+ * Abgelaufen come first; the patient name opens the Verlauf. Corrections
+ * happen in the WhatsApp chat. No intro text (Michael, 18 Dec 2026).
  */
 function VerordnungenContent() {
   const router = useRouter();
@@ -92,10 +129,23 @@ function VerordnungenContent() {
     queryKey: ["verordnungen"],
     queryFn: listVerordnungenAPI,
   });
+  const [search, setSearch] = useState("");
+  const query = useDeferredValue(search);
+  // The line whose Verlauf is open; kept while the dialog fades out.
+  const [verlauf, setVerlauf] = useState<VerordnungLine | null>(null);
+  const [verlaufOpen, setVerlaufOpen] = useState(false);
 
-  const rows = useMemo(() => (data ? sortRows(groupRows(data.items ?? [])) : []), [data]);
-  const counts = useMemo(() => (data ? countByStatus(rows) : null), [data, rows]);
-  const shown = selected ? rows.filter((row) => row.status === selected) : rows;
+  const lines = useMemo(() => (data ? sortLines(data.items ?? []) : []), [data]);
+  const found = useMemo(() => lines.filter((line) => matchesName(line.patient_name, query)), [lines, query]);
+  // Chip counts follow the search, so they always add up to what "Alle" shows.
+  const counts = useMemo(() => (data ? countByStatus(found) : null), [data, found]);
+  const shown = selected ? found.filter((line) => line.status === selected) : found;
+  const searching = query.trim() !== "";
+
+  const openVerlauf = (line: VerordnungLine) => {
+    setVerlauf(line);
+    setVerlaufOpen(true);
+  };
 
   const select = (status: VerordnungStatus | null) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -112,8 +162,11 @@ function VerordnungenContent() {
       <PageHeader title="Verordnungen" />
 
       <div className="flex flex-col gap-4">
-        {!error && (data ? rows.length > 0 : true) && (
-          <StatusChips selected={selected} counts={counts} total={data ? rows.length : null} onSelect={select} />
+        {!error && (data ? lines.length > 0 : true) && (
+          <div className="flex flex-col gap-3">
+            <NameSearch value={search} onChange={setSearch} />
+            <StatusChips selected={selected} counts={counts} total={data ? found.length : null} onSelect={select} />
+          </div>
         )}
 
         {error ? (
@@ -135,35 +188,50 @@ function VerordnungenContent() {
                 flush
                 containerClassName="border-y-0"
                 columns={[
-                  { label: "Patient", bar: "w-36" },
-                  { label: "Leistungen", bar: "w-40" },
-                  { label: "Zeitraum", bar: "w-44" },
+                  { label: "Patient", bar: "w-32" },
+                  { label: "Leistung", bar: "w-24" },
+                  { label: "Häufigkeit", bar: "w-20" },
+                  { label: "Gültig", bar: "w-40" },
                   { label: "Status", bar: "w-24" },
+                  { label: "Arzt", bar: "w-28" },
+                  { label: "Krankenkasse", bar: "w-24" },
                   { label: "Foto", bar: "w-12", align: "right" },
                 ]}
               />
             </CardContent>
           </Card>
-        ) : rows.length === 0 ? (
+        ) : lines.length === 0 ? (
           <EmptyState icon={ClipboardList} title="Noch keine Verordnungen erfasst." />
         ) : shown.length === 0 ? (
           <EmptyState
-            icon={Filter}
-            title={`Keine Verordnungen mit Status „${selected ? VERORDNUNG_STATUS[selected].label : ""}“.`}
+            icon={searching ? SearchX : Filter}
+            title={
+              searching
+                ? `Keine Verordnungen zu „${query.trim()}“${selected ? ` mit Status „${VERORDNUNG_STATUS[selected].label}“` : ""}.`
+                : `Keine Verordnungen mit Status „${selected ? VERORDNUNG_STATUS[selected].label : ""}“.`
+            }
             action={
-              <Button variant="outline" onClick={() => select(null)}>
-                Alle anzeigen
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  select(null);
+                }}
+              >
+                {searching ? "Filter zurücksetzen" : "Alle anzeigen"}
               </Button>
             }
           />
         ) : (
           <Card className="gap-0 py-0">
             <CardContent>
-              <VerordnungenTable rows={shown} />
+              <VerordnungenTable lines={shown} onOpen={openVerlauf} />
             </CardContent>
           </Card>
         )}
       </div>
+
+      <VerlaufDialog line={verlauf} open={verlaufOpen} onOpenChange={setVerlaufOpen} />
     </div>
   );
 }
