@@ -1,0 +1,12 @@
+# Allowlist: only what the build needs enters the image.
+*
+!package.json
+!package-lock.json
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
+!components.json
+!public
+!src
+**/.env*
+**/.DS_Store
